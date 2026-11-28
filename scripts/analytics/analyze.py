@@ -1,0 +1,48 @@
+"""Analyze one clip from stored detections (+ overlay timeline when available) -> reports/<EVENT>/<label>.json"""
+import sys, json, pickle
+from pathlib import Path
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control-vision")); sys.path.insert(0, str(Path(__file__).resolve().parent))
+from control_vision.analytics.detect import load_detections, iter_frames, save_detections, ROBOT
+from control_vision.analytics.engine import alliance_of
+import numpy as np
+from control_vision.analytics.engine import MatchAnalyzer
+from control_vision.analytics.report import build_report
+
+
+def analyze(det_path: Path, clip: Path | None, overlay=None):
+    dets, fps, size = load_detections(det_path)
+    an = MatchAnalyzer(fps)
+    need_frames = dets and dets[0].colour is None and clip is not None
+    frames = iter_frames(clip) if need_frames else None
+    for d in dets:
+        f = None
+        if frames is not None:
+            for i, t, fr in frames:
+                if i == d.index:
+                    f = fr
+                    break
+            col = np.zeros(len(d.classes), np.int8)
+            for k in np.flatnonzero(d.classes == ROBOT):
+                a = alliance_of(f, d.boxes[k]) if f is not None else None
+                col[k] = 1 if a == "red" else 2 if a == "blue" else 0
+            d.colour = col
+        an.step(d, None)
+    an.finish()
+    if need_frames:
+        save_detections(dets, det_path, fps, size)
+    return build_report(an, size[0], overlay)
+
+
+if __name__ == "__main__":
+    for det in sys.argv[1:]:
+        det = Path(det)
+        ev, lab = det.parent.name, det.stem
+        ov = Path("overlay") / ev / f"{lab}.pkl"
+        overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
+        rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay)
+        out = Path("reports") / ev / f"{lab}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        json.dump(rep, open(out, "w"), indent=1, default=float)
+        print(ev, lab, "zones", rep["target_zones"])
+        for n, r in rep["robots"].items():
+            print(" ", n, {k: v for k, v in r.items() if k != "held"}, "held max/end", r["held"]["max_held"], r["held"]["end_held"])

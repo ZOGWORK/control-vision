@@ -1,0 +1,129 @@
+"""Autonomous tuning loop for the shot/intake thresholds, scored against official per-alliance HIVE tips.
+
+No hand labels exist, so the objective is agreement with official results: a good shot detector's per-alliance
+hive-shot count should rise with the alliance's official tip count (Pearson r over all alliance-matches), and
+alliances with zero tips should show few hive shots. Ball tracking is the slow part and does not depend on the
+thresholds, so tracks are computed once per match (cached) and only the cheap event stage is re-run per config.
+
+python tune.py [--loop]   (writes tune_results.json, best_params.json and final reports to final/<src>/...)
+"""
+import itertools, json, pickle, subprocess, sys, time
+from multiprocessing import Pool
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent / "control-vision"))
+sys.path.insert(0, str(ROOT / "scripts"))
+HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
+KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
+GRID = {"speed": [4.0, 5.5, 7.0, 9.0], "rise": [0.0, 1.0, 2.0, 4.0], "zone": [0.035, 0.05, 0.07]}
+
+
+def sync():
+    for src in ("cv", "cv5"):
+        for h, ip in HOSTS.items():
+            dst = ROOT / "sync" / src / h
+            dst.mkdir(parents=True, exist_ok=True)
+            p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
+                                f"cd ~/{src} 2>/dev/null && tar cf - dets overlay 2>/dev/null"], capture_output=True,
+                               timeout=1800)
+            if p.stdout:
+                subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout)
+
+
+def build_tracks(det: Path):
+    """Run the tracker once and cache the analyzer (with its finished ball tracks)."""
+    cache = det.with_suffix(".tracks.pkl")
+    if cache.exists():
+        return cache
+    from control_vision.analytics.detect import load_detections
+    from control_vision.analytics.engine import MatchAnalyzer
+    dets, fps, size = load_detections(det)
+    if not dets or dets[0].colour is None:
+        return None
+    an = MatchAnalyzer(fps)
+    an.keep_tracks = True
+    for d in dets:
+        an.step(d, None)
+    an.finish()
+    pickle.dump((an, size), open(cache, "wb"))
+    return cache
+
+
+def score_config(args):
+    caches, params = args
+    from control_vision.analytics import engine, report
+    engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC = params
+    rows = []
+    for cache, official, ovp in caches:
+        an, size = pickle.load(open(cache, "rb"))
+        an.rescore()
+        overlay = pickle.load(open(ovp, "rb")) if ovp and Path(ovp).exists() else None
+        rep = report.build_report(an, size[0], overlay)
+        for a in ("red", "blue"):
+            rows.append((official[a], rep["alliances"][a]["hive_shots"], rep["alliances"][a]["shots"]))
+    t = np.array([r[0] for r in rows], float)
+    h = np.array([r[1] for r in rows], float)
+    s = np.array([r[2] for r in rows], float)
+    r_h = float(np.corrcoef(h, t)[0, 1]) if h.std() > 0 and t.std() > 0 else 0.0
+    r_s = float(np.corrcoef(s, t)[0, 1]) if s.std() > 0 and t.std() > 0 else 0.0
+    return {"params": params, "r_hive_vs_tips": round(r_h, 3), "r_shots_vs_tips": round(r_s, 3),
+            "mean_hive": round(float(h.mean()), 2), "mean_shots": round(float(s.mean()), 2),
+            "hive_per_tip": round(float(h[t > 0].sum() / max(1, t[t > 0].sum())), 2),
+            "hive_when_no_tip": round(float(h[t == 0].mean()), 2) if (t == 0).any() else None, "n": len(rows)}
+
+
+def main_once():
+    sync()
+    manifest = {(r["event"], r["label"]): r for r in json.load(open(ROOT / "data" / "manifest.json"))}
+    for src in ("cv5", "cv"):  # prefer v0.5 detections when they exist
+        dets = sorted((ROOT / "sync" / src).glob("*/dets/*/*.npz"))
+        if len(dets) >= 20:
+            break
+    with Pool(6) as pool:
+        caches = pool.map(build_tracks, dets)
+    items = []
+    for det, cache in zip(dets, caches):
+        ev, lab = det.parent.name, det.stem
+        m = manifest.get((ev, lab))
+        if cache is None or not m or m["red_score"].get("tips") is None:
+            continue
+        ov = det.parents[2] / "overlay" / ev / f"{lab}.pkl"
+        items.append((cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov)))
+    configs = list(itertools.product(GRID["speed"], GRID["rise"], GRID["zone"]))
+    with Pool(6) as pool:
+        res = pool.map(score_config, [(items, c) for c in configs])
+    res.sort(key=lambda r: -r["r_hive_vs_tips"])
+    json.dump({"source": src, "matches": len(items), "time": time.ctime(), "results": res},
+              open(ROOT / "tune_results.json", "w"), indent=1)
+    best = res[0]["params"]
+    json.dump({"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2],
+               "objective": res[0]}, open(ROOT / "best_params.json", "w"), indent=1)
+    # final per-match reports with the best params
+    from control_vision.analytics import engine, report
+    engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC = best
+    for cache, official, ovp in items:
+        an, size = pickle.load(open(cache, "rb"))
+        an.rescore()
+        overlay = pickle.load(open(ovp, "rb")) if Path(ovp).exists() else None
+        rep = report.build_report(an, size[0], overlay)
+        det = Path(cache).with_suffix("").with_suffix(".npz")
+        ev, lab = det.parent.name, det.stem
+        rep["match"] = manifest[(ev, lab)]
+        out = ROOT / "final" / ev / f"{lab}.json"
+        out.parent.mkdir(parents=True, exist_ok=True)
+        json.dump(rep, open(out, "w"), indent=1, default=float)
+    print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
+
+
+if __name__ == "__main__":
+    while True:
+        try:
+            main_once()
+        except Exception as exc:
+            import traceback; traceback.print_exc()
+        if "--loop" not in sys.argv:
+            break
+        time.sleep(1800)

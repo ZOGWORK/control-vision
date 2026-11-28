@@ -1,0 +1,200 @@
+"""Read the FTC Live "CANOPY" scoreboard overlay (2026-27 streams) as a timeline.
+
+The overlay shows, per alliance: HIVE TIPS ("N /4"), live score, and the match timer. Reading it over time gives
+timestamped truth for when each alliance tipped the HIVE and when its score changed, which the engine uses to
+attribute tips to robots. Layout coordinates are for a 1920x1080 frame and scale with the frame width.
+Streams without this overlay return `present=False` and the engine falls back to video-only events.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import re
+
+import numpy as np
+
+# x0, y0, x1, y1 at 1920x1080, y relative to the top of the score band. "L"/"R" = left/right side of the overlay;
+# which alliance is on which side differs per event, and the band sits at the top or bottom of the frame.
+ROI = {
+    "L_tips": (118, 73, 192, 131),
+    "R_tips": (1708, 73, 1782, 131),
+    "L_score": (650, 60, 845, 170),
+    "R_score": (1075, 60, 1270, 170),
+    "timer": (862, 45, 1060, 140),
+}
+BAND_TOPS = (75, 900)
+
+
+def _colour(px) -> str | None:
+    b, g, r = (int(v) for v in px)
+    if r > 80 and r > 2 * g + 10 and r > 2 * b + 10:
+        return "red"
+    if b > 70 and b > 1.4 * g and b > 3 * r + 10:
+        return "blue"
+    return None
+
+
+def locate_overlay(frame: np.ndarray) -> tuple[int, str] | None:
+    """(band top in 1080p units, alliance on the left) or None when no CANOPY overlay is visible.
+
+    The score band is the run of rows whose far-left and far-right edge pixels are saturated red and blue
+    (opposite colours). It is about 180 px tall at 1920 wide, at the top or bottom of the frame.
+    """
+    h, w = frame.shape[:2]
+    s = w / 1920.0
+    left = [_colour(frame[y, int(6 * s)]) for y in range(h)]
+    right = [_colour(frame[y, w - 1 - int(6 * s)]) for y in range(h)]
+    best, start, run_len = None, None, 0
+    for y in range(h + 1):
+        ok = y < h and left[y] and right[y] and left[y] != right[y]
+        if ok and start is None:
+            start = y
+        if not ok and start is not None:
+            if y - start > run_len:
+                best, run_len = (start, left[start]), y - start
+            start = None
+    if best is None or run_len < 120 * s:
+        return None
+    top = best[0] / s
+    box = frame[int((top + 15) * s):int((top + 165) * s), int(880 * s):int(1040 * s)]
+    if box.size == 0 or float(box.mean()) < 140:  # white timer box in the middle
+        return None
+    return int(round(top)), best[1]
+
+
+def overlay_present(frame: np.ndarray) -> bool:
+    return locate_overlay(frame) is not None
+
+
+@dataclass
+class OverlaySample:
+    t: float
+    red_tips: int | None
+    blue_tips: int | None
+    red_score: int | None
+    blue_score: int | None
+    timer: str | None
+
+
+@dataclass
+class OverlayTimeline:
+    present: bool
+    samples: list[OverlaySample] = field(default_factory=list)
+
+    def series(self, key: str) -> tuple[np.ndarray, np.ndarray]:
+        pts = [(s.t, getattr(s, key)) for s in self.samples if getattr(s, key) is not None]
+        if not pts:
+            return np.zeros(0), np.zeros(0)
+        a = np.array(pts, float)
+        return a[:, 0], a[:, 1]
+
+    def steps(self, key: str, max_step: int = 3) -> list[tuple[float, int]]:
+        """Times at which a counter rose, after removing one-sample OCR glitches. Returns [(t, +n)]."""
+        t, v = self.series(key)
+        if len(v) < 3:
+            return []
+        # median of 3, then a monotone envelope that ignores single spikes
+        med = np.array([np.median(v[max(0, i - 1): i + 2]) for i in range(len(v))])
+        out, cur = [], med[0]
+        for i in range(1, len(med)):
+            if med[i] > cur and med[i] - cur <= max_step:
+                # require the new value to persist for the next sample too (or be the last)
+                if i + 1 >= len(med) or med[i + 1] >= med[i]:
+                    out.append((float(t[i]), int(med[i] - cur)))
+                    cur = med[i]
+        return out
+
+    def final(self, key: str) -> int | None:
+        t, v = self.series(key)
+        if len(v) == 0:
+            return None
+        tail = v[-min(len(v), 8):]
+        vals, counts = np.unique(tail, return_counts=True)
+        return int(vals[np.argmax(counts)])
+
+
+class OverlayReader:
+    def __init__(self):
+        from rapidocr_onnxruntime import RapidOCR
+        self.ocr = RapidOCR()
+
+    def _read(self, frame: np.ndarray, key: str, top: int, digits_only: bool = True) -> str | None:
+        import cv2
+        h, w = frame.shape[:2]
+        s = w / 1920.0
+        x0, y0, x1, y1 = ROI[key]
+        x0, y0, x1, y1 = int(x0 * s), int((y0 + top) * s), int(x1 * s), int((y1 + top) * s)
+        crop = frame[y0:y1, x0:x1]
+        if crop.size == 0:
+            return None
+        crop = cv2.resize(crop, None, fx=2.0 / max(s, 0.5), fy=2.0 / max(s, 0.5), interpolation=cv2.INTER_CUBIC)
+        crop = cv2.copyMakeBorder(crop, 8, 8, 8, 8, cv2.BORDER_REPLICATE)
+        res, _ = self.ocr(crop, use_det=False, use_cls=False, use_rec=True)
+        if not res:
+            return None
+        text, conf = res[0][0], float(res[0][1])
+        if conf < 0.6:
+            return None
+        if digits_only:
+            text = re.sub(r"\D", "", text)
+        return text or None
+
+    def _tip_boxes(self, frame: np.ndarray, top: int) -> dict[str, tuple[int, int, int, int]]:
+        """The tip counter is a small white square (one digit) beside the HIVE icon; its x position changes
+        with the panel state (endgame adds counters), so find it as a white blob of the right size."""
+        import cv2
+        h, w = frame.shape[:2]
+        s = w / 1920.0
+        y0, y1 = int((top + 55) * s), int((top + 150) * s)
+        band = frame[y0:y1]
+        white = (band.min(axis=2) > 190).astype(np.uint8)
+        n, _, stats, _ = cv2.connectedComponentsWithStats(white, 8)
+        out = {}
+        for i in range(1, n):
+            x, y, bw, bh, area = stats[i]
+            if not (28 * s <= bw <= 66 * s and 38 * s <= bh <= 75 * s and area > 0.45 * bw * bh):
+                continue
+            side = "L" if x + bw / 2 < w * 0.35 else "R" if x + bw / 2 > w * 0.65 else None
+            if side and side not in out:
+                out[side] = (int(x / s), int((y + y0) / s) - top, int((x + bw) / s), int((y + bh + y0) / s) - top)
+        return out
+
+    def sample(self, frame: np.ndarray, t: float, top: int, left: str) -> OverlaySample:
+        boxes = self._tip_boxes(frame, top)
+        for side in ("L", "R"):
+            ROI[f"{side}_tips_dyn"] = boxes.get(side, (0, 0, 0, 0))
+
+        def num(key, maxlen):
+            if key.endswith("_tips"):
+                key = key + "_dyn"
+                if ROI[key][2] == 0:
+                    return None
+            v = self._read(frame, key, top)
+            if v is None or len(v) > maxlen:
+                return None
+            return int(v)
+        tm = self._read(frame, "timer", top, digits_only=False)
+        tm = re.sub(r"[^0-9:]", "", tm or "") or None
+        lt, rt, ls, rs = num("L_tips", 2), num("R_tips", 2), num("L_score", 3), num("R_score", 3)
+        if left == "red":
+            return OverlaySample(t, lt, rt, ls, rs, tm)
+        return OverlaySample(t, rt, lt, rs, ls, tm)
+
+
+def read_overlay(video, every_s: float = 1.0, start_s: float = 0.0, end_s: float | None = None) -> OverlayTimeline:
+    from .detect import iter_frames, video_fps
+    fps = video_fps(video)
+    stride = max(1, int(round(every_s * fps)))
+    reader = None
+    tl = OverlayTimeline(False)
+    seen = hits = 0
+    for _, t, frame in iter_frames(video, stride, start_s, end_s):
+        seen += 1
+        loc = locate_overlay(frame)
+        if loc is None:
+            continue
+        hits += 1
+        if reader is None:
+            reader = OverlayReader()
+        tl.samples.append(reader.sample(frame, t, *loc))
+    tl.present = hits >= max(5, 0.3 * seen)
+    return tl

@@ -1,0 +1,151 @@
+"""Turn engine events into per-robot match analytics.
+
+- Shot outcome: the HIVE cells are where most flights end, so target zones are learned per clip as the densest
+  clusters of flight end points; a flight that ends inside a zone counts as "hive", otherwise "miss".
+- Tips: steps in the overlay's per-alliance tip counter. Each tip is credited to the alliance robot with the most
+  hive shots in the window before it; "shots for the tip" is the alliance's hive shots since its previous tip.
+- Held: preload + intakes - shots per robot, clamped to [0, 4]; the preload is the smallest value that keeps the
+  count non-negative (robots start with pre-loaded POLLEN).
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import asdict
+import math
+
+import numpy as np
+
+from .engine import MAX_HELD, MatchAnalyzer, Shot
+
+
+ZONE_RADIUS_FRAC = 0.045
+
+
+def learn_target_zones(shots: list[Shot], width: int, max_zones: int = 2) -> list[tuple[float, float, float]]:
+    """Densest clusters of flight end points -> [(x, y, radius)]."""
+    if len(shots) < 3:
+        return []
+    pts = np.array([s.end for s in shots], float)
+    r = ZONE_RADIUS_FRAC * width
+    zones = []
+    alive = np.ones(len(pts), bool)
+    for _ in range(max_zones):
+        if alive.sum() < 3:
+            break
+        p = pts[alive]
+        d = np.hypot(p[:, None, 0] - p[None, :, 0], p[:, None, 1] - p[None, :, 1])
+        counts = (d < r).sum(1)
+        k = int(np.argmax(counts))
+        if counts[k] < max(3, 0.12 * len(pts)):
+            break
+        members = p[d[k] < r]
+        c = members.mean(0)
+        zones.append((float(c[0]), float(c[1]), float(r * 1.3)))
+        alive &= np.hypot(pts[:, 0] - c[0], pts[:, 1] - c[1]) >= 2 * r
+    return zones
+
+
+def classify_shots(shots: list[Shot], zones) -> None:
+    for s in shots:
+        if not zones:
+            s.outcome = "unknown"
+            continue
+        hit = any(math.hypot(s.end[0] - x, s.end[1] - y) <= rr for x, y, rr in zones)
+        # a flight passing through the zone near its end also counts (ball lost behind the cell frame)
+        if not hit:
+            tail = s.path[-4:]
+            hit = any(math.hypot(p[1] - x, p[2] - y) <= rr for p in tail for x, y, rr in zones)
+        s.outcome = "hive" if hit else "miss"
+
+
+def attribute_tips(shots: list[Shot], tip_steps: dict[str, list[tuple[float, int]]], lag_s: float = 1.5,
+                   window_s: float = 12.0) -> list[dict]:
+    tips = []
+    for alliance, steps in tip_steps.items():
+        prev_t = -1e9
+        for t, n in steps:
+            ally = [s for s in shots if s.alliance == alliance and s.t_end <= t + lag_s]
+            since = [s for s in ally if s.t_end > prev_t + lag_s]
+            hive_since = [s for s in since if s.outcome == "hive"]
+            recent = [s for s in hive_since if s.t_end >= t - window_s] or [s for s in since if s.t_end >= t - window_s]
+            by = defaultdict(int)
+            for s in recent:
+                by[s.robot] += 1
+            robot = max(by, key=by.get) if by else None
+            for _ in range(n):
+                tips.append({"t": round(t, 1), "alliance": alliance, "robot": robot,
+                             "shots_since_prev_tip": len(since), "hive_shots_since_prev_tip": len(hive_since),
+                             "contributors": dict(by)})
+            prev_t = t
+    tips.sort(key=lambda d: d["t"])
+    return tips
+
+
+def held_timeline(an: MatchAnalyzer) -> dict[str, dict]:
+    out = {}
+    for name in an.robots.slots:
+        ev = [(i.t, +1) for i in an.intakes if i.robot == name] + [(s.t_start, -1) for s in an.shots if s.robot == name]
+        ev.sort()
+        run, low = 0, 0
+        for _, d in ev:
+            run += d
+            low = min(low, run)
+        preload = min(MAX_HELD, -low)
+        cur, series = preload, [(0.0, preload)]
+        for t, d in ev:
+            cur = max(0, min(MAX_HELD, cur + d))
+            series.append((round(t, 2), cur))
+        out[name] = {"preload_inferred": preload, "series": series,
+                     "max_held": max(v for _, v in series), "end_held": series[-1][1]}
+    return out
+
+
+def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: float = 0.0) -> dict:
+    zones = learn_target_zones(an.shots, width)
+    classify_shots(an.shots, zones)
+    tip_steps = {}
+    if overlay is not None and overlay.present:
+        tip_steps = {"red": overlay.steps("red_tips"), "blue": overlay.steps("blue_tips")}
+    tips = attribute_tips(an.shots, tip_steps)
+    held = held_timeline(an)
+    robots = {}
+    for name, slot in an.robots.slots.items():
+        sh = [s for s in an.shots if s.robot == name]
+        it = [i for i in an.intakes if i.robot == name]
+        hive = [s for s in sh if s.outcome == "hive"]
+        speeds = [s.speed_fps for s in sh if s.speed_fps > 0]
+        robots[name] = {
+            "alliance": slot.alliance,
+            "seen_s": round(len(slot.path) / max(an.fps, 1), 1),
+            "intakes": len(it),
+            "pollen_collected": sum(i.ball == "pollen" for i in it),
+            "nectar_collected": sum(i.ball != "pollen" for i in it),
+            "shots": len(sh),
+            "pollen_shots": sum(s.ball == "pollen" for s in sh),
+            "nectar_shots": sum(s.ball != "pollen" for s in sh),
+            "hive_shots": len(hive),
+            "accuracy": round(len(hive) / len(sh), 3) if sh and zones else None,
+            "launch_speed_fps_median": round(float(np.median(speeds)), 1) if speeds else None,
+            "launch_angle_deg_median": round(float(np.median([s.angle_deg for s in sh])), 1) if sh else None,
+            "tips": sum(1 for t in tips if t["robot"] == name),
+            "shots_per_tip": None,
+            "held": held[name],
+        }
+        n_tips = robots[name]["tips"]
+        if n_tips:
+            robots[name]["shots_per_tip"] = round(
+                sum(t["shots_since_prev_tip"] for t in tips if t["robot"] == name) / n_tips, 1)
+    alliances = {}
+    for a in ("red", "blue"):
+        names = [n for n, r in robots.items() if r["alliance"] == a]
+        alliances[a] = {k: sum(robots[n][k] for n in names) for k in
+                        ("intakes", "pollen_collected", "nectar_collected", "shots", "hive_shots")}
+        alliances[a]["tips_overlay"] = overlay.final(f"{a}_tips") if overlay is not None and overlay.present else None
+        alliances[a]["score_overlay"] = overlay.final(f"{a}_score") if overlay is not None and overlay.present else None
+    return {
+        "frames": an.n_frames, "fps": an.fps, "target_zones": zones,
+        "robots": robots, "alliances": alliances, "tips": tips,
+        "shots": [asdict(s) for s in an.shots],
+        "intakes": [asdict(i) for i in an.intakes],
+        "overlay_present": bool(overlay is not None and overlay.present),
+    }

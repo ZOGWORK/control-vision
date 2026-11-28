@@ -1,0 +1,88 @@
+"""Pull Mac results and score the system against official FIRST alliance results.
+
+python eval_batch.py [--sync] [--reanalyze]
+- --sync       copy dets/overlay/reports from the three Mac minis into mac/<host>/
+- --reanalyze  re-run the engine on every stored detection file with the current code (for tuning)
+Metrics (no hand labels exist, so everything is checked against official per-alliance results):
+- overlay tips final == official tips (exact) and overlay score final == official total
+- engine alliance shots / hive shots vs official tips: correlation and shots-per-tip
+"""
+import json, pickle, subprocess, sys
+from pathlib import Path
+
+import numpy as np
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT.parent / "control-vision"))
+sys.path.insert(0, str(ROOT / "scripts"))
+HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
+KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
+
+
+def sync():
+    for h, ip in HOSTS.items():
+        dst = ROOT / "mac" / h
+        dst.mkdir(parents=True, exist_ok=True)
+        p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
+                            "cd ~/cv && tar cf - reports dets overlay 2>/dev/null"], capture_output=True, timeout=900)
+        subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout)
+        print(h, "synced", len(list((dst / "reports").glob("*/*.json"))), "reports")
+
+
+def collect(reanalyze: bool):
+    manifest = {(r["event"], r["label"]): r for r in json.load(open(ROOT / "data" / "manifest.json"))}
+    rows = []
+    for rep_path in sorted((ROOT / "mac").glob("*/reports/*/*.json")):
+        base = rep_path.parents[2]
+        ev, lab = rep_path.parent.name, rep_path.stem
+        m = manifest.get((ev, lab))
+        if not m:
+            continue
+        if reanalyze:
+            from analyze import analyze
+            ov = base / "overlay" / ev / f"{lab}.pkl"
+            overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
+            rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay)
+        else:
+            rep = json.load(open(rep_path))
+        for a in ("red", "blue"):
+            off = m[f"{a}_score"]
+            al = rep["alliances"][a]
+            rows.append({"match": f"{ev}/{lab}", "alliance": a, "tips": off.get("tips"), "total": off.get("total"),
+                         "ov_tips": al.get("tips_overlay"), "ov_score": al.get("score_overlay"),
+                         "shots": al["shots"], "hive": al["hive_shots"], "intakes": al["intakes"],
+                         "overlay": rep.get("overlay_present")})
+    return rows
+
+
+def summarize(rows):
+    out = {"alliance_rows": len(rows), "matches": len({r["match"] for r in rows})}
+    ov = [r for r in rows if r["overlay"] and r["ov_tips"] is not None and r["tips"] is not None]
+    out["overlay_rows"] = len(ov)
+    if ov:
+        out["overlay_tips_exact"] = round(np.mean([r["ov_tips"] == r["tips"] for r in ov]), 3)
+        sc = [r for r in ov if r["ov_score"] is not None]
+        out["overlay_score_exact"] = round(np.mean([r["ov_score"] == r["total"] for r in sc]), 3) if sc else None
+    g = [r for r in rows if r["tips"] is not None]
+    if len(g) > 5:
+        t = np.array([r["tips"] for r in g], float)
+        for k in ("shots", "hive", "intakes"):
+            v = np.array([r[k] for r in g], float)
+            out[f"corr_{k}_vs_tips"] = round(float(np.corrcoef(v, t)[0, 1]), 3) if v.std() > 0 else None
+        tipped = [r for r in g if r["tips"] > 0]
+        if tipped:
+            out["hive_shots_per_official_tip"] = round(sum(r["hive"] for r in tipped) / sum(r["tips"] for r in tipped), 2)
+            out["shots_per_official_tip"] = round(sum(r["shots"] for r in tipped) / sum(r["tips"] for r in tipped), 2)
+        zero = [r for r in g if r["tips"] == 0]
+        if zero:
+            out["mean_hive_shots_when_no_tip"] = round(float(np.mean([r["hive"] for r in zero])), 2)
+    return out
+
+
+if __name__ == "__main__":
+    if "--sync" in sys.argv:
+        sync()
+    rows = collect("--reanalyze" in sys.argv)
+    s = summarize(rows)
+    print(json.dumps(s, indent=1))
+    json.dump({"summary": s, "rows": rows}, open(ROOT / "eval_summary.json", "w"), indent=1)

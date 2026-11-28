@@ -1,0 +1,39 @@
+"""Fetch every finished 2026 BIOBUZZ event with clips from Control Scout's public API and write a match manifest.
+
+Each row: event, match label, YouTube videoId, clip start/end seconds, teams and the official alliance scores
+(total/auto/teleop/endgame/pen/tips). Official scores are the ground truth for alliance-level checks.
+"""
+import json, time, urllib.request, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1] / "data"
+ev = json.load(open(ROOT / "events.json"))["events"]
+todo = [e for e in ev if e.get("video") == "clips" and e["status"] in ("finished", "live")]
+rows = []
+for i, e in enumerate(todo):
+    out = ROOT / "events" / f"{e['code']}.json"
+    if not out.exists():
+        for attempt in range(3):
+            try:
+                req = urllib.request.Request(f"https://controlscout.org/api/events/2026/{e['code']}",
+                                             headers={"User-Agent": "control-vision-research"})
+                out.write_bytes(urllib.request.urlopen(req, timeout=60).read())
+                break
+            except Exception as exc:
+                print("retry", e["code"], exc, file=sys.stderr); time.sleep(5)
+        time.sleep(0.7)
+    try:
+        d = json.load(open(out))
+    except Exception:
+        continue
+    for m in d.get("matches", []):
+        c = m.get("clip")
+        if not c or not m.get("played"):
+            continue
+        rows.append({"event": e["code"], "label": m["label"], "level": m["level"], "videoId": c["videoId"],
+                     "t": c["t"], "end": c.get("end"),
+                     "red": [t["number"] for t in m["red"]["teams"]], "blue": [t["number"] for t in m["blue"]["teams"]],
+                     "red_score": m["red"].get("score"), "blue_score": m["blue"].get("score")})
+    print(i, e["code"], len(rows), flush=True)
+json.dump(rows, open(ROOT / "manifest.json", "w"), indent=0)
+print("matches", len(rows))

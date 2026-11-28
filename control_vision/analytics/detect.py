@@ -1,0 +1,138 @@
+"""Frame-by-frame detection for match analytics.
+
+The detector is a YOLO model with classes robot / yellow_pollen / red_nectar / blue_nectar. Detection is the only
+model-dependent stage; everything downstream (ball tracking, shot/intake events, per-robot stats) works on the
+arrays produced here, so a streaming source (live camera) and a file use the same code path.
+
+`iter_detections` yields one `FrameDetections` per frame, in order, which keeps the engine online: every later
+stage only needs the past, so the same pipeline runs on a recording or on a live feed.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Iterator
+
+import numpy as np
+
+CLASS_NAMES = ("robot", "yellow_pollen", "red_nectar", "blue_nectar")
+ROBOT, POLLEN, RED_NECTAR, BLUE_NECTAR = range(4)
+BALL_CLASSES = (POLLEN, RED_NECTAR, BLUE_NECTAR)
+
+
+@dataclass
+class FrameDetections:
+    index: int          # frame index in the source
+    t: float            # seconds from the start of the source
+    boxes: np.ndarray   # (N, 4) float32 xyxy pixels
+    scores: np.ndarray  # (N,) float32
+    classes: np.ndarray  # (N,) int16
+    colour: np.ndarray | None = None  # (N,) int8: robot alliance from bumper colour, 0 unknown / 1 red / 2 blue
+
+    def of(self, cls: int | tuple[int, ...]) -> np.ndarray:
+        """Indices of detections of the given class (or classes)."""
+        cls = (cls,) if isinstance(cls, int) else cls
+        return np.flatnonzero(np.isin(self.classes, cls))
+
+
+def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s: float | None = None):
+    """Yield (index, t, bgr) from a file or a camera index/URL."""
+    import cv2
+    cap = cv2.VideoCapture(str(video) if not str(video).isdigit() else int(video))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    if start_s:
+        cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000)
+    idx = int(round(start_s * fps))
+    if stride >= 300 and not str(video).isdigit():
+        # sparse sampling: seeking beats decoding every frame
+        n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        while idx < n:
+            t = idx / fps
+            if end_s is not None and t > end_s:
+                break
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok, frame = cap.read()
+            if not ok:
+                break
+            yield idx, t, frame
+            idx += stride
+        cap.release()
+        return
+    while True:
+        ok = cap.grab()
+        if not ok:
+            break
+        t = idx / fps
+        if end_s is not None and t > end_s:
+            break
+        if (idx % stride) == 0:
+            ok, frame = cap.retrieve()
+            if not ok:
+                break
+            yield idx, t, frame
+        idx += 1
+    cap.release()
+
+
+def video_fps(video: str | Path) -> float:
+    import cv2
+    cap = cv2.VideoCapture(str(video))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    cap.release()
+    return float(fps)
+
+
+def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float = 0.15, stride: int = 1,
+                    batch: int = 8, device=None, half: bool = True, start_s: float = 0.0,
+                    end_s: float | None = None) -> Iterator[FrameDetections]:
+    """Run `model` (an ultralytics YOLO) over the video and yield detections per processed frame.
+
+    A low confidence threshold is used on purpose: balls in flight are blurred and small, and the trackers
+    downstream filter by track consistency rather than by a single-frame score.
+    """
+    buf: list[tuple[int, float, np.ndarray]] = []
+
+    def flush():
+        res = model.predict([b[2] for b in buf], imgsz=imgsz, conf=conf, iou=0.5, verbose=False, device=device,
+                            half=half, max_det=300)
+        from .engine import alliance_of
+        for (i, t, frame), r in zip(buf, res):
+            b = r.boxes
+            boxes, cls = b.xyxy.cpu().numpy().astype(np.float32), b.cls.cpu().numpy().astype(np.int16)
+            col = np.zeros(len(cls), np.int8)
+            for k in np.flatnonzero(cls == ROBOT):
+                a = alliance_of(frame, boxes[k])
+                col[k] = 1 if a == "red" else 2 if a == "blue" else 0
+            yield FrameDetections(i, t, boxes, b.conf.cpu().numpy().astype(np.float32), cls, col)
+        buf.clear()
+
+    for i, t, frame in iter_frames(video, stride, start_s, end_s):
+        buf.append((i, t, frame))
+        if len(buf) >= batch:
+            yield from flush()
+    if buf:
+        yield from flush()
+
+
+def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, size: tuple[int, int]) -> None:
+    """Store detections compactly: one row per box with its frame index."""
+    rows = [np.column_stack([np.full(len(d.scores), d.index), d.boxes, d.scores, d.classes,
+                             d.colour if d.colour is not None else np.zeros(len(d.scores))]) for d in dets if len(d.scores)]
+    arr = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 8), np.float32)
+    frames = np.array([[d.index, d.t] for d in dets], np.float64)
+    np.savez_compressed(path, boxes=arr, frames=frames, fps=fps, size=np.array(size))
+
+
+def load_detections(path: str | Path) -> tuple[list[FrameDetections], float, tuple[int, int]]:
+    z = np.load(path)
+    arr, frames, fps = z["boxes"], z["frames"], float(z["fps"])
+    out = []
+    order = np.argsort(arr[:, 0], kind="stable")
+    arr = arr[order]
+    idx = arr[:, 0].astype(np.int64)
+    for fi, t in frames:
+        lo, hi = np.searchsorted(idx, fi), np.searchsorted(idx, fi, side="right")
+        a = arr[lo:hi]
+        col = a[:, 7].astype(np.int8) if a.shape[1] > 7 else None
+        out.append(FrameDetections(int(fi), float(t), a[:, 1:5].copy(), a[:, 5].copy(), a[:, 6].astype(np.int16), col))
+    return out, fps, tuple(int(v) for v in z["size"])

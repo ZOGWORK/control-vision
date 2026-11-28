@@ -1,0 +1,13 @@
+import sys, cv2, numpy as np
+sys.path.insert(0, '../control-vision')
+from control_vision.analytics.detect import load_detections
+dets, fps, size = load_detections(sys.argv[1]); t0, t1 = float(sys.argv[3]), float(sys.argv[4])
+c = cv2.VideoCapture(sys.argv[2]); c.set(cv2.CAP_PROP_POS_MSEC, t0 * 1000); ok, f = c.read()
+for d in dets:
+    if not (t0 <= d.t <= t1): continue
+    hue = int(170 * (d.t - t0) / (t1 - t0))
+    colr = cv2.cvtColor(np.uint8([[[hue, 255, 255]]]), cv2.COLOR_HSV2BGR)[0, 0].tolist()
+    for b, s, k in zip(d.boxes, d.scores, d.classes):
+        if k == 0 or s < 0.15: continue
+        cv2.circle(f, (int((b[0]+b[2])/2), int((b[1]+b[3])/2)), 3, colr, -1)
+cv2.imwrite(sys.argv[5], cv2.resize(f, (1280, 720)), [cv2.IMWRITE_JPEG_QUALITY, 75])

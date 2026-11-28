@@ -1,0 +1,432 @@
+"""Online match-analytics engine: robots, balls, shots, intakes, held counts.
+
+Input is a stream of `FrameDetections` (see detect.py). Every stage only looks at the past, so the same engine runs
+on a recorded clip or on a live feed; `finish()` closes open tracks at the end of a recording.
+
+Model of the game used here (BIOBUZZ 2026-27):
+- POLLEN (yellow, 2.8 in) and NECTAR (red/blue, 3.6 in) are balls. A robot may control at most 4 elements.
+- A *shot* is a ball that leaves a robot and flies freely (fast, not inside any robot box) for several frames.
+- An *intake* is a resting ball that disappears while a robot box covers it and does not reappear nearby.
+- *Held* = inferred preload + intakes - shots, clamped to [0, 4].
+- Shot *outcome* is decided by where the flight ends relative to the target zones learned for the clip
+  (the HIVE cells are where most flights end). Hive tips come from the scoreboard overlay (overlay.py) and are
+  attributed to the robot(s) of that alliance whose shots reached the hive before the tip.
+
+Speeds use each ball's own apparent diameter as the local scale (known 2.8 / 3.6 in), so they are "apparent"
+speeds: correct for motion across the image, an underestimate for motion along the camera axis.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+
+import numpy as np
+
+from .detect import BALL_CLASSES, BLUE_NECTAR, POLLEN, RED_NECTAR, ROBOT, FrameDetections
+
+BALL_DIAMETER_IN = {POLLEN: 2.8, RED_NECTAR: 3.6, BLUE_NECTAR: 3.6}
+BALL_NAME = {POLLEN: "pollen", RED_NECTAR: "red_nectar", BLUE_NECTAR: "blue_nectar"}
+MAX_HELD = 4
+
+
+def _greedy_match(cost: np.ndarray, max_cost: float) -> list[tuple[int, int]]:
+    """Greedy min-cost assignment (small N; avoids a scipy dependency)."""
+    pairs = []
+    if cost.size == 0:
+        return pairs
+    c = cost.copy()
+    while True:
+        i, j = np.unravel_index(np.argmin(c), c.shape)
+        if c[i, j] > max_cost:
+            break
+        pairs.append((int(i), int(j)))
+        c[i, :] = np.inf
+        c[:, j] = np.inf
+        if not np.isfinite(c).any():
+            break
+    return pairs
+
+
+# --------------------------------------------------------------------------------------------- robots
+@dataclass
+class RobotSlot:
+    """One of the four robots (R1, R2, B1, B2). Identity is kept by motion continuity within the alliance."""
+    name: str
+    alliance: str
+    box: np.ndarray | None = None
+    vel: np.ndarray = field(default_factory=lambda: np.zeros(2))
+    last_t: float = -1e9
+    path: list = field(default_factory=list)  # (t, cx, cy_bottom)
+
+    @property
+    def center(self) -> np.ndarray:
+        b = self.box
+        return np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
+
+
+def alliance_of(frame: np.ndarray | None, box: np.ndarray) -> str | None:
+    """Red/blue vote from saturated pixels inside the robot box (bumpers carry the alliance colour)."""
+    if frame is None:
+        return None
+    import cv2
+    x0, y0, x1, y1 = [int(v) for v in box]
+    h, w = frame.shape[:2]
+    crop = frame[max(0, y0):min(h, y1), max(0, x0):min(w, x1)]
+    if crop.size == 0:
+        return None
+    hsv = cv2.cvtColor(crop, cv2.COLOR_BGR2HSV)
+    hh, s, v = hsv[..., 0], hsv[..., 1], hsv[..., 2]
+    sat = (s > 110) & (v > 70)
+    red = np.count_nonzero(sat & ((hh < 8) | (hh > 165)))
+    blue = np.count_nonzero(sat & (hh > 98) & (hh < 128))
+    n = crop.shape[0] * crop.shape[1]
+    if max(red, blue) < 0.015 * n:
+        return None
+    if red > 1.6 * blue:
+        return "red"
+    if blue > 1.6 * red:
+        return "blue"
+    return None
+
+
+class RobotTracker:
+    def __init__(self, conf: float = 0.35, max_gap_s: float = 3.0):
+        self.conf = conf
+        self.max_gap = max_gap_s
+        self.slots = {n: RobotSlot(n, "red" if n[0] == "R" else "blue") for n in ("R1", "R2", "B1", "B2")}
+        self._colour_cache: dict = {}
+
+    def update(self, d: FrameDetections, frame: np.ndarray | None) -> dict[int, str]:
+        """Assign this frame's robot detections to slots; returns {detection index: slot name}."""
+        idx = [i for i in d.of(ROBOT) if d.scores[i] >= self.conf]
+        out: dict[int, str] = {}
+        for alliance in ("red", "blue"):
+            cand = []
+            for i in idx:
+                if d.colour is not None:
+                    a = {1: "red", 2: "blue"}.get(int(d.colour[i]))
+                else:
+                    a = alliance_of(frame, d.boxes[i]) if frame is not None else None
+                if a == alliance:
+                    cand.append(i)
+            slots = [s for s in self.slots.values() if s.alliance == alliance]
+            if not cand:
+                continue
+            cost = np.full((len(slots), len(cand)), np.inf)
+            for si, s in enumerate(slots):
+                for ci, i in enumerate(cand):
+                    b = d.boxes[i]
+                    c = np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
+                    if s.box is None or d.t - s.last_t > self.max_gap:
+                        cost[si, ci] = 5000.0 + c[0] * 1e-3  # free slot: take anything, deterministic order
+                    else:
+                        dt = max(1e-3, d.t - s.last_t)
+                        pred = s.center + s.vel * min(dt, 0.5)
+                        size = max(20.0, (s.box[2] - s.box[0] + s.box[3] - s.box[1]) / 2)
+                        cost[si, ci] = np.linalg.norm(c - pred) / size * 100.0
+            for si, ci in _greedy_match(cost, 6000.0):
+                s, i = slots[si], cand[ci]
+                b = d.boxes[i].astype(np.float64)
+                if s.box is not None and d.t - s.last_t < 1.0:
+                    dt = max(1e-3, d.t - s.last_t)
+                    c_new = np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
+                    s.vel = 0.7 * s.vel + 0.3 * (c_new - s.center) / dt
+                s.box, s.last_t = b, d.t
+                s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3])))
+                out[i] = s.name
+        return out
+
+    def active(self, t: float, max_age: float = 0.4) -> list[RobotSlot]:
+        return [s for s in self.slots.values() if s.box is not None and t - s.last_t <= max_age]
+
+
+# --------------------------------------------------------------------------------------------- balls
+@dataclass
+class BallTrack:
+    id: int
+    pts: list = field(default_factory=list)  # (t, cx, cy, size, conf, cls)
+    missed: int = 0
+    near_robot: list = field(default_factory=list)  # per point: slot name or None
+    cls_votes: dict = field(default_factory=dict)
+
+    @property
+    def cls(self) -> int:
+        return max(self.cls_votes, key=self.cls_votes.get) if self.cls_votes else POLLEN
+
+    def last(self):
+        return self.pts[-1]
+
+    def velocity(self, n: int = 3) -> np.ndarray:
+        if len(self.pts) < 2:
+            return np.zeros(2)
+        a, b = self.pts[max(0, len(self.pts) - 1 - n)], self.pts[-1]
+        dt = max(1e-3, b[0] - a[0])
+        return np.array([(b[1] - a[1]) / dt, (b[2] - a[2]) / dt])
+
+
+@dataclass
+class Shot:
+    robot: str | None
+    alliance: str | None
+    t_start: float
+    t_end: float
+    ball: str
+    launch: tuple
+    end: tuple
+    speed_fps: float          # apparent launch speed, ft/s
+    angle_deg: float          # launch elevation in the image plane (up = +)
+    apex: tuple
+    path: list
+    outcome: str = "unknown"  # hive / miss / unknown
+    track_id: int = -1
+
+
+@dataclass
+class Intake:
+    robot: str
+    alliance: str
+    t: float
+    ball: str
+    at: tuple
+
+
+class BallTracker:
+    def __init__(self, conf: float = 0.18, max_missed: int = 6):
+        self.conf = conf
+        self.max_missed = max_missed
+        self.tracks: list[BallTrack] = []
+        self.done: list[BallTrack] = []
+        self._next = 0
+
+    def update(self, d: FrameDetections, robots: RobotTracker) -> None:
+        idx = [i for i in d.of(BALL_CLASSES) if d.scores[i] >= self.conf]
+        det = []
+        for i in idx:
+            b = d.boxes[i]
+            w, h = b[2] - b[0], b[3] - b[1]
+            if w < 3 or h < 3 or max(w, h) > 4 * min(w, h) + 4:
+                continue
+            det.append(((b[0] + b[2]) / 2, (b[1] + b[3]) / 2, (w + h) / 2, float(d.scores[i]), int(d.classes[i])))
+        live = self.tracks
+        cost = np.full((len(live), len(det)), np.inf)
+        for ti, tr in enumerate(live):
+            t0, x0, y0, s0, _, _ = tr.last()
+            dt = max(1e-3, d.t - t0)
+            v = tr.velocity()
+            px, py = x0 + v[0] * dt, y0 + v[1] * dt
+            speed = math.hypot(*v)
+            gate = max(3.0 * s0, 25.0) + 0.5 * speed * dt
+            for di, (x, y, s, c, k) in enumerate(det):
+                dist = math.hypot(x - px, y - py)
+                if dist > gate:
+                    continue
+                if (k == POLLEN) != (tr.cls == POLLEN) and len(tr.pts) > 3:
+                    dist += gate * 0.8  # colour change is unlikely but blur makes it possible
+                cost[ti, di] = dist / gate
+        pairs = _greedy_match(cost, 1.0)
+        used_t, used_d = set(), set()
+        for ti, di in pairs:
+            tr = live[ti]
+            x, y, s, c, k = det[di]
+            tr.pts.append((d.t, x, y, s, c, k))
+            tr.cls_votes[k] = tr.cls_votes.get(k, 0) + c
+            tr.near_robot.append(self._robot_at(x, y, s, robots, d.t))
+            tr.missed = 0
+            used_t.add(ti)
+            used_d.add(di)
+        keep = []
+        for ti, tr in enumerate(live):
+            if ti not in used_t:
+                tr.missed += 1
+            if tr.missed > self.max_missed:
+                self.done.append(tr)
+            else:
+                keep.append(tr)
+        self.tracks = keep
+        for di, (x, y, s, c, k) in enumerate(det):
+            if di in used_d:
+                continue
+            tr = BallTrack(self._next, [(d.t, x, y, s, c, k)], cls_votes={k: c})
+            tr.near_robot.append(self._robot_at(x, y, s, robots, d.t))
+            self._next += 1
+            self.tracks.append(tr)
+
+    @staticmethod
+    def _robot_at(x: float, y: float, s: float, robots: RobotTracker, t: float) -> str | None:
+        best, bd = None, 1e9
+        for r in robots.active(t):
+            b = r.box
+            pad = 0.15 * (b[2] - b[0]) + s
+            if b[0] - pad <= x <= b[2] + pad and b[1] - pad <= y <= b[3] + pad:
+                dd = math.hypot(x - (b[0] + b[2]) / 2, y - (b[1] + b[3]) / 2)
+                if dd < bd:
+                    best, bd = r.name, dd
+        return best
+
+    def pop_finished(self) -> list[BallTrack]:
+        out, self.done = self.done, []
+        return out
+
+    def finish(self) -> list[BallTrack]:
+        out = self.done + self.tracks
+        self.done, self.tracks = [], []
+        return out
+
+
+# --------------------------------------------------------------------------------------------- events
+def _speed_series(pts) -> np.ndarray:
+    """Per-point speed in ball diameters per second (scale-free)."""
+    if len(pts) < 2:
+        return np.zeros(len(pts))
+    a = np.array([(p[0], p[1], p[2], p[3]) for p in pts])
+    dt = np.maximum(np.diff(a[:, 0]), 1e-3)
+    sp = np.hypot(np.diff(a[:, 1]), np.diff(a[:, 2])) / dt / np.maximum(a[1:, 3], 2.0)
+    return np.concatenate([[sp[0]], sp])
+
+
+MIN_SHOT_SPEED_FPS = 7.0   # apparent ft/s; balls knocked or rolling by robots move at 2-6 ft/s
+MIN_RISE_DIAM = 2.0        # a shot climbs at least this many ball diameters above its launch point
+
+
+def find_flights(tr: BallTrack, min_pts: int = 4) -> list[tuple[int, int]]:
+    """Index ranges [a, b) where the ball flies freely: fast, rising, and not inside a robot box."""
+    sp = _speed_series(tr.pts) * BALL_DIAMETER_IN[tr.cls] / 12.0
+    fast = (sp >= MIN_SHOT_SPEED_FPS) & np.array([r is None for r in tr.near_robot])
+    out, i, n = [], 0, len(fast)
+    while i < n:
+        if fast[i]:
+            j = i
+            gaps = 0
+            while j + 1 < n and (fast[j + 1] or (gaps < 1 and j + 2 < n and fast[j + 2])):
+                gaps += 0 if fast[j + 1] else 1
+                j += 1
+            if j + 1 - i >= min_pts:
+                seg = tr.pts[i:j + 1]
+                y0, size = seg[0][2], float(np.median([p[3] for p in seg]))
+                if y0 - min(p[2] for p in seg) >= MIN_RISE_DIAM * size:
+                    out.append((i, j + 1))
+            i = j + 1
+        else:
+            i += 1
+    return out
+
+
+def track_to_shots(tr: BallTrack, robots: RobotTracker, fps: float) -> list[Shot]:
+    shots = []
+    for a, b in find_flights(tr):
+        pts = tr.pts[a:b]
+        # launcher: the robot the ball was with just before the flight (or the nearest robot at the launch point)
+        owner = None
+        for k in range(a - 1, max(-1, a - 8), -1):
+            if tr.near_robot[k]:
+                owner = tr.near_robot[k]
+                break
+        launch = pts[0]
+        if owner is None:
+            owner = _nearest_robot_at(robots, launch[0], launch[1], launch[2], launch[3])
+        if owner is None:
+            continue  # a ball knocked around without a launcher is not a shot
+        k = min(len(pts) - 1, 4)
+        dt = max(1e-3, pts[k][0] - pts[0][0])
+        dx, dy = pts[k][1] - pts[0][1], pts[k][2] - pts[0][2]
+        diam_px = float(np.median([p[3] for p in pts[: k + 1]]))
+        inch_per_px = BALL_DIAMETER_IN[tr.cls] / max(diam_px, 2.0)
+        speed_fps = math.hypot(dx, dy) / dt * inch_per_px / 12.0
+        angle = math.degrees(math.atan2(-dy, abs(dx) + 1e-6))
+        apex = min(pts, key=lambda p: p[2])
+        shots.append(Shot(owner, "red" if owner[0] == "R" else "blue", pts[0][0], pts[-1][0], BALL_NAME[tr.cls],
+                          (pts[0][1], pts[0][2]), (pts[-1][1], pts[-1][2]), round(speed_fps, 1), round(angle, 1),
+                          (apex[1], apex[2]), [(round(p[0], 3), round(p[1], 1), round(p[2], 1)) for p in pts],
+                          track_id=tr.id))
+    return shots
+
+
+def _nearest_robot_at(robots: RobotTracker, t: float, x: float, y: float, s: float) -> str | None:
+    best, bd = None, 1e9
+    for r in robots.slots.values():
+        if not r.path:
+            continue
+        # robot position near time t
+        pp = [p for p in r.path[-90:] if abs(p[0] - t) < 0.5]
+        if not pp:
+            continue
+        p = min(pp, key=lambda q: abs(q[0] - t))
+        if r.box is None:
+            continue
+        w = r.box[2] - r.box[0]
+        dd = math.hypot(x - p[1], y - (p[2] - 0.5 * (r.box[3] - r.box[1])))
+        if dd < max(1.2 * w, 6 * s) and dd < bd:
+            best, bd = r.name, dd
+    return best
+
+
+def track_to_intake(tr: BallTrack, robots: RobotTracker) -> Intake | None:
+    """A resting ball that vanishes under a robot is an intake by that robot."""
+    if len(tr.pts) < 3:
+        return None
+    sp = _speed_series(tr.pts)
+    tail = tr.near_robot[-3:]
+    who = [r for r in tail if r]
+    if not who:
+        return None
+    # it must have been resting (or rolling slowly) away from robots at some point first
+    rest = (sp < 4.0) & np.array([r is None for r in tr.near_robot])
+    if rest.sum() < 3:
+        return None
+    r = max(set(who), key=who.count)
+    t, x, y = tr.pts[-1][0], tr.pts[-1][1], tr.pts[-1][2]
+    return Intake(r, "red" if r[0] == "R" else "blue", t, BALL_NAME[tr.cls], (round(x, 1), round(y, 1)))
+
+
+class MatchAnalyzer:
+    """Feed frames with `step`; call `finish` to get the full report."""
+
+    def __init__(self, fps: float):
+        self.fps = fps
+        self.robots = RobotTracker()
+        self.balls = BallTracker()
+        self.shots: list[Shot] = []
+        self.intakes: list[Intake] = []
+        self.n_frames = 0
+        self.keep_tracks = False
+        self.tracks: list[BallTrack] = []
+
+    def step(self, d: FrameDetections, frame: np.ndarray | None) -> None:
+        self.robots.update(d, frame)
+        self.balls.update(d, self.robots)
+        self._consume(self.balls.pop_finished())
+        self.n_frames += 1
+
+    def _consume(self, tracks: list[BallTrack]) -> None:
+        if self.keep_tracks:
+            self.tracks += tracks
+        for tr in tracks:
+            self.shots += track_to_shots(tr, self.robots, self.fps)
+            it = track_to_intake(tr, self.robots)
+            if it:
+                self.intakes.append(it)
+
+    def rescore(self) -> None:
+        """Re-derive shots/intakes from kept tracks (used when tuning thresholds)."""
+        self.shots, self.intakes = [], []
+        keep, self.keep_tracks = self.keep_tracks, False
+        tracks, self.tracks = self.tracks, []
+        self._consume(tracks)
+        self.tracks, self.keep_tracks = tracks, keep
+        self._post()
+
+    def finish(self) -> None:
+        self._consume(self.balls.finish())
+        self._post()
+
+    def _post(self) -> None:
+        self.shots.sort(key=lambda s: s.t_start)
+        self.intakes.sort(key=lambda s: s.t)
+        # suppress intakes that are really the robot re-grabbing within 0.3 s of the same spot
+        dedup = []
+        for it in self.intakes:
+            if dedup and dedup[-1].robot == it.robot and it.t - dedup[-1].t < 0.3 and \
+                    math.dist(dedup[-1].at, it.at) < 25:
+                continue
+            dedup.append(it)
+        self.intakes = dedup
