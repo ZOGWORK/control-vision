@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT.parent / "control-vision"))
 sys.path.insert(0, str(ROOT / "scripts"))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
-GRID = {"speed": [1.5, 2.25, 3.0, 4.0], "rise": [0.0], "zone": [0.09, 0.12, 0.15], "pts": [3, 4, 5]}
+GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 0.12], "pts": [3, 4]}
 
 
 def sync():

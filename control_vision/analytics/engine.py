@@ -212,20 +212,26 @@ class BallTracker:
         for ti, tr in enumerate(live):
             t0, x0, y0, s0, _, _ = tr.last()
             dt = max(1e-3, d.t - t0)
-            v = tr.velocity()
-            px, py = x0 + v[0] * dt, y0 + v[1] * dt
-            speed = math.hypot(*v)
-            gate = max(3.0 * s0, 25.0) + 0.5 * speed * dt
-            if len(tr.pts) <= 2 and tr.missed <= 2:
-                # velocity unknown yet: a ball in flight moves 10-20 diameters per frame at 30 fps
-                gate = max(gate, (14.0 * s0 + 30.0) * min(3.0, dt * 30.0))
-            for di, (x, y, s, c, k) in enumerate(det):
-                dist = math.hypot(x - px, y - py)
-                if dist > gate:
-                    continue
-                if (k == POLLEN) != (tr.cls == POLLEN) and len(tr.pts) > 3:
-                    dist += gate * 0.8  # colour change is unlikely but blur makes it possible
-                cost[ti, di] = dist / gate
+            nf = min(4.0, dt * 30.0)  # frames elapsed (30 fps reference)
+            hyps = []
+            if len(tr.pts) >= 3 or (len(tr.pts) == 2 and tr.missed == 0):
+                v = tr.velocity(2)
+                speed = math.hypot(*v)
+                hyps.append((x0 + v[0] * dt, y0 + v[1] * dt, max(2.5 * s0, 18.0) + 0.25 * speed * dt))
+            else:
+                # young track: it is either resting / rolling, or a just-launched ball rising toward the HIVE
+                hyps.append((x0, y0, max(3.0 * s0, 22.0)))
+                hyps.append((x0, y0 - 2.5 * s0 * nf, max(2.5 * s0, 18.0) * (1 + 0.3 * nf)))
+            for di, (x, y, sz, c, k) in enumerate(det):
+                best = np.inf
+                for px, py, gate in hyps:
+                    dist = math.hypot(x - px, y - py)
+                    if dist > gate:
+                        continue
+                    if (k == POLLEN) != (tr.cls == POLLEN) and len(tr.pts) > 3:
+                        dist += gate * 0.8
+                    best = min(best, dist / gate)
+                cost[ti, di] = best
         pairs = _greedy_match(cost, 1.0)
         used_t, used_d = set(), set()
         for ti, di in pairs:
