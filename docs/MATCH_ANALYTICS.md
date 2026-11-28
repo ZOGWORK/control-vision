@@ -89,14 +89,117 @@ than at random, and shots by the *other* alliance show a similar lift. Likely ca
 colour from bumper pixels is noisy (shots credited to the wrong alliance), the hive "zone" learned from end points
 is coarse, and volleys still split into fragments. Per-robot tips and shots-per-tip therefore inherit this noise.
 
+## Hand-labelled shots (2026-11-28, afternoon)
+
+Ground truth replaced the correlation objective.
+
+### Labels
+
+- **Where they are:** `docs/shot_labels/`. `LABELING.md` is the guide, `tasks.json` the windows, and there is one JSON
+  per match.
+- **Matches:** 20 local clips, one per event.
+- **Windows:** every 10 s window before an overlay tip step, plus one random 8 s control window per match. 91 windows
+  in all (about 1,000 s of video).
+- **What they hold:** 365 shots. Each has:
+  - launch time and end time;
+  - ball type;
+  - outcome (`red_cell`, `blue_cell`, `miss` or `unclear`);
+  - shooter alliance.
+
+  Each match file also has HIVE CELL boxes, CELL ball-row counts per window, and the tips seen.
+- **Who labelled:** Claude subagents, reading contact sheets from the frame generator.
+  - Row counts in the CELLs were the cross-check for made shots.
+  - Volleys launched from under the HIVE are marked `launch_hidden`.
+  - Guesses (which ball of a burst missed, a shooter's alliance) are marked `conf: low`.
+- **Weakest clips:**
+  - AUBRQ1 Q9: far camera, lower CELLs hidden.
+  - USALORQ Q7: the video freezes for about 70 s.
+  - USIADAIM2 Q17: mostly low-confidence.
+  - USCALASOS2 Q1: its tip windows turned out to be after the match (see below).
+
+### Frame generator
+
+`control_vision/analytics/frames.py`, with the CLI at `scripts/analytics/frame_gen.py`.
+
+- `overview`: one full frame with a pixel grid.
+- `pages`: crops at a fixed step (0.25 s, or every 2nd frame for volleys) as 4-column contact sheets with timestamps.
+- `trail`: a time-coloured motion image.
+
+At 0.25 s steps on a HIVE crop, individual balls in flight and the CELL ball row are clearly visible. The trail
+image is too cluttered (people, camera motion) to label from.
+
+### Scoring
+
+`scripts/analytics/score_labels.py`.
+
+- Engine and label shots are matched one-to-one by launch time within 0.8 s.
+- Options:
+  - `--label-cells`: judge made shots against the labelled CELL boxes.
+  - `--cell-alliance`: take a shot's alliance from the nearest CELL's colour.
+  - `--zone-colour`: the automatic version, which colours the learned zones from a median frame.
+  - `--grid`: threshold search.
+  - `--build`: rebuild the `tracks_v2` caches.
+
+### What the labels showed, and the fixes
+
+1. **60 fps streams repeat frames.** Detections sit still for 2-3 frames, then jump. Per-frame speed read
+   0, 0, 30, 0, 0, 30, so flights broke into pieces too short to count. 25 of the 55 local clips are 60 fps.
+   - Fix: speed is now measured over at least 0.06 s (`SPEED_SPAN_S`).
+2. **Robots with unreadable bumpers were dropped from tracking.** Their shots then had no launcher and were thrown
+   away. Labellers could read bumpers on almost none of these robots; they used number plates, or ruled an alliance
+   out.
+   - Fix: colourless robot detections now continue the nearest recent slot by motion.
+   - Fix: flights with no identified launcher are kept as unattributed shots (`REQUIRE_OWNER = False`). Many real
+     shots come from robots parked under or behind the HIVE, where the launch is hidden.
+3. **Balls dumped by a tipping CELL and balls dropping counted as shots.**
+   - Fix: a minimum launch elevation, `MIN_LAUNCH_ANGLE_DEG = 30`.
+4. **Overlay tip timeline.**
+   - Tip-counter rises after the timer reads 0:00 are referee score entry, not shots.
+   - Rises before the timer starts are leftovers from the previous match.
+   - `OverlayTimeline.live_steps` drops both, and reports use it.
+   - USCALASOS2 Q1's counter only updated after the match, so all of its tip windows were post-match.
+5. **Alliance from bumper colour is a coin flip.** It was 53% correct on matched shots.
+   - Labelled made shots went into their own alliance's CELL 134 times out of 141 (95%).
+   - So a shot's alliance now comes from the CELL it ends in or nearest (`report.assign_alliance_by_zone`).
+   - The shot is then re-credited to the nearest robot of that alliance at launch.
+6. **CELLs hold about 6 balls, then tip.** Labellers repeatedly saw the row reach about 6 just before the tip
+   counter rose, sometimes with no visible dump.
+
+### Results (20 matches, 365 labelled shots)
+
+| Setting | Shot recall | Shot precision | Made recall | Hive precision | Alliance acc. |
+|---|---|---|---|---|---|
+| Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
+| Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes | **0.64** | **0.63** | 0.57 | 0.52 | **0.85** |
+| Same thresholds, automatic zones (learned end-point zones coloured from pixels) | 0.64 | 0.63 | 0.53 | 0.51 | 0.59 |
+
+- **Tuned and scored on the same 20 matches.** Five thresholds were searched, so the numbers are somewhat
+  optimistic.
+- **Split halves (10 matches each):**
+
+  | Half | Recall | Precision | Alliance |
+  |---|---|---|---|
+  | A | 0.82 | 0.65 | 0.89 |
+  | B | 0.51 | 0.61 | 0.82 |
+
+  The halves differ mainly by camera, not by threshold choice.
+- **Hard clips:**
+  - USCALACAS1 Q10 (720p, side view) gives 0 engine shots: flights don't climb 2 diameters at 30 degrees.
+  - USIALAVM9 Q9 finds 2 of 19.
+- **Per-robot attribution is not measured yet.** Labels have alliances, not robot slots.
+
 ### Next steps
 
-1. Label shots on ~20 matches (tip timestamps make this fast: the shots that caused each tip are in the seconds before
-   it), then measure shot recall/precision directly instead of by correlation.
-2. Robot alliance and identity: use the overlay's team list and starting positions, plus a small colour classifier
-   trained on bumper crops, instead of HSV thresholds.
-3. HIVE cell detector (add a class or locate the red/blue cells once per clip) so "made" means the ball entered the
-   cell, and count balls resting in each cell over time.
+1. **Find the CELLs automatically.** This is the biggest remaining gap: alliance accuracy is 0.85 with labelled
+   CELL boxes but 0.59 with learned zones, and made-shot outcome depends on it too.
+   - The labels give about 60 frames with 156 CELL boxes. That is a starting set for a CELL detector class, but too
+     few and too incomplete to train on alone.
+   - Also, `hive.read_cells` (the ball-row fill signal) showed every tip on NLRON Q17. With CELL boxes it gives
+     made-shot counts and times without tracking flights.
+2. Per-camera geometry: the rise and angle thresholds assume a camera above and in front of the HIVE. Side and far
+   views (USCALACAS1, AUBRQ1) need thresholds relative to the CELL position.
+3. Save a median frame with each detections file on the Mac workers, so `--zone-colour` / `build_report(frame=...)`
+   runs in the batch pipeline. It runs on the laptop today.
 4. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
 
 ## Known gaps

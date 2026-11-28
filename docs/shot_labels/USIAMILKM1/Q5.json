@@ -1,0 +1,54 @@
+{"event": "USIAMILKM1", "label": "Q5", "crop": [500, 0, 1400, 700],
+ "windows": [[46, 54], [64, 75], [78, 89], [122, 138], [159, 170]],
+ "shots": [
+  {"t": 69.40, "t_end": 69.87, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 6093 behind/under the HIVE centre post, ball first seen inside upper blue CELL", "launch_hidden": true, "count": 1, "conf": "high"},
+  {"t": 69.90, "t_end": 70.33, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 6093 behind the HIVE centre post", "launch_hidden": true, "count": 1, "conf": "high"},
+  {"t": 70.37, "t_end": 71.33, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 6093 behind the HIVE centre post; ball rose out of frame top, fell back into upper blue CELL ~71.25 and dropped out below it at 71.33", "launch_hidden": true, "count": 1, "conf": "low"},
+  {"t": 81.80, "t_end": 82.60, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 25656 at the near wall, bottom-centre-left (~x780-890, y650-750)", "count": 1, "conf": "low"},
+  {"t": 81.87, "t_end": 83.00, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "shooter_where": "robot 25656 at near wall; ball bounced out left of red CELL", "count": 1, "conf": "low"},
+  {"t": 81.93, "t_end": 83.00, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "shooter_where": "robot 25656 at near wall; ball dropped out below red CELL to the floor", "count": 1, "conf": "low"},
+  {"t": 82.00, "t_end": 83.25, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 6093 at near wall right of 25656 (~x980-1040, y600-750); high lob fell in front of blue CELL", "count": 1, "conf": "low"},
+  {"t": 82.70, "t_end": 83.45, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 6093 at near wall right of 25656", "count": 1, "conf": "high"},
+  {"t": 83.80, "t_end": 84.40, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 25656 at near wall", "count": 1, "conf": "high"},
+  {"t": 83.90, "t_end": 84.65, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 6093 at near wall; arced up and fell back to the field", "count": 1, "conf": "low"},
+  {"t": 129.13, "t_end": 129.80, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 6093 (right of pair) bottom-centre near the near wall (~x1050-1130, y590-700)", "count": 1, "conf": "high"},
+  {"t": 129.53, "t_end": 130.13, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 22479 (left of pair, white bucket/red cone) bottom-centre", "count": 1, "conf": "high"},
+  {"t": 130.00, "t_end": 130.70, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 6093 (right of pair) bottom-centre", "count": 1, "conf": "high"},
+  {"t": 137.30, "t_end": 138.10, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 25656 at near wall, bottom-centre-left (~x770-840, y640-740)", "count": 1, "conf": "high"},
+  {"t": 137.40, "t_end": 138.20, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 25656 at near wall", "count": 1, "conf": "high"},
+  {"t": 137.50, "t_end": 138.30, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 25656 at near wall", "count": 1, "conf": "high"},
+  {"t": 137.55, "t_end": 138.40, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 25656 at near wall", "count": 1, "conf": "low"},
+  {"t": 159.30, "t_end": 160.10, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot with red LED (6093) behind the HIVE left of centre post; ball first seen inside upper blue CELL", "launch_hidden": true, "count": 1, "conf": "high"},
+  {"t": 162.50, "t_end": 163.10, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 20097 centre field below the HIVE (~x770-840, y510-590)", "count": 1, "conf": "low"},
+  {"t": 162.60, "t_end": 163.10, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 20097 centre field below the HIVE", "count": 1, "conf": "low"},
+  {"t": 163.00, "t_end": 163.90, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "shooter_where": "robot 20097 centre field; two balls bounced out of red CELL to the left at 163.5-163.9, which ones is a guess", "count": 1, "conf": "low"},
+  {"t": 162.80, "t_end": 163.90, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "launch not seen; ball first seen near top of upper blue CELL (~x1025, y100), arced left over the HIVE into the red CELL; possibly from 22479 right of the HIVE", "count": 1, "conf": "low"}
+ ],
+ "cells": [
+  {"colour": "red", "level": "lower", "box": [757, 90, 942, 217], "t": 50},
+  {"colour": "blue", "level": "upper", "box": [967, 18, 1117, 142], "t": 50},
+  {"colour": "blue", "level": "lower", "box": [967, 210, 1128, 337], "t": 50},
+  {"colour": "blue", "level": "upper", "box": [962, 96, 1130, 216], "t": 80},
+  {"colour": "red", "level": "upper", "box": [787, 15, 937, 142], "t": 130},
+  {"colour": "red", "level": "lower", "box": [768, 202, 933, 333], "t": 130},
+  {"colour": "blue", "level": "upper", "box": [964, 97, 1132, 217], "t": 130},
+  {"colour": "red", "level": "lower", "box": [754, 93, 937, 225], "t": 165},
+  {"colour": "blue", "level": "upper", "box": [960, 15, 1110, 142], "t": 165},
+  {"colour": "blue", "level": "lower", "box": [960, 207, 1125, 333], "t": 165}
+ ],
+ "tips_seen": [
+  {"t": 72.0, "cell": "blue"},
+  {"t": 86.0, "cell": "red"},
+  {"t": 131.0, "cell": "blue"},
+  {"t": 134.5, "cell": "red"},
+  {"t": 166.5, "cell": "red"}
+ ],
+ "cell_counts": [
+  {"window": [46, 54], "red_start": 5, "red_end": 5, "blue_start": 5, "blue_end": 5},
+  {"window": [64, 75], "red_start": 5, "red_end": 5, "blue_start": 5, "blue_end": 0},
+  {"window": [78, 89], "red_start": 5, "red_end": 0, "blue_start": 0, "blue_end": 1},
+  {"window": [122, 138], "red_start": 7, "red_end": 4, "blue_start": 7, "blue_end": 0},
+  {"window": [159, 170], "red_start": 7, "red_end": 0, "blue_start": 4, "blue_end": 5}
+ ],
+ "notes": "Clip is 1920x1080 (60 fps); all coordinates are full-res clip pixels. Static camera, no pan or zoom, so one set of cell boxes; the stacked cells swap level at each tip, boxes are given at several times. Control window 46-54 is AUTO (timer about 2:13-2:05, robot icon, score 0-0): no shots seen; cells already held balls (red 5 = 3 red nectar + 2 pollen; blue upper 5 = 2 pollen + 3 blue nectar). Auto ends about t59 and teleop starts about t67 (t70 = 1:57), so 64-67 is the auto/teleop pause, no shots. Timer at t170 = 0:17, so all windows are before 0:00. Cell counts are bottom-row counts of the active CELL of each colour (the one the shots go into); after a tip the end count is for the new empty cell. A column of pollen behind the green posts inside the red CELL is not part of the row and was not counted. The red cell sometimes sits at a middle height (y about 90-225), labelled lower there. On-screen tip counters agree: t89 red 1/blue 1, t138 red 2/blue 2, t170 red 3/blue 2. Red tip at 134.5 happened with no new red balls in the window (red had 7). 64-75: blue row 5 to 7 with 3 balls arriving; one bounced out (low). At t75 a stray pollen sat on the red cell rim (gone by t78), not counted. 78-89: 25656 3-ball burst 81.8-81.93, red row +1 (5 to 6), 2 seen bouncing or dropping out; which one stayed is a guess. 6093 shots came from the near wall; 6093 identity by position and visible number. The 83.8 ball made red 6 to 7; red tip begins about 85.7-86. 122-138: red_end 4 counted at t139 (balls still landing at 138.0). 159-170: red row 7 (6 + 1 stacked) to 9 at 164.6; 4 balls arrived and 2 bounced out left at 163.5-163.9 onto 25656; which 2 stayed is guessed (all low). Origin of the 162.8 ball was not seen. Blue count at 159 is 4 (a ball could hide behind the centre post), 5 after the 159.3 shot."
+}

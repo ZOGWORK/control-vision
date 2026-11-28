@@ -134,6 +134,26 @@ class RobotTracker:
                 s.box, s.last_t = b, d.t
                 s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3])))
                 out[i] = s.name
+        # Robots whose bumper colour is unreadable this frame (turned away, occluded, dark bumpers) continue the
+        # nearest recently seen slot of either alliance by motion; they never start a slot.
+        rest = [i for i in idx if i not in out and (d.colour is None or int(d.colour[i]) == 0)]
+        free = [s for s in self.slots.values() if s.name not in out.values() and s.box is not None
+                and d.t - s.last_t <= UNCOLOURED_MAX_GAP_S]
+        if rest and free:
+            cost = np.full((len(free), len(rest)), np.inf)
+            for si, s in enumerate(free):
+                size = max(20.0, (s.box[2] - s.box[0] + s.box[3] - s.box[1]) / 2)
+                pred = s.center + s.vel * min(max(1e-3, d.t - s.last_t), 0.5)
+                for ci, i in enumerate(rest):
+                    b = d.boxes[i]
+                    c = np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
+                    cost[si, ci] = np.linalg.norm(c - pred) / size * 100.0
+            for si, ci in _greedy_match(cost, 120.0):
+                s, i = free[si], rest[ci]
+                b = d.boxes[i].astype(np.float64)
+                s.box, s.last_t = b, d.t
+                s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3])))
+                out[i] = s.name
         return out
 
     def active(self, t: float, max_age: float = 0.4) -> list[RobotSlot]:
@@ -283,20 +303,37 @@ class BallTracker:
 
 
 # --------------------------------------------------------------------------------------------- events
+SPEED_SPAN_S = 0.06  # >= 2 frames at 30 fps, 4 at 60 fps
+
+
 def _speed_series(pts) -> np.ndarray:
     """Per-point speed in ball diameters per second (scale-free)."""
     if len(pts) < 2:
         return np.zeros(len(pts))
     a = np.array([(p[0], p[1], p[2], p[3]) for p in pts])
-    dt = np.maximum(np.diff(a[:, 0]), 1e-3)
-    sp = np.hypot(np.diff(a[:, 1]), np.diff(a[:, 2])) / dt / np.maximum(a[1:, 3], 2.0)
-    return np.concatenate([[sp[0]], sp])
+    # Measure over >= SPEED_SPAN_S, not frame to frame: many 60 fps streams repeat frames (30 or 20 fps
+    # content), so consecutive detections sit at the same spot and per-frame speed reads 0, 0, 30, 0, 0, 30...
+    t = a[:, 0]
+    j = np.searchsorted(t, t - SPEED_SPAN_S, side="right") - 1  # last point at least SPAN earlier
+    j = np.clip(j, 0, len(t) - 1)
+    k = np.searchsorted(t, t + SPEED_SPAN_S, side="left")       # first point at least SPAN later
+    k = np.clip(k, 0, len(t) - 1)
+    back = j < np.arange(len(t))
+    lo = np.where(back, j, np.arange(len(t)))
+    hi = np.where(back, np.arange(len(t)), k)
+    dt = np.maximum(t[hi] - t[lo], 1e-3)
+    sp = np.hypot(a[hi, 1] - a[lo, 1], a[hi, 2] - a[lo, 2]) / dt / np.maximum(a[:, 3], 2.0)
+    sp[hi == lo] = 0.0
+    return sp
 
 
-MIN_SHOT_SPEED_FPS = 7.0   # apparent ft/s; balls knocked or rolling by robots move at 2-6 ft/s
+MIN_SHOT_SPEED_FPS = 2.0   # apparent (image-plane) ft/s; tuned on 20 hand-labelled matches (labels/)
 MIN_RISE_DIAM = 2.0        # a shot climbs at least this many ball diameters above its launch point
 MAX_SHOT_SPEED_FPS = 60.0  # faster "motion" is a tracker jump between two different balls
-MIN_FLIGHT_PTS = 4
+MIN_FLIGHT_PTS = 3
+UNCOLOURED_MAX_GAP_S = 2.0
+REQUIRE_OWNER = False  # keep flights with no identified launcher (hidden launches under the HIVE); alliance comes from the target CELL
+MIN_LAUNCH_ANGLE_DEG = 30.0  # image-plane launch elevation; falling balls (CELL dumps, drops) start downward
 
 
 def find_flights(tr: BallTrack, min_pts: int | None = None) -> list[tuple[int, int]]:
@@ -336,7 +373,7 @@ def track_to_shots(tr: BallTrack, robots: RobotTracker, fps: float) -> list[Shot
         launch = pts[0]
         if owner is None:
             owner = _nearest_robot_at(robots, launch[0], launch[1], launch[2], launch[3])
-        if owner is None:
+        if owner is None and REQUIRE_OWNER:
             continue  # a ball knocked around without a launcher is not a shot
         k = min(len(pts) - 1, 4)
         dt = max(1e-3, pts[k][0] - pts[0][0])
@@ -345,18 +382,21 @@ def track_to_shots(tr: BallTrack, robots: RobotTracker, fps: float) -> list[Shot
         inch_per_px = BALL_DIAMETER_IN[tr.cls] / max(diam_px, 2.0)
         speed_fps = math.hypot(dx, dy) / dt * inch_per_px / 12.0
         angle = math.degrees(math.atan2(-dy, abs(dx) + 1e-6))
+        if angle < MIN_LAUNCH_ANGLE_DEG:
+            continue
         apex = min(pts, key=lambda p: p[2])
-        shots.append(Shot(owner, "red" if owner[0] == "R" else "blue", pts[0][0], pts[-1][0], BALL_NAME[tr.cls],
+        shots.append(Shot(owner, None if owner is None else ("red" if owner[0] == "R" else "blue"), pts[0][0], pts[-1][0], BALL_NAME[tr.cls],
                           (pts[0][1], pts[0][2]), (pts[-1][1], pts[-1][2]), round(speed_fps, 1), round(angle, 1),
                           (apex[1], apex[2]), [(round(p[0], 3), round(p[1], 1), round(p[2], 1)) for p in pts],
                           track_id=tr.id))
     return shots
 
 
-def _nearest_robot_at(robots: RobotTracker, t: float, x: float, y: float, s: float) -> str | None:
+def _nearest_robot_at(robots: RobotTracker, t: float, x: float, y: float, s: float,
+                      alliance: str | None = None, loose: bool = False) -> str | None:
     best, bd = None, 1e9
     for r in robots.slots.values():
-        if not r.path:
+        if not r.path or (alliance is not None and r.alliance != alliance):
             continue
         # robot position near time t
         pp = [p for p in r.path[-90:] if abs(p[0] - t) < 0.5]
@@ -367,7 +407,7 @@ def _nearest_robot_at(robots: RobotTracker, t: float, x: float, y: float, s: flo
             continue
         w = r.box[2] - r.box[0]
         dd = math.hypot(x - p[1], y - (p[2] - 0.5 * (r.box[3] - r.box[1])))
-        if dd < max(1.2 * w, 6 * s) and dd < bd:
+        if (loose or dd < max(1.2 * w, 6 * s)) and dd < bd:
             best, bd = r.name, dd
     return best
 

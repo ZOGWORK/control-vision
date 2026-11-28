@@ -113,6 +113,35 @@ class OverlayTimeline:
                     break
         return out
 
+    def match_end(self) -> float | None:
+        """Clip time when the on-screen timer first reads 0:00 after counting down (end of teleop)."""
+        seen_running = False
+        for x in self.samples:
+            if x.timer and x.timer not in ("0:00", "00:00"):
+                seen_running = True
+            elif x.timer in ("0:00", "00:00") and seen_running:
+                return x.t
+        return None
+
+    def match_start(self) -> float | None:
+        """Clip time when the timer first changes from its pre-match value (e.g. 2:30 -> 2:29)."""
+        first = None
+        for x in self.samples:
+            if not x.timer:
+                continue
+            if first is None:
+                first = x.timer
+            elif x.timer != first:
+                return x.t
+        return None
+
+    def live_steps(self, key: str, grace_s: float = 3.0) -> list[tuple[float, int]]:
+        """Counter rises during play. Rises after the final whistle are referee score entry (no shot time), and
+        rises before the timer starts are leftovers from the previous match or a scoreboard reset."""
+        start, end = self.match_start(), self.match_end()
+        return [s for s in self.steps(key)
+                if (end is None or s[0] <= end + grace_s) and (start is None or s[0] >= start - grace_s)]
+
     def final(self, key: str) -> int | None:
         t, v = self.series(key)
         if len(v) == 0:

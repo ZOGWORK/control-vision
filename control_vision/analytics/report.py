@@ -18,7 +18,7 @@ import numpy as np
 from .engine import MAX_HELD, MatchAnalyzer, Shot
 
 
-ZONE_RADIUS_FRAC = 0.045
+ZONE_RADIUS_FRAC = 0.09
 
 
 def learn_target_zones(shots: list[Shot], width: int, max_zones: int = 2) -> list[tuple[float, float, float]]:
@@ -70,7 +70,8 @@ def attribute_tips(shots: list[Shot], tip_steps: dict[str, list[tuple[float, int
             recent = [s for s in hive_since if s.t_end >= t - window_s] or [s for s in since if s.t_end >= t - window_s]
             by = defaultdict(int)
             for s in recent:
-                by[s.robot] += 1
+                if s.robot is not None:  # unattributed flights still count toward the alliance, not a robot
+                    by[s.robot] += 1
             robot = max(by, key=by.get) if by else None
             for _ in range(n):
                 tips.append({"t": round(t, 1), "alliance": alliance, "robot": robot,
@@ -100,12 +101,42 @@ def held_timeline(an: MatchAnalyzer) -> dict[str, dict]:
     return out
 
 
-def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: float = 0.0) -> dict:
+def assign_alliance_by_zone(an: MatchAnalyzer, zones, colours) -> int:
+    """Robots shoot at their own alliance's CELL (95% of labelled made shots), so the coloured zone a flight ends
+    in or nearest decides its alliance; bumper colour is close to a coin flip on broadcast video. The shot is
+    re-credited to the nearest robot of that alliance at launch. Returns how many shots changed alliance."""
+    from .engine import _nearest_robot_at
+    changed = 0
+    for s in an.shots:
+        best, bd = None, 1e9
+        for (x, y, r), c in zip(zones, colours):
+            if c is None:
+                continue
+            d = min(math.hypot(p[1] - x, p[2] - y) for p in s.path[-4:]) / r
+            if d < bd:
+                best, bd = c, d
+        if best is None or bd > 3.0:
+            continue
+        if s.alliance != best:
+            changed += 1
+            s.alliance = best
+            p0 = s.path[0]
+            s.robot = _nearest_robot_at(an.robots, p0[0], p0[1], p0[2], 10.0, alliance=best, loose=True)
+    return changed
+
+
+def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: float = 0.0, frame=None) -> dict:
     zones = learn_target_zones(an.shots, width)
     classify_shots(an.shots, zones)
+    zone_cols = [None] * len(zones)
+    if frame is not None and zones:
+        from .hive import zone_colours
+        zone_cols = zone_colours(frame, zones)
+        assign_alliance_by_zone(an, zones, zone_cols)
     tip_steps = {}
     if overlay is not None and overlay.present:
-        tip_steps = {"red": overlay.steps("red_tips"), "blue": overlay.steps("blue_tips")}
+        live = getattr(overlay, "live_steps", None) or overlay.steps
+        tip_steps = {"red": live("red_tips"), "blue": live("blue_tips")}
     tips = attribute_tips(an.shots, tip_steps)
     held = held_timeline(an)
     robots = {}
@@ -139,11 +170,19 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
     for a in ("red", "blue"):
         names = [n for n, r in robots.items() if r["alliance"] == a]
         alliances[a] = {k: sum(robots[n][k] for n in names) for k in
-                        ("intakes", "pollen_collected", "nectar_collected", "shots", "hive_shots")}
+                        ("intakes", "pollen_collected", "nectar_collected")}
+        # shots count by alliance, including flights whose launching robot was not identified
+        ash = [x for x in an.shots if x.alliance == a]
+        alliances[a]["shots"] = len(ash)
+        alliances[a]["hive_shots"] = sum(x.outcome == "hive" for x in ash)
+        alliances[a]["shots_unattributed"] = sum(x.robot is None for x in ash)
         alliances[a]["tips_overlay"] = overlay.final(f"{a}_tips") if overlay is not None and overlay.present else None
+        alliances[a]["tips_live"] = len(tip_steps.get(a, []))
         alliances[a]["score_overlay"] = overlay.final(f"{a}_score") if overlay is not None and overlay.present else None
+    alliances["unknown"] = {"shots": sum(x.alliance is None for x in an.shots),
+                            "hive_shots": sum(x.alliance is None and x.outcome == "hive" for x in an.shots)}
     return {
-        "frames": an.n_frames, "fps": an.fps, "target_zones": zones,
+        "frames": an.n_frames, "fps": an.fps, "target_zones": zones, "zone_colours": zone_cols,
         "robots": robots, "alliances": alliances, "tips": tips,
         "shots": [asdict(s) for s in an.shots],
         "intakes": [asdict(i) for i in an.intakes],

@@ -1,0 +1,45 @@
+{"event": "USIALAVM9", "label": "Q9", "crop": [440, 0, 1520, 810],
+ "windows": [[22, 33], [40, 51], [96, 110], [133, 144], [165, 176]],
+ "shots": [
+  {"t": 24.15, "t_end": 24.8, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown", "shooter_where": "robot at front-centre of field near green post, arcs into raised red CELL", "count": 1, "conf": "high"},
+  {"t": 24.45, "t_end": 25.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "first seen right of HIVE heading into raised blue CELL; launch not seen", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 24.9, "t_end": 25.3, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown", "shooter_where": "same front-centre robot, second ball of volley", "count": 1, "conf": "high"},
+  {"t": 25.35, "t_end": 25.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown", "shooter_where": "same front-centre robot, third ball of volley", "count": 1, "conf": "low"},
+  {"t": 26.8, "t_end": 27.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "enters raised blue CELL from upper right; launch not seen", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 27.1, "t_end": 27.5, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "enters raised blue CELL from upper right; launch not seen", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 27.75, "t_end": 28.3, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "ball hits raised blue CELL front and falls to field in front of HIVE", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 101.4, "t_end": 102.0, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "grey robot (4150) just left of HIVE, shooting up into upper red CELL", "count": 1, "conf": "high"},
+  {"t": 102.1, "t_end": 102.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "same 4150 robot left of HIVE", "count": 1, "conf": "high"},
+  {"t": 103.5, "t_end": 104.6, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "same 4150 robot left of HIVE; ball rolls along row", "count": 1, "conf": "high"},
+  {"t": 105.5, "t_end": 106.4, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "same 4150 robot left of HIVE", "count": 1, "conf": "high"},
+  {"t": 108.75, "t_end": 109.9, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 5143 at front wall near green post, long shot into upper blue CELL", "count": 1, "conf": "high"},
+  {"t": 136.8, "t_end": 137.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 5143 at front wall near green post", "count": 1, "conf": "low"},
+  {"t": 137.45, "t_end": 137.8, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 5143 at front wall near green post", "count": 1, "conf": "high"},
+  {"t": 137.95, "t_end": 138.4, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 5143 at front wall near green post", "count": 1, "conf": "high"},
+  {"t": 138.3, "t_end": 138.7, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 5143 at front wall; may be same ball as previous bouncing", "count": 1, "conf": "low"},
+  {"t": 139.75, "t_end": 140.8, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 5143 at front wall near green post", "count": 1, "conf": "high"},
+  {"t": 165.95, "t_end": 167.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 4150 at lower-left of field beside 3788", "count": 1, "conf": "high"},
+  {"t": 171.0, "t_end": 171.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 4150 at lower-left of field beside 3788", "count": 1, "conf": "high"}
+ ],
+ "cells": [
+  {"colour": "red", "level": "upper", "box": [773, 20, 950, 170], "t": 25},
+  {"colour": "blue", "level": "upper", "box": [975, 10, 1150, 115], "t": 25},
+  {"colour": "blue", "level": "lower", "box": [980, 160, 1150, 290], "t": 25},
+  {"colour": "red", "level": "lower", "box": [770, 155, 950, 350], "t": 42},
+  {"colour": "red", "level": "upper", "box": [773, 20, 945, 130], "t": 104},
+  {"colour": "red", "level": "lower", "box": [768, 155, 950, 320], "t": 104},
+  {"colour": "blue", "level": "upper", "box": [985, 30, 1190, 200], "t": 104},
+  {"colour": "red", "level": "upper", "box": [757, 10, 955, 190], "t": 137},
+  {"colour": "blue", "level": "upper", "box": [980, 30, 1185, 180], "t": 137},
+  {"colour": "blue", "level": "lower", "box": [985, 160, 1160, 320], "t": 166}
+ ],
+ "tips_seen": [{"t": 29.2, "cell": "red"}, {"t": 44.5, "cell": "blue"}, {"t": 109.5, "cell": "red"}, {"t": 141.3, "cell": "blue"}, {"t": 174.3, "cell": "red"}],
+ "cell_counts": [
+  {"window": [22, 33], "red_start": 5, "red_end": null, "blue_start": 3, "blue_end": null},
+  {"window": [40, 51], "red_start": 0, "red_end": 0, "blue_start": 5, "blue_end": 0},
+  {"window": [96, 110], "red_start": 4, "red_end": 0, "blue_start": 3, "blue_end": 4},
+  {"window": [133, 144], "red_start": 4, "red_end": 4, "blue_start": 7, "blue_end": 0},
+  {"window": [165, 176], "red_start": 7, "red_end": 0, "blue_start": 2, "blue_end": 2}
+ ],
+ "notes": "Clip is 1920x1080, 30 fps; all coordinates full-res. Stacked HIVE with raised CELLs; camera zoom/framing drifts slightly between windows, so cell boxes are given per window time. Window [22,33] is autonomous (timer 2:29-2:25); red raised CELL started with ~5 red NECTAR and gained 3 pollen, blue raised CELL started with 3 blue NECTAR and gained ~3 pollen before red tip/swap at ~29; end counts after the swap not readable (null). Front-centre shooter in auto could not be identified (bumpers hidden behind the front wall); blue-CELL balls in auto arrive from the right with launch unseen. Window [40,51]: no shots seen; balls at 40-41 are bounces; blue CELL tips ~44.5 and dumps ~46.2. Window [96,110] (control window merged with [99,110]): red upper row 4 -> 7 plus 1 stacked = 8 before tip at ~109.5, matching 4 red shots; overlay red tips 2/4 at 108. Window [133,144]: blue row ~7 at 133, ~9-10 just before tip at 141.3; 5 shot entries labelled but row grew by only ~2-3, so the 136.8 and 138.3 entries are conf low (possible bounce/duplicate). Window [165,176]: red row 7 -> 9 before tip ~174.3 (overlay red 3/4 at 175). Robot 5143 identified as blue from the overlay team list (its bumper looks reddish under the wall); 4150 is red."
+}

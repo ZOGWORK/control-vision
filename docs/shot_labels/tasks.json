@@ -1,0 +1,1099 @@
+[
+ {
+  "event": "AUBRQ1",
+  "label": "Q9",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\AUBRQ1\\Q9.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\AUBRQ1\\Q9.json",
+  "tip_steps": {
+   "red": [
+    [
+     110.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     40.0,
+     1
+    ],
+    [
+     138.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 1,
+   "blue": 2
+  },
+  "windows": [
+   [
+    30.0,
+    41.0
+   ],
+   [
+    100.0,
+    111.0
+   ],
+   [
+    128.0,
+    139.0
+   ]
+  ],
+  "control": [
+   80,
+   88
+  ],
+  "secs": 41.0
+ },
+ {
+  "event": "NLRON",
+  "label": "Q17",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\NLRON\\Q17.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\NLRON\\Q17.json",
+  "tip_steps": {
+   "red": [
+    [
+     39.0,
+     1
+    ],
+    [
+     117.0,
+     1
+    ],
+    [
+     160.0,
+     1
+    ]
+   ],
+   "blue": []
+  },
+  "official_tips": {
+   "red": 3,
+   "blue": 0
+  },
+  "windows": [
+   [
+    29.0,
+    40.0
+   ],
+   [
+    107.0,
+    118.0
+   ],
+   [
+    150.0,
+    161.0
+   ]
+  ],
+  "control": [
+   134,
+   142
+  ],
+  "secs": 41.0
+ },
+ {
+  "event": "USALATQ",
+  "label": "Q12",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USALATQ\\Q12.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USALATQ\\Q12.json",
+  "tip_steps": {
+   "red": [],
+   "blue": [
+    [
+     87.087,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 0,
+   "blue": 1
+  },
+  "windows": [
+   [
+    77.087,
+    88.087
+   ]
+  ],
+  "control": [
+   52,
+   60
+  ],
+  "secs": 19.0
+ },
+ {
+  "event": "USALORQ",
+  "label": "Q7",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USALORQ\\Q7.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USALORQ\\Q7.json",
+  "tip_steps": {
+   "red": [
+    [
+     28.028000000000002,
+     1
+    ],
+    [
+     100.10000000000001,
+     1
+    ],
+    [
+     147.147,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     68.068,
+     1
+    ],
+    [
+     132.132,
+     1
+    ],
+    [
+     171.171,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 3,
+   "blue": 3
+  },
+  "windows": [
+   [
+    18.028000000000002,
+    29.028000000000002
+   ],
+   [
+    58.068,
+    69.068
+   ],
+   [
+    90.10000000000001,
+    101.10000000000001
+   ],
+   [
+    122.132,
+    133.132
+   ],
+   [
+    137.147,
+    148.147
+   ],
+   [
+    161.171,
+    172.171
+   ]
+  ],
+  "control": [
+   56,
+   64
+  ],
+  "secs": 74.0
+ },
+ {
+  "event": "USARBEQ",
+  "label": "Q1",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USARBEQ\\Q1.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USARBEQ\\Q1.json",
+  "tip_steps": {
+   "red": [
+    [
+     90.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     41.0,
+     1
+    ],
+    [
+     96.0,
+     1
+    ],
+    [
+     141.0,
+     1
+    ],
+    [
+     176.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 1,
+   "blue": 4
+  },
+  "windows": [
+   [
+    31.0,
+    42.0
+   ],
+   [
+    80.0,
+    97.0
+   ],
+   [
+    131.0,
+    142.0
+   ],
+   [
+    166.0,
+    177.0
+   ]
+  ],
+  "control": [
+   68,
+   76
+  ],
+  "secs": 58.0
+ },
+ {
+  "event": "USCALACAS1",
+  "label": "Q10",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USCALACAS1\\Q10.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USCALACAS1\\Q10.json",
+  "tip_steps": {
+   "red": [
+    [
+     63.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     33.0,
+     1
+    ],
+    [
+     107.0,
+     1
+    ],
+    [
+     163.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 1,
+   "blue": 3
+  },
+  "windows": [
+   [
+    23.0,
+    34.0
+   ],
+   [
+    53.0,
+    64.0
+   ],
+   [
+    97.0,
+    108.0
+   ],
+   [
+    153.0,
+    164.0
+   ]
+  ],
+  "control": [
+   88,
+   96
+  ],
+  "secs": 52.0
+ },
+ {
+  "event": "USCALACAS2",
+  "label": "Q2",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USCALACAS2\\Q2.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USCALACAS2\\Q2.json",
+  "tip_steps": {
+   "red": [
+    [
+     34.0,
+     1
+    ],
+    [
+     121.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     133.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 2,
+   "blue": 1
+  },
+  "windows": [
+   [
+    24.0,
+    35.0
+   ],
+   [
+    111.0,
+    122.0
+   ],
+   [
+    123.0,
+    134.0
+   ]
+  ],
+  "control": [
+   58,
+   66
+  ],
+  "secs": 41.0
+ },
+ {
+  "event": "USCALACAS4",
+  "label": "Q7",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USCALACAS4\\Q7.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USCALACAS4\\Q7.json",
+  "tip_steps": {
+   "red": [
+    [
+     40.0,
+     1
+    ],
+    [
+     47.0,
+     1
+    ],
+    [
+     94.0,
+     1
+    ],
+    [
+     135.0,
+     1
+    ],
+    [
+     174.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     78.0,
+     1
+    ],
+    [
+     126.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 5,
+   "blue": 2
+  },
+  "windows": [
+   [
+    30.0,
+    48.0
+   ],
+   [
+    68.0,
+    79.0
+   ],
+   [
+    84.0,
+    95.0
+   ],
+   [
+    116.0,
+    136.0
+   ],
+   [
+    164.0,
+    175.0
+   ]
+  ],
+  "control": [
+   160,
+   168
+  ],
+  "secs": 79.0
+ },
+ {
+  "event": "USCALAESS1",
+  "label": "Q16",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USCALAESS1\\Q16.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USCALAESS1\\Q16.json",
+  "tip_steps": {
+   "red": [
+    [
+     161.0,
+     1
+    ]
+   ],
+   "blue": []
+  },
+  "official_tips": {
+   "red": 1,
+   "blue": 0
+  },
+  "windows": [
+   [
+    151.0,
+    162.0
+   ]
+  ],
+  "control": [
+   188,
+   196
+  ],
+  "secs": 19.0
+ },
+ {
+  "event": "USCALASOS1",
+  "label": "Q13",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USCALASOS1\\Q13.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USCALASOS1\\Q13.json",
+  "tip_steps": {
+   "red": [
+    [
+     15.0,
+     1
+    ],
+    [
+     80.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     21.0,
+     1
+    ],
+    [
+     81.0,
+     1
+    ],
+    [
+     145.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 3,
+   "blue": 3
+  },
+  "windows": [
+   [
+    5.0,
+    22.0
+   ],
+   [
+    70.0,
+    82.0
+   ],
+   [
+    135.0,
+    146.0
+   ]
+  ],
+  "control": [
+   46,
+   54
+  ],
+  "secs": 48.0
+ },
+ {
+  "event": "USCALASOS2",
+  "label": "Q1",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USCALASOS2\\Q1.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USCALASOS2\\Q1.json",
+  "tip_steps": {
+   "red": [
+    [
+     240.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     206.0,
+     1
+    ],
+    [
+     206.0,
+     1
+    ],
+    [
+     206.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 3,
+   "blue": 4
+  },
+  "windows": [
+   [
+    196.0,
+    207.0
+   ],
+   [
+    230.0,
+    241.0
+   ]
+  ],
+  "control": [
+   78,
+   86
+  ],
+  "secs": 30.0
+ },
+ {
+  "event": "USIACONEM6",
+  "label": "Q10",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USIACONEM6\\Q10.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USIACONEM6\\Q10.json",
+  "tip_steps": {
+   "red": [
+    [
+     3.0,
+     1
+    ],
+    [
+     138.0,
+     1
+    ],
+    [
+     164.0,
+     1
+    ],
+    [
+     197.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     29.0,
+     1
+    ],
+    [
+     120.0,
+     1
+    ],
+    [
+     185.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 4,
+   "blue": 3
+  },
+  "windows": [
+   [
+    0,
+    4.0
+   ],
+   [
+    19.0,
+    30.0
+   ],
+   [
+    110.0,
+    121.0
+   ],
+   [
+    128.0,
+    139.0
+   ],
+   [
+    154.0,
+    165.0
+   ],
+   [
+    175.0,
+    186.0
+   ],
+   [
+    187.0,
+    198.0
+   ]
+  ],
+  "control": [
+   70,
+   78
+  ],
+  "secs": 78.0
+ },
+ {
+  "event": "USIADAIM2",
+  "label": "Q17",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USIADAIM2\\Q17.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USIADAIM2\\Q17.json",
+  "tip_steps": {
+   "red": [
+    [
+     81.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     35.0,
+     1
+    ],
+    [
+     49.0,
+     1
+    ],
+    [
+     95.0,
+     1
+    ],
+    [
+     116.0,
+     1
+    ],
+    [
+     141.0,
+     1
+    ],
+    [
+     155.0,
+     1
+    ],
+    [
+     178.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 1,
+   "blue": 7
+  },
+  "windows": [
+   [
+    25.0,
+    36.0
+   ],
+   [
+    39.0,
+    50.0
+   ],
+   [
+    71.0,
+    82.0
+   ],
+   [
+    85.0,
+    96.0
+   ],
+   [
+    106.0,
+    117.0
+   ],
+   [
+    131.0,
+    142.0
+   ],
+   [
+    145.0,
+    156.0
+   ],
+   [
+    168.0,
+    179.0
+   ]
+  ],
+  "control": [
+   192,
+   200
+  ],
+  "secs": 96.0
+ },
+ {
+  "event": "USIALAVM9",
+  "label": "Q9",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USIALAVM9\\Q9.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USIALAVM9\\Q9.json",
+  "tip_steps": {
+   "red": [
+    [
+     32.0,
+     1
+    ],
+    [
+     109.0,
+     1
+    ],
+    [
+     175.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     50.0,
+     1
+    ],
+    [
+     143.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 3,
+   "blue": 2
+  },
+  "windows": [
+   [
+    22.0,
+    33.0
+   ],
+   [
+    40.0,
+    51.0
+   ],
+   [
+    99.0,
+    110.0
+   ],
+   [
+    133.0,
+    144.0
+   ],
+   [
+    165.0,
+    176.0
+   ]
+  ],
+  "control": [
+   96,
+   104
+  ],
+  "secs": 63.0
+ },
+ {
+  "event": "USIAMILKM1",
+  "label": "Q5",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USIAMILKM1\\Q5.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USIAMILKM1\\Q5.json",
+  "tip_steps": {
+   "red": [
+    [
+     88.0,
+     1
+    ],
+    [
+     137.0,
+     1
+    ],
+    [
+     169.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     74.0,
+     1
+    ],
+    [
+     132.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 3,
+   "blue": 2
+  },
+  "windows": [
+   [
+    64.0,
+    75.0
+   ],
+   [
+    78.0,
+    89.0
+   ],
+   [
+    122.0,
+    138.0
+   ],
+   [
+    159.0,
+    170.0
+   ]
+  ],
+  "control": [
+   46,
+   54
+  ],
+  "secs": 57.0
+ },
+ {
+  "event": "USIAMILKM5",
+  "label": "Q15",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USIAMILKM5\\Q15.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USIAMILKM5\\Q15.json",
+  "tip_steps": {
+   "red": [
+    [
+     76.0,
+     1
+    ],
+    [
+     174.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     105.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 2,
+   "blue": 1
+  },
+  "windows": [
+   [
+    66.0,
+    77.0
+   ],
+   [
+    95.0,
+    106.0
+   ],
+   [
+    164.0,
+    175.0
+   ]
+  ],
+  "control": [
+   44,
+   52
+  ],
+  "secs": 41.0
+ },
+ {
+  "event": "USIAWINBM1",
+  "label": "Q12",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USIAWINBM1\\Q12.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USIAWINBM1\\Q12.json",
+  "tip_steps": {
+   "red": [
+    [
+     39.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     175.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 1,
+   "blue": 1
+  },
+  "windows": [
+   [
+    29.0,
+    40.0
+   ],
+   [
+    165.0,
+    176.0
+   ]
+  ],
+  "control": [
+   86,
+   94
+  ],
+  "secs": 30.0
+ },
+ {
+  "event": "USIAWINBM2",
+  "label": "Q5",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USIAWINBM2\\Q5.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USIAWINBM2\\Q5.json",
+  "tip_steps": {
+   "red": [
+    [
+     51.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     155.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 1,
+   "blue": 1
+  },
+  "windows": [
+   [
+    41.0,
+    52.0
+   ],
+   [
+    145.0,
+    156.0
+   ]
+  ],
+  "control": [
+   94,
+   102
+  ],
+  "secs": 30.0
+ },
+ {
+  "event": "USMIBEQ",
+  "label": "Q5",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USMIBEQ\\Q5.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USMIBEQ\\Q5.json",
+  "tip_steps": {
+   "red": [
+    [
+     47.0,
+     1
+    ],
+    [
+     143.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     38.0,
+     1
+    ],
+    [
+     96.0,
+     1
+    ],
+    [
+     139.0,
+     1
+    ],
+    [
+     190.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 2,
+   "blue": 4
+  },
+  "windows": [
+   [
+    28.0,
+    48.0
+   ],
+   [
+    86.0,
+    97.0
+   ],
+   [
+    129.0,
+    144.0
+   ],
+   [
+    180.0,
+    191.0
+   ]
+  ],
+  "control": [
+   80,
+   88
+  ],
+  "secs": 65.0
+ },
+ {
+  "event": "USMIKEQ",
+  "label": "Q18",
+  "clip": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\clips\\USMIKEQ\\Q18.mp4",
+  "report": "C:\\Users\\mksus\\Documents\\Codex\\2026-11-12\\read\\work\\analytics-v1\\final\\USMIKEQ\\Q18.json",
+  "tip_steps": {
+   "red": [
+    [
+     40.0,
+     1
+    ],
+    [
+     118.0,
+     1
+    ],
+    [
+     172.0,
+     1
+    ]
+   ],
+   "blue": [
+    [
+     96.0,
+     1
+    ],
+    [
+     186.0,
+     1
+    ]
+   ]
+  },
+  "official_tips": {
+   "red": 3,
+   "blue": 2
+  },
+  "windows": [
+   [
+    30.0,
+    41.0
+   ],
+   [
+    86.0,
+    97.0
+   ],
+   [
+    108.0,
+    119.0
+   ],
+   [
+    162.0,
+    173.0
+   ],
+   [
+    176.0,
+    187.0
+   ]
+  ],
+  "control": [
+   134,
+   142
+  ],
+  "secs": 63.0
+ }
+]

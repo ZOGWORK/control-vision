@@ -1,0 +1,37 @@
+{"event": "USIAMILKM5", "label": "Q15", "crop": [420, 0, 1320, 675],
+ "windows": [[44, 52], [66, 77], [95, 106], [164, 175]],
+ "shots": [
+  {"t": 67.33, "t_end": 68.0, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "shooter_where": "robot 6093 on field in front of HIVE, below red cell (~x750,y600)", "count": 1, "conf": "high"},
+  {"t": 69.13, "t_end": 69.93, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 6093 in front of HIVE, below red cell", "count": 1, "conf": "high"},
+  {"t": 70.27, "t_end": 71.13, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 6093 in front of HIVE, below red cell; ball went over the roof and dropped in", "count": 1, "conf": "high"},
+  {"t": 71.53, "t_end": 72.8, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "shooter_where": "robot 6093 turning in front of HIVE; ball went out of frame top and fell in front of red cell to floor", "count": 1, "conf": "low"},
+  {"t": 72.27, "t_end": 73.2, "ball": "pollen", "outcome": "unclear", "shooter_alliance": "red", "shooter_where": "robot 6093 in front of HIVE, left of blue lower cell", "count": 1, "conf": "low"},
+  {"t": 98.43, "t_end": 99.1, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 10139 at back wall directly behind HIVE, seen through cells (~x1020,y170)", "count": 1, "conf": "high"},
+  {"t": 99.3, "t_end": 100.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 10139 behind HIVE", "count": 1, "conf": "low"},
+  {"t": 99.7, "t_end": 100.9, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 10139 behind HIVE", "count": 1, "conf": "low"},
+  {"t": 164.55, "t_end": 165.0, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "red robot (6603, red number plate) behind the tilted blue cell at back wall (~x980,y150)", "count": 1, "conf": "high"},
+  {"t": 165.2, "t_end": 165.6, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "red robot (6603) behind the blue cell at back wall", "count": 1, "conf": "high"}
+ ],
+ "cells": [
+  {"colour": "red", "level": "single", "box": [685, 60, 885, 210], "t": 66},
+  {"colour": "blue", "level": "upper", "box": [920, 0, 1100, 115], "t": 66},
+  {"colour": "blue", "level": "lower", "box": [920, 195, 1115, 350], "t": 66},
+  {"colour": "red", "level": "upper", "box": [700, 0, 885, 120], "t": 95},
+  {"colour": "red", "level": "lower", "box": [690, 190, 885, 350], "t": 95},
+  {"colour": "blue", "level": "upper", "box": [920, 0, 1100, 115], "t": 95},
+  {"colour": "blue", "level": "lower", "box": [920, 195, 1110, 345], "t": 95},
+  {"colour": "red", "level": "upper", "box": [700, 0, 885, 120], "t": 164},
+  {"colour": "red", "level": "lower", "box": [690, 190, 885, 350], "t": 164},
+  {"colour": "blue", "level": "single", "box": [915, 55, 1120, 210], "t": 164},
+  {"colour": "red", "level": "single", "box": [685, 60, 885, 210], "t": 175},
+  {"colour": "blue", "level": "single", "box": [915, 55, 1120, 210], "t": 175}
+ ],
+ "tips_seen": [{"t": 74.8, "cell": "red"}, {"t": 104.0, "cell": "blue"}, {"t": 167.8, "cell": "red"}],
+ "cell_counts": [
+  {"window": [44, 52], "red_start": 4, "red_end": 4, "blue_start": 3, "blue_end": 3},
+  {"window": [66, 77], "red_start": 4, "red_end": 0, "blue_start": 3, "blue_end": 3},
+  {"window": [95, 106], "red_start": 3, "red_end": 3, "blue_start": 3, "blue_end": 0},
+  {"window": [164, 175], "red_start": 5, "red_end": 0, "blue_start": 3, "blue_end": 4}
+ ],
+ "notes": "Clip is 1920x1080 at 60 fps; all coordinates in those pixels. Static camera, no pan or zoom. The HIVE is a moving stacked HIVE: each colour has a seated position (y~60-210), a raised upper position (y~0-120), and a front lower position on the poles (y~190-350). Labels: 'upper' = top of the image, 'lower' = front on the poles, 'single' = seated with no second cell. A tip lifts the full cell, swings it to the front and dumps it, and an empty cell takes its place. cell_counts use the cell that holds balls: red single in [44,52] and [66,77], red upper in [95,106] and [164,175], blue upper in [44,52], [66,77] and [95,106], blue single in [164,175]. The lower/front cells held 0 balls whenever I checked. Control window [44,52]: timer reads 2:08 with the robot icon, so this looks like the auto-to-teleop transition. Robots did not move and there were no shots. [66,77]: red row went 4 -> 5 (69.9) -> 6 (71.6), then the cell tipped (starts lifting ~73.5, swaps ~75.5, dumps 76.2); the overlay red tip count goes 0 -> 1. Shot at 72.27 reached the cell at ~73.2 while it was already full (6); the row did not grow, so outcome unclear. Blue robot 10139 at ~74.7 pushed or rolled a ball out toward the back wall along the floor; not counted as a shot. [95,106]: blue upper row 3 -> 6 (3 pollen added), all lobbed by 10139 from directly behind the HIVE. The ball is seen on the robot and rising through the transparent cells, so launch_hidden is not set. The balls overlap in the air, so the t/t_end of shots 2-3 are approximate. Blue tipped ~103.5-105 (counter 0 -> 1). [164,175]: red upper row was 5 at 164.0, with one more ball already in the air, launched at 163.90 by the same robot (before the window, not listed). It reached ~8 (7 in the row + 1 stacked) by 166, then tipped ~167.5-169 (counter 1 -> 2). Shooter: red-numbered robot behind the blue cell; it should be 6603 because 6093, 7196 and 10139 are elsewhere. A red nectar appeared in the blue cell at ~166.1 at the back where that robot sits. No flight was visible, so it is not listed as a shot; it explains blue 3 -> 4. After the red tip, a few yellow balls sit behind the seated red cell near the green tower. I counted them as not in the cell, so red_end = 0 (low confidence)."
+}

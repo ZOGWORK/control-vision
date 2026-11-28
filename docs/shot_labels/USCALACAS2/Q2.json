@@ -1,0 +1,35 @@
+{"event": "USCALACAS2", "label": "Q2", "crop": [560, 0, 1460, 675],
+ "windows": [[24, 35], [111, 122], [123, 134], [58, 66]],
+ "shots": [
+  {"t": 26.4, "t_end": 28.3, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red",
+   "shooter_where": "red robot bottom-centre of field near the near wall (~850,750)", "count": 1, "conf": "high",
+   "note": "lobbed high over the tilted red CELL, came down on its right side to the floor"},
+  {"t": 115.4, "t_end": 116.2, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "alliance_by": "elimination",
+   "shooter_where": "dark robot with green LED just in front of the lower red CELL (~900,400); ball rises at x~875 above crop top and drops into upper red CELL", "count": 1, "conf": "high"},
+  {"t": 116.1, "t_end": 116.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "alliance_by": "elimination",
+   "shooter_where": "same robot in front of lower red CELL", "count": 1, "conf": "high"},
+  {"t": 116.6, "t_end": 117.3, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "alliance_by": "elimination",
+   "shooter_where": "same robot in front of lower red CELL", "count": 1, "conf": "high"},
+  {"t": 128.5, "t_end": 129.3, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue",
+   "shooter_where": "white robot with blue number plate just in front of the tilted red CELL, left of lower blue CELL (~870,290)", "count": 1, "conf": "high"},
+  {"t": 129.1, "t_end": 129.7, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue",
+   "shooter_where": "same white robot left of lower blue CELL", "count": 1, "conf": "high"}
+ ],
+ "cells": [
+  {"colour": "red", "level": "single", "box": [750, 90, 935, 250], "t": 24, "note": "tilted red CELL sitting at mid height (state before/after a tip rotation); same state seen 120-134"},
+  {"colour": "blue", "level": "upper", "box": [957, 18, 1113, 165], "t": 24},
+  {"colour": "blue", "level": "lower", "box": [960, 210, 1132, 360], "t": 24},
+  {"colour": "red", "level": "upper", "box": [772, 22, 930, 168], "t": 112},
+  {"colour": "blue", "level": "upper", "box": [957, 18, 1113, 165], "t": 112},
+  {"colour": "red", "level": "lower", "box": [757, 207, 930, 360], "t": 112},
+  {"colour": "blue", "level": "lower", "box": [960, 210, 1132, 360], "t": 112},
+  {"colour": "red", "level": "single", "box": [750, 90, 935, 250], "t": 124}
+ ],
+ "tips_seen": [{"t": 32.6, "cell": "red"}, {"t": 119.5, "cell": "red"}, {"t": 131.5, "cell": "blue"}],
+ "cell_counts": [
+  {"window": [24, 35], "red_start": 6, "red_end": 0, "blue_start": 3, "blue_end": 3},
+  {"window": [111, 122], "red_start": 6, "red_end": 0, "blue_start": 5, "blue_end": 5},
+  {"window": [123, 134], "red_start": 0, "red_end": 0, "blue_start": 5, "blue_end": 0},
+  {"window": [58, 66], "red_start": 0, "red_end": 0, "blue_start": 3, "blue_end": 3}
+ ],
+ "notes": "Counts are balls in the upper (or single) CELL of each colour; lower CELLs were empty at every count time. Window 1: a 3-ball pollen volley from the red bottom-centre robot launched at ~23.45 (before the window) and entered the red CELL at 23.9-24.2; it is NOT in shots because it launched before 24.0. red_start=6 is the count after it settled (~24.9; 3 red before it). Red CELL then rotated and dumped all 6 at ~32.5-33.2 (tips_seen 32.6); the on-screen red tip counter still read 0 at 33.5 and 1 by 60. Balls rolling on the field 24.2-27 and 33-35 are dumped/bounced balls, not shots. Window 2: red upper went 6 -> 9 with the 3 shots, then tipped (lift ~118.5, dump ~119.5-120.5) leaving the tilted empty single red CELL. Window 3: blue upper 5 -> 7 with the 2 shots, then tipped (rotation from ~130.2, dump ~131.5-132.2). Control window 58-66 (auto/teleop transition): no shots; balls seen at 63-64 rolling out on the floor from behind the HIVE under the lower red CELL (floor, not air). Alliance for the 115-117 shooter is by elimination (38782 red left robot, 31787 blue wooden robot, white robot with blue plate shooting blue); its bumpers were not readable. The robot parked behind the HIVE in auto (~870,280) never shot."}

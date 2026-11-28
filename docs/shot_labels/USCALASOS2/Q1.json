@@ -1,0 +1,22 @@
+{"event": "USCALASOS2", "label": "Q1", "crop": [560, 0, 1360, 600],
+ "windows": [[78, 86], [196, 207], [230, 241]],
+ "shots": [],
+ "cells": [
+  {"colour": "red", "level": "upper", "box": [777, 112, 910, 240], "t": 198},
+  {"colour": "blue", "level": "upper", "box": [937, 123, 1068, 245], "t": 198},
+  {"colour": "red", "level": "lower", "box": [762, 260, 909, 393], "t": 198},
+  {"colour": "blue", "level": "lower", "box": [937, 267, 1083, 398], "t": 198},
+  {"colour": "blue", "level": "upper", "box": [938, 128, 1071, 255], "t": 78},
+  {"colour": "blue", "level": "lower", "box": [938, 272, 1079, 395], "t": 78}
+ ],
+ "tips_seen": [{"t": 79.3, "cell": "blue"}],
+ "cell_counts": [
+  {"window": [78, 86], "red_start": 0, "red_end": 0, "blue_start": 6, "blue_end": 0,
+   "lower_red_start": 0, "lower_red_end": 2, "lower_blue_start": 1, "lower_blue_end": null},
+  {"window": [196, 207], "red_start": 2, "red_end": 2, "blue_start": 5, "blue_end": 5,
+   "lower_red_start": 3, "lower_red_end": 3, "lower_blue_start": 1, "lower_blue_end": 1},
+  {"window": [230, 241], "red_start": 2, "red_end": 2, "blue_start": 5, "blue_end": 5,
+   "lower_red_start": 3, "lower_red_end": 3, "lower_blue_start": 1, "lower_blue_end": 1}
+ ],
+ "notes": "Clip is 1920x1080, 30 fps, 252.6 s; all coordinates in clip pixels. No camera pan or zoom across the labeled windows (cell boxes at t=78 and t=198 agree within ~10 px). red_*/blue_* counts are the UPPER cells; lower_* are the lower cells. Windows [196,207] and [230,241] are entirely AFTER the match: field timer reads 0:00 from ~t=188 on (teleop clock read 1:48 at t=80), robots are parked and static, only referees walk around the HIVE; no ball moved, so no shots and unchanged counts. On-screen score changed between the two post-match windows (blue 8 -> 68, blue tips 0/4 -> 3/4) from referee score entry, not play. Control window [78,86]: no shots seen. The upper blue CELL (6 balls: 3 blue nectar, 3 pollen) TIPS at ~79.1-80.0: it moves down/forward and the stacked blue cells swap; its balls dump and bounce on the field in front of the HIVE 80.1-81.0 near the black robot (not shots). After the tip only one blue cell is visible, tilted at mid height, empty; lower_blue_end left null because the lower blue cell's position is unclear after the swap. Lower red counts are low confidence: balls sit at the cell floor line and may be on the field behind the frame. Post-match upper blue row counted 5 pollen in a tight crop (could be 6 if two overlap)."
+}

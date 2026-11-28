@@ -1,0 +1,31 @@
+{"event": "USIAWINBM1", "label": "Q12", "crop": [440, 0, 1480, 780],
+ "windows": [[29, 40], [86, 94], [165, 176]],
+ "shots": [
+  {"t": 32.8, "t_end": 33.3, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 11834 hidden under/behind HIVE below red lower cell; ball first seen dropping into red upper CELL from above", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 33.1, "t_end": 33.5, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 11834 hidden under/behind HIVE; dropping into red upper CELL", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 33.3, "t_end": 34.3, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 14736 bottom-centre-left of crop; lob toward HIVE fell short and landed near HIVE left leg", "count": 1, "conf": "high"},
+  {"t": 33.6, "t_end": 34.5, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "shooter_where": "robot 11834 hidden under/behind HIVE; third ball seen above red upper CELL, row did not grow, ball seen leaving to the right of the cell", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 35.2, "t_end": 36.2, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "robot 11834 hidden under/behind HIVE; rose past red upper CELL then dropped in", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 36.7, "t_end": 37.6, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 14736 bottom-centre-left; rose straight up to blue CELL row level, fell back out", "count": 1, "conf": "high"},
+  {"t": 37.0, "t_end": 37.7, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 14736 bottom-centre-left; low lob, fell back on field in front of robot", "count": 1, "conf": "low"},
+  {"t": 89.0, "t_end": 89.6, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 14736 lower-left of crop; lob landed on field short of HIVE then bounced right", "count": 1, "conf": "high"},
+  {"t": 89.2, "t_end": 89.7, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 14736 lower-left of crop; second lob, landed on field and bounced right", "count": 1, "conf": "high"}
+ ],
+ "cells": [
+  {"colour": "blue", "level": "single", "box": [760, 25, 940, 170], "t": 29},
+  {"colour": "red", "level": "upper", "box": [970, 0, 1130, 125], "t": 29},
+  {"colour": "red", "level": "lower", "box": [975, 160, 1155, 315], "t": 29},
+  {"colour": "blue", "level": "single", "box": [760, 25, 940, 185], "t": 86},
+  {"colour": "red", "level": "single", "box": [970, 30, 1160, 185], "t": 86},
+  {"colour": "blue", "level": "upper", "box": [775, 0, 935, 115], "t": 165},
+  {"colour": "blue", "level": "lower", "box": [760, 155, 940, 310], "t": 165},
+  {"colour": "red", "level": "single", "box": [975, 30, 1160, 180], "t": 165}
+ ],
+ "tips_seen": [],
+ "cell_counts": [
+  {"window": [29, 40], "red_start": 3, "red_end": 6, "blue_start": 3, "blue_end": 3},
+  {"window": [86, 94], "red_start": 0, "red_end": 0, "blue_start": 5, "blue_end": 5},
+  {"window": [165, 176], "red_start": 5, "red_end": 5, "blue_start": 0, "blue_end": 0}
+ ],
+ "notes": "Clip is 1920x1080, 60 fps; all coordinates in clip pixels. Static camera (no pan/zoom) but the HIVE configuration changes between windows, so cells are recorded per window. Window [29,40]: match timer 2:30 at t=29 (match start/auto), red has stacked CELLs and the red counts refer to the red UPPER cell (started with 3 red NECTAR preloaded, +3 pollen; red lower stayed empty); blue single cell 3 blue NECTAR throughout. Red shooter under/behind HIVE identified as 11834 by it driving out from behind the HIVE at ~38.5-39. The 33.6 ball is uncertain: a third ball appeared above the red upper cell but the row only grew by 2 by 34.1 (row count preferred), so marked miss/conf low. Red tip counter went 0->1 between t=33 and t=40 (red upper cell reached 6) but no dump/tilt was visible. Window [86,94] (control, timer 1:41-1:33): blue single 5 (3 blue nectar + 2 pollen), red single empty; scores unchanged; two 14736 lobs at 89.0/89.2 landed on the field. Window [165,176] (timer 0:22-0:11): blue stacked upper+lower both empty, red single 5 pollen; no shots seen. Blue score 8->28 and blue tip counter 0->1 between t=174 and t=175 with no visible ball entry or cell tip in the frame. The yellow ball visible behind the blue lower cell sits on the HIVE post, not in the cell. Several bouncing balls (from misses) cross the field in all windows and were not labeled as shots."
+}

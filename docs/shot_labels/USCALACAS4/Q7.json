@@ -1,0 +1,693 @@
+{
+ "event": "USCALACAS4",
+ "label": "Q7",
+ "crop": [
+  500,
+  0,
+  1400,
+  675
+ ],
+ "windows": [
+  [
+   30,
+   48
+  ],
+  [
+   68,
+   79
+  ],
+  [
+   84,
+   95
+  ],
+  [
+   116,
+   136
+  ],
+  [
+   160,
+   175
+  ]
+ ],
+ "shots": [
+  {
+   "t": 30.8,
+   "t_end": 31.3,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) bottom of crop ~(900,640)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 30.85,
+   "t_end": 31.35,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(900,640)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 30.95,
+   "t_end": 31.8,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(900,640); overshoots, falls x~1027",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 37.7,
+   "t_end": 38.1,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot hidden behind/under HIVE",
+   "count": 1,
+   "conf": "low",
+   "launch_hidden": true,
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 37.8,
+   "t_end": 38.2,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot hidden behind/under HIVE",
+   "count": 1,
+   "conf": "low",
+   "launch_hidden": true,
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 37.9,
+   "t_end": 38.3,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "robot hidden behind/under HIVE",
+   "count": 1,
+   "conf": "low",
+   "launch_hidden": true,
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 38.0,
+   "t_end": 38.4,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "robot hidden behind/under HIVE",
+   "count": 1,
+   "conf": "low",
+   "launch_hidden": true,
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 39.6,
+   "t_end": 40.0,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot behind/under HIVE (31787)",
+   "count": 1,
+   "conf": "high",
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 40.1,
+   "t_end": 40.5,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot behind/under HIVE (31787)",
+   "count": 1,
+   "conf": "low",
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 40.5,
+   "t_end": 40.9,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot behind/under HIVE (31787)",
+   "count": 1,
+   "conf": "low",
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 45.1,
+   "t_end": 45.5,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot left of/under HIVE (31787)",
+   "count": 1,
+   "conf": "high",
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 45.4,
+   "t_end": 45.8,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot left of/under HIVE (31787)",
+   "count": 1,
+   "conf": "low",
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 45.6,
+   "t_end": 46.0,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot left of/under HIVE (31787)",
+   "count": 1,
+   "conf": "low",
+   "alliance_by": "elimination"
+  },
+  {
+   "t": 68.0,
+   "t_end": 68.5,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) bottom ~(910,690)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 68.1,
+   "t_end": 69.1,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) bottom ~(910,690); falls out at 69.1",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 69.8,
+   "t_end": 70.2,
+   "ball": "pollen",
+   "outcome": "blue_cell",
+   "shooter_alliance": "blue",
+   "shooter_where": "robot 49 right side ~(1336,450)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 70.6,
+   "t_end": 71.0,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "blue",
+   "shooter_where": "robot 49 right side; bounced out of blue cell",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 71.8,
+   "t_end": 72.2,
+   "ball": "pollen",
+   "outcome": "blue_cell",
+   "shooter_alliance": "blue",
+   "shooter_where": "robot 49 right side",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 73.0,
+   "t_end": 73.4,
+   "ball": "pollen",
+   "outcome": "blue_cell",
+   "shooter_alliance": "blue",
+   "shooter_where": "robot 49 right side",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 74.6,
+   "t_end": 75.0,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "32151 silver robot ~(850,330)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 74.75,
+   "t_end": 75.15,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "32151 silver robot ~(850,330)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 74.9,
+   "t_end": 75.3,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "32151 silver robot ~(850,330)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 85.9,
+   "t_end": 86.4,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(960,360), aimed at blue cell",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 85.95,
+   "t_end": 86.5,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(960,360), aimed at blue cell",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 87.0,
+   "t_end": 87.4,
+   "ball": "pollen",
+   "outcome": "blue_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(990,560)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 87.45,
+   "t_end": 87.9,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(990,560)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 88.0,
+   "t_end": 88.4,
+   "ball": "blue_nectar",
+   "outcome": "blue_cell",
+   "shooter_alliance": "blue",
+   "shooter_where": "robot 49 right ~(1300,620)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 89.3,
+   "t_end": 89.7,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(840,540)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 89.35,
+   "t_end": 89.9,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(840,540)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 89.4,
+   "t_end": 90.0,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "31787 black/white robot (red) ~(840,540)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 115.97,
+   "t_end": 116.5,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "unknown",
+   "shooter_where": "not seen; ball arcs over red upper cell",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 123.65,
+   "t_end": 124.1,
+   "ball": "red_nectar",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "robot under/left of HIVE (31787), launch hidden",
+   "count": 1,
+   "conf": "low",
+   "launch_hidden": true
+  },
+  {
+   "t": 123.9,
+   "t_end": 124.3,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot under/left of HIVE (31787), launch hidden",
+   "count": 1,
+   "conf": "high",
+   "launch_hidden": true
+  },
+  {
+   "t": 129.0,
+   "t_end": 129.3,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot under/left of HIVE (31787), launch hidden",
+   "count": 1,
+   "conf": "high",
+   "launch_hidden": true
+  },
+  {
+   "t": 129.35,
+   "t_end": 129.6,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot under/left of HIVE (31787), launch hidden",
+   "count": 1,
+   "conf": "high",
+   "launch_hidden": true
+  },
+  {
+   "t": 130.0,
+   "t_end": 130.9,
+   "ball": "blue_nectar",
+   "outcome": "miss",
+   "shooter_alliance": "unknown",
+   "shooter_where": "from below HIVE; lands on red cell top, falls off",
+   "count": 1,
+   "conf": "low",
+   "launch_hidden": true
+  },
+  {
+   "t": 132.3,
+   "t_end": 132.7,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot under/left of HIVE, launch hidden",
+   "count": 1,
+   "conf": "high",
+   "launch_hidden": true
+  },
+  {
+   "t": 133.15,
+   "t_end": 133.5,
+   "ball": "red_nectar",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "robot under/left of HIVE, launch hidden",
+   "count": 1,
+   "conf": "high",
+   "launch_hidden": true
+  },
+  {
+   "t": 133.35,
+   "t_end": 133.6,
+   "ball": "pollen",
+   "outcome": "unclear",
+   "shooter_alliance": "red",
+   "shooter_where": "robot under/left of HIVE; arrives as cell tips",
+   "count": 2,
+   "conf": "low",
+   "launch_hidden": true
+  },
+  {
+   "t": 160.2,
+   "t_end": 160.6,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "left-side red robot (31787/32151 near left wall)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 160.9,
+   "t_end": 161.2,
+   "ball": "pollen",
+   "outcome": "miss",
+   "shooter_alliance": "red",
+   "shooter_where": "left-side red robot; falls left of red cell",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 161.4,
+   "t_end": 161.9,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "left-side red robot (31787/32151)",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 163.8,
+   "t_end": 164.5,
+   "ball": "red_nectar",
+   "outcome": "red_cell",
+   "shooter_alliance": "unknown",
+   "shooter_where": "robot left of HIVE, not identified",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 169.4,
+   "t_end": 169.9,
+   "ball": "blue_nectar",
+   "outcome": "blue_cell",
+   "shooter_alliance": "blue",
+   "shooter_where": "robot 49 right of HIVE ~(1280,180)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 170.3,
+   "t_end": 170.6,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "32151 left side ~(560,560)",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 170.45,
+   "t_end": 170.75,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "32151 left side",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 170.65,
+   "t_end": 170.9,
+   "ball": "pollen",
+   "outcome": "red_cell",
+   "shooter_alliance": "red",
+   "shooter_where": "32151 left side",
+   "count": 1,
+   "conf": "low"
+  },
+  {
+   "t": 171.6,
+   "t_end": 171.9,
+   "ball": "red_nectar",
+   "outcome": "red_cell",
+   "shooter_alliance": "unknown",
+   "shooter_where": "not identified, from left of HIVE",
+   "count": 1,
+   "conf": "high"
+  },
+  {
+   "t": 171.9,
+   "t_end": 172.2,
+   "ball": "pollen",
+   "outcome": "unclear",
+   "shooter_alliance": "unknown",
+   "shooter_where": "not identified; arrives as red cell fills",
+   "count": 1,
+   "conf": "low"
+  }
+ ],
+ "cells": [
+  {
+   "colour": "red",
+   "level": "upper",
+   "box": [
+    790,
+    8,
+    948,
+    135
+   ],
+   "t": 39
+  },
+  {
+   "colour": "red",
+   "level": "lower",
+   "box": [
+    783,
+    173,
+    950,
+    323
+   ],
+   "t": 39
+  },
+  {
+   "colour": "blue",
+   "level": "upper",
+   "box": [
+    975,
+    22,
+    1133,
+    135
+   ],
+   "t": 39
+  },
+  {
+   "colour": "blue",
+   "level": "lower",
+   "box": [
+    983,
+    165,
+    1155,
+    323
+   ],
+   "t": 39
+  },
+  {
+   "colour": "red",
+   "level": "single",
+   "box": [
+    765,
+    60,
+    952,
+    195
+   ],
+   "t": 79
+  },
+  {
+   "colour": "blue",
+   "level": "single",
+   "box": [
+    972,
+    38,
+    1170,
+    188
+   ],
+   "t": 79
+  }
+ ],
+ "tips_seen": [
+  {
+   "t": 31.5,
+   "cell": "red"
+  },
+  {
+   "t": 75.7,
+   "cell": "blue"
+  },
+  {
+   "t": 92.5,
+   "cell": "red"
+  },
+  {
+   "t": 122.9,
+   "cell": "blue"
+  },
+  {
+   "t": 134.0,
+   "cell": "red"
+  },
+  {
+   "t": 172.8,
+   "cell": "red"
+  }
+ ],
+ "cell_counts": [
+  {
+   "window": [
+    30,
+    48
+   ],
+   "red_start": 5,
+   "red_end": 8,
+   "blue_start": 3,
+   "blue_end": 3
+  },
+  {
+   "window": [
+    68,
+    79
+   ],
+   "red_start": 1,
+   "red_end": 5,
+   "blue_start": 3,
+   "blue_end": 0
+  },
+  {
+   "window": [
+    84,
+    95
+   ],
+   "red_start": 5,
+   "red_end": 0,
+   "blue_start": 1,
+   "blue_end": 3
+  },
+  {
+   "window": [
+    116,
+    136
+   ],
+   "red_start": 4,
+   "red_end": 0,
+   "blue_start": 6,
+   "blue_end": 0
+  },
+  {
+   "window": [
+    160,
+    175
+   ],
+   "red_start": 2,
+   "red_end": 0,
+   "blue_start": 2,
+   "blue_end": 3
+  }
+ ],
+ "notes": "Resolution 1920x1080 @60fps; all coordinates in clip pixels. Stacked HIVE: upper+lower cell per colour, they swap on tip; counts are for the cell receiving balls (upper). Control window [160,168] merged with [164,175] as [160,175]. Camera zooms/pans ~75.5-76 (cells at t=79 measured zoomed-out) and tilts during tips. Window end counts of 0 mean the cell tipped in-window and the new receiving cell is empty. Many red shots launched from under/behind the HIVE (31787) so launch times are first-visible. Ball types in volleys mostly assumed pollen. 31-32: red tip begins ~31.5 while burst lands; one overshoot falls at x~1027. 118.4-118.9 balls are human-player throws, not labeled. W1 tip at 31.5 means red_start 5 counts the pre-tip cell; 2 burst balls landed just before the tip. Alliance of purple '51' robot not determined; shots near it left unknown. Window 5 red counts row-based: 2->5 by 166, ->9 by 172 before tip."
+}

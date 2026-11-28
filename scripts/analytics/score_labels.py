@@ -1,0 +1,205 @@
+"""Score the shot engine against hand labels (labels/<EV>/<Q>.json, see labels/LABELING.md).
+
+python score_labels.py [--params speed,rise,zone,pts] [--verbose]
+
+The engine is re-run from cached ball tracks (sync/cv5/*/dets/<EV>/<Q>.tracks.pkl, built by tune.py), so threshold
+changes can be scored without re-detecting. Matching is one-to-one by launch time within MATCH_S seconds (labels
+are read off 0.25 s tiles, and the engine's launch is its first fast flight frame).
+
+Reports per label set: shot recall and precision, hive ("made") recall and precision, alliance attribution
+accuracy on matched shots, and per-window counts.
+"""
+import argparse, json, pickle, sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[3] / "analytics-v1"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+MATCH_S = 0.8
+_CACHE = {}
+CELL_ALLIANCE = False
+ZONE_COLOUR = False
+_FRAMES = {}
+
+
+def median_frame(ev, lab):
+    """Median of a few mid-match frames (robots and flying balls drop out; the HIVE stays)."""
+    if (ev, lab) not in _FRAMES:
+        import cv2
+        import numpy as np
+        cap = cv2.VideoCapture(str(ROOT / "clips" / ev / f"{lab}.mp4"))
+        fr = []
+        for t in (45, 75, 105, 135, 165):
+            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+            ok, f = cap.read()
+            if ok:
+                fr.append(f)
+        _FRAMES[(ev, lab)] = np.median(np.stack(fr), 0).astype(np.uint8) if fr else None
+    return _FRAMES[(ev, lab)]
+TRACKS = "tracks_v2"  # bump when the tracker (not just shot thresholds) changes; rebuild with --build
+
+
+def build(det):
+    """Run robot + ball tracking once on a detections file and cache the analyzer."""
+    from control_vision.analytics.detect import load_detections
+    from control_vision.analytics.engine import MatchAnalyzer
+    out = Path(det).with_suffix(f".{TRACKS}.pkl")
+    if out.exists():
+        return str(out)
+    dets, fps, size = load_detections(det)
+    an = MatchAnalyzer(fps)
+    an.keep_tracks = True
+    for d in dets:
+        an.step(d, None)
+    an.finish()
+    pickle.dump((an, size), open(out, "wb"))
+    return str(out)
+
+
+def build_labeled():
+    from multiprocessing import Pool
+    dets = []
+    for lf in ROOT.glob("labels/*/*.json"):
+        L = json.load(open(lf))
+        dets += [str(p) for p in ROOT.glob(f"sync/cv5/*/dets/{L['event']}/{L['label']}.npz")]
+    with Pool(6) as pool:
+        for o in pool.imap_unordered(build, dets):
+            print("built", o, flush=True)
+
+
+def expand(shots):
+    out = []
+    for s in shots:
+        for _ in range(int(s.get("count", 1) or 1)):
+            out.append(s)
+    return out
+
+
+def engine_report(ev, lab, params=None):
+    from control_vision.analytics import engine, report
+    if params:
+        engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = params[:4]
+        engine.MIN_LAUNCH_ANGLE_DEG = params[4] if len(params) > 4 else -90.0
+        engine.REQUIRE_OWNER = bool(params[5]) if len(params) > 5 else True
+    if (ev, lab) not in _CACHE:
+        _CACHE[(ev, lab)] = None
+        for cache in ROOT.glob(f"sync/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl"):
+            an, size = pickle.load(open(cache, "rb"))
+            ov = cache.parents[2] / "overlay" / ev / f"{lab}.pkl"
+            overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
+            _CACHE[(ev, lab)] = (an, size, overlay)
+            break
+    if _CACHE[(ev, lab)] is not None:
+        an, size, overlay = _CACHE[(ev, lab)]
+        an.rescore()
+        return report.build_report(an, size[0], overlay, frame=median_frame(ev, lab) if ZONE_COLOUR else None)
+    return json.load(open(ROOT / "final" / ev / f"{lab}.json"))
+
+
+def cell_outcomes(eng_shots, cells, pad=0.15):
+    """Re-classify engine shots with the labelled CELL boxes (tests outcome logic apart from zone learning)."""
+    boxes = []
+    for c in cells:
+        x0, y0, x1, y1 = c["box"]
+        px, py = pad * (x1 - x0), pad * (y1 - y0)
+        boxes.append((x0 - px, y0 - py, x1 + px, y1 + py))
+    cols = [c["colour"] for c in cells]
+    for s in eng_shots:
+        tail = s["path"][-4:]
+        s["outcome"] = "hive" if any(b[0] <= p[1] <= b[2] and b[1] <= p[2] <= b[3] for p in tail for b in boxes) else "miss"
+        if CELL_ALLIANCE:
+            # robots shoot at their own alliance's CELL (95% of labelled made shots): the CELL the flight ends
+            # nearest decides the alliance, which beats bumper colour (about coin-flip accuracy)
+            ex, ey = s["path"][-1][1], s["path"][-1][2]
+            d = [((b[0] + b[2]) / 2 - ex) ** 2 + ((b[1] + b[3]) / 2 - ey) ** 2 for b in boxes]
+            s["alliance"] = cols[int(min(range(len(d)), key=d.__getitem__))]
+
+
+def match(lab_shots, eng_shots):
+    pairs = []
+    for i, l in enumerate(lab_shots):
+        for j, e in enumerate(eng_shots):
+            d = abs(e["t_start"] - l["t"])
+            if d <= MATCH_S:
+                pairs.append((d, i, j))
+    pairs.sort()
+    used_l, used_e, m = set(), set(), []
+    for d, i, j in pairs:
+        if i in used_l or j in used_e:
+            continue
+        used_l.add(i); used_e.add(j); m.append((i, j))
+    return m
+
+
+def score(params=None, verbose=False, label_cells=False):
+    tot = {"lab": 0, "eng": 0, "tp": 0, "lab_made": 0, "eng_hive": 0, "hive_tp": 0, "ally_ok": 0, "ally_n": 0}
+    rows = []
+    for lf in sorted(ROOT.glob("labels/*/*.json")):
+        if lf.parent.name == "labels" or lf.name == "tasks.json":
+            continue
+        L = json.load(open(lf))
+        ev, lab = L["event"], L["label"]
+        rep = engine_report(ev, lab, params)
+        if label_cells and L.get("cells"):
+            cell_outcomes(rep["shots"], L["cells"])
+        for w in L["windows"]:
+            ls = [s for s in expand(L["shots"]) if w[0] <= s["t"] < w[1] and s.get("outcome") != "unclear"]
+            es = [s for s in rep["shots"] if w[0] <= s["t_start"] < w[1]]
+            m = match(ls, es)
+            made = [i for i, s in enumerate(ls) if s["outcome"] in ("red_cell", "blue_cell")]
+            hive = [j for j, s in enumerate(es) if s.get("outcome") == "hive"]
+            hive_tp = sum(1 for i, j in m if i in made and j in hive)
+            ally = [(ls[i]["shooter_alliance"], es[j]["alliance"]) for i, j in m
+                    if ls[i].get("shooter_alliance") in ("red", "blue")]
+            r = {"match": f"{ev}/{lab}", "win": w, "lab": len(ls), "eng": len(es), "tp": len(m),
+                 "lab_made": len(made), "eng_hive": len(hive), "hive_tp": hive_tp,
+                 "ally_ok": sum(a == b for a, b in ally), "ally_n": len(ally)}
+            rows.append(r)
+            for k in tot:
+                tot[k] += r[k]
+            if verbose:
+                print(r)
+    f = lambda a, b: round(a / b, 3) if b else None
+    summ = {"windows": len(rows), "labeled_shots": tot["lab"], "engine_shots": tot["eng"],
+            "recall": f(tot["tp"], tot["lab"]), "precision": f(tot["tp"], tot["eng"]),
+            "labeled_made": tot["lab_made"], "engine_hive": tot["eng_hive"],
+            "made_recall": f(tot["hive_tp"], tot["lab_made"]), "hive_precision": f(tot["hive_tp"], tot["eng_hive"]),
+            "alliance_acc": f(tot["ally_ok"], tot["ally_n"]), "params": params}
+    return summ, rows
+
+
+if __name__ == "__main__":
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--params")
+    ap.add_argument("--verbose", action="store_true")
+    ap.add_argument("--label-cells", action="store_true", help="classify hive shots with the labelled CELL boxes")
+    ap.add_argument("--grid", action="store_true", help="grid-search thresholds, rank by shot F1")
+    ap.add_argument("--cell-alliance", action="store_true", help="with --label-cells: alliance = nearest CELL colour")
+    ap.add_argument("--zone-colour", action="store_true", help="colour learned zones from clip pixels -> alliance")
+    ap.add_argument("--build", action="store_true", help=f"(re)build {TRACKS} track caches for labelled matches")
+    a = ap.parse_args()
+    CELL_ALLIANCE = a.cell_alliance
+    ZONE_COLOUR = a.zone_colour
+    if a.build:
+        build_labeled()
+    if a.params:
+        p = tuple(float(v) for v in a.params.split(","))
+    else:  # the current weak-supervision best
+        b = json.load(open(ROOT / "best_params.json"))
+        p = (b["MIN_SHOT_SPEED_FPS"], b["MIN_RISE_DIAM"], b["ZONE_RADIUS_FRAC"], b["MIN_FLIGHT_PTS"],
+             b.get("MIN_LAUNCH_ANGLE_DEG", -90.0), int(b.get("REQUIRE_OWNER", True)))
+    p = (p[0], p[1], p[2], int(p[3])) + tuple(p[4:])
+    if a.grid:
+        import itertools
+        res = []
+        for sp, rise, pts, ang, own in itertools.product([2.0, 3.0, 4.5, 6.0], [0.0, 1.0, 2.0], [3, 5],
+                                                         [-90, 0, 30], [1, 0]):
+            s, _ = score((sp, rise, p[2], pts, ang, own), False, a.label_cells)
+            r, pr = s["recall"] or 0, s["precision"] or 0
+            s["f1"] = round(2 * r * pr / (r + pr), 3) if r + pr else 0
+            res.append(s)
+        res.sort(key=lambda s: -s["f1"])
+        for s in res[:10]:
+            print(json.dumps(s))
+    else:
+        s, _ = score(p, a.verbose, a.label_cells)
+        print(json.dumps(s, indent=1))
