@@ -87,20 +87,30 @@ class OverlayTimeline:
         a = np.array(pts, float)
         return a[:, 0], a[:, 1]
 
-    def steps(self, key: str, max_step: int = 3) -> list[tuple[float, int]]:
-        """Times at which a counter rose, after removing one-sample OCR glitches. Returns [(t, +n)]."""
+    def steps(self, key: str, max_step: int = 3, persist: int = 3) -> list[tuple[float, int]]:
+        """Times at which a counter rose. OCR misreads are removed with a running mode over 5 samples, a rise
+        must persist for `persist` samples, and the counter never goes down (tips are not taken back live)."""
         t, v = self.series(key)
-        if len(v) < 3:
+        if len(v) < persist + 1:
             return []
-        # median of 3, then a monotone envelope that ignores single spikes
-        med = np.array([np.median(v[max(0, i - 1): i + 2]) for i in range(len(v))])
-        out, cur = [], med[0]
-        for i in range(1, len(med)):
-            if med[i] > cur and med[i] - cur <= max_step:
-                # require the new value to persist for the next sample too (or be the last)
-                if i + 1 >= len(med) or med[i + 1] >= med[i]:
-                    out.append((float(t[i]), int(med[i] - cur)))
-                    cur = med[i]
+        vi = v.astype(int)
+        mode = []
+        for i in range(len(vi)):
+            w = vi[max(0, i - 2): i + 3]
+            vals, cnt = np.unique(w, return_counts=True)
+            mode.append(int(vals[np.argmax(cnt)]))
+        final = self.final(key)
+        if final is None:
+            return []
+        mode = np.array(mode)
+        out = []
+        for level in range(1, final + 1):
+            # first sample from which the counter is at least `level` for most of the rest of the match
+            for i in range(len(mode)):
+                rest = mode[i:]
+                if mode[i] >= level and np.mean(rest >= level) >= 0.8:
+                    out.append((float(t[i]), 1))
+                    break
         return out
 
     def final(self, key: str) -> int | None:
