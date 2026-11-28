@@ -45,12 +45,31 @@ YOLO11s at imgsz 960 (balls are only a few pixels at 640 on 1080p streams), trai
 YOLO11s run. Script `work/detector-v4/scripts/train_v5.py`. Evaluation vs v0.4.0 on val and the three holdout
 sets is appended to `work/detector-v4/eval/V050_EVAL.jsonl` by `scripts/analytics/post_train.sh`.
 
+### Result (2026-11-28, conf 0.25, mAP50; holdouts never used for training or tuning)
+
+| Set | v0.4.0 (11n @640) | v0.5.0 (11s @960) | Notes |
+|---|---|---|---|
+| val (all) | 0.762 | **0.832** | pollen 0.778 -> 0.845, red nectar 0.706 -> 0.873, blue nectar 0.715 -> 0.774, robot 0.850 -> 0.836 |
+| High Country holdout | **0.891** | 0.883 | robot 0.901 -> 0.881 (worse), pollen 0.785 -> 0.803 |
+| Salk Q3 holdout | 0.918 | 0.916 | about equal |
+| High Country shot windows | 0.628 | **0.708** | pollen 0.693 -> 0.776, blue nectar 0.507 -> 0.729, recall 0.680 -> 0.707 |
+
+v0.5 is the analytics model (balls in shot windows are what shots depend on). It is slightly worse on robots at
+High Country, so the desktop app's robot tracking keeps v0.4.0 until that is fixed. Training took 10 epochs, about
+1 h on the RTX 4050 (`runs-v0.5.0/biobuzz-0.5.0-s960`); raw numbers in `work/detector-v4/eval/V050_EVAL.jsonl`.
+
 ## Validation and tuning
 
 `scripts/analytics/tune.py` syncs detections from the Mac minis, caches ball tracks per match, grid-searches the
 shot thresholds (speed, rise, zone radius) and keeps the setting whose per-alliance hive-shot counts correlate best
 with official HIVE tips (Pearson r). Results: `tune_results.json`, `best_params.json`; final reports in `final/`.
 This is weak supervision: it rewards counts that move with tips, not exact counts.
+
+First round (v0.4.0 detections, 158 matches / 316 alliance-matches from 100+ events): best r = 0.30 between
+alliance hive shots and official tips (speed >= 6 ft/s, no rise requirement, 3-point flights). Alliances with tips
+averaged 3.2 hive shots per tip, but alliances with no tip still averaged 2.9 hive shots, so the shot/outcome
+signal is weak with v0.4 detections; looser thresholds kept raising r, which points at missed flights (recall),
+not false shots, as the main error. Rounds on v0.5 detections follow in `tune_results.json`.
 
 ## Known gaps
 
