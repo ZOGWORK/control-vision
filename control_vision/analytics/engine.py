@@ -216,6 +216,9 @@ class BallTracker:
             px, py = x0 + v[0] * dt, y0 + v[1] * dt
             speed = math.hypot(*v)
             gate = max(3.0 * s0, 25.0) + 0.5 * speed * dt
+            if len(tr.pts) <= 2 and tr.missed <= 2:
+                # velocity unknown yet: a ball in flight moves 10-20 diameters per frame at 30 fps
+                gate = max(gate, (14.0 * s0 + 30.0) * min(3.0, dt * 30.0))
             for di, (x, y, s, c, k) in enumerate(det):
                 dist = math.hypot(x - px, y - py)
                 if dist > gate:
@@ -286,12 +289,15 @@ def _speed_series(pts) -> np.ndarray:
 
 MIN_SHOT_SPEED_FPS = 7.0   # apparent ft/s; balls knocked or rolling by robots move at 2-6 ft/s
 MIN_RISE_DIAM = 2.0        # a shot climbs at least this many ball diameters above its launch point
+MAX_SHOT_SPEED_FPS = 60.0  # faster "motion" is a tracker jump between two different balls
+MIN_FLIGHT_PTS = 4
 
 
-def find_flights(tr: BallTrack, min_pts: int = 4) -> list[tuple[int, int]]:
+def find_flights(tr: BallTrack, min_pts: int | None = None) -> list[tuple[int, int]]:
     """Index ranges [a, b) where the ball flies freely: fast, rising, and not inside a robot box."""
     sp = _speed_series(tr.pts) * BALL_DIAMETER_IN[tr.cls] / 12.0
-    fast = (sp >= MIN_SHOT_SPEED_FPS) & np.array([r is None for r in tr.near_robot])
+    min_pts = MIN_FLIGHT_PTS if min_pts is None else min_pts
+    fast = (sp >= MIN_SHOT_SPEED_FPS) & (sp <= MAX_SHOT_SPEED_FPS) & np.array([r is None for r in tr.near_robot])
     out, i, n = [], 0, len(fast)
     while i < n:
         if fast[i]:

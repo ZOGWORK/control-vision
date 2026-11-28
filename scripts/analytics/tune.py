@@ -18,7 +18,7 @@ sys.path.insert(0, str(ROOT.parent / "control-vision"))
 sys.path.insert(0, str(ROOT / "scripts"))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
-GRID = {"speed": [4.0, 5.5, 7.0, 9.0], "rise": [0.0, 1.0, 2.0, 4.0], "zone": [0.035, 0.05, 0.07]}
+GRID = {"speed": [4.0, 6.0, 9.0], "rise": [0.0, 1.5, 3.0], "zone": [0.035, 0.06], "pts": [3, 4, 6]}
 
 
 def sync():
@@ -55,7 +55,7 @@ def build_tracks(det: Path):
 def score_config(args):
     caches, params = args
     from control_vision.analytics import engine, report
-    engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC = params
+    engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = params
     rows = []
     for cache, official, ovp in caches:
         an, size = pickle.load(open(cache, "rb"))
@@ -92,18 +92,18 @@ def main_once():
             continue
         ov = det.parents[2] / "overlay" / ev / f"{lab}.pkl"
         items.append((cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov)))
-    configs = list(itertools.product(GRID["speed"], GRID["rise"], GRID["zone"]))
+    configs = list(itertools.product(GRID["speed"], GRID["rise"], GRID["zone"], GRID["pts"]))
     with Pool(6) as pool:
         res = pool.map(score_config, [(items, c) for c in configs])
     res.sort(key=lambda r: -r["r_hive_vs_tips"])
     json.dump({"source": src, "matches": len(items), "time": time.ctime(), "results": res},
               open(ROOT / "tune_results.json", "w"), indent=1)
     best = res[0]["params"]
-    json.dump({"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2],
+    json.dump({"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
                "objective": res[0]}, open(ROOT / "best_params.json", "w"), indent=1)
     # final per-match reports with the best params
     from control_vision.analytics import engine, report
-    engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC = best
+    engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = best
     for cache, official, ovp in items:
         an, size = pickle.load(open(cache, "rb"))
         an.rescore()
