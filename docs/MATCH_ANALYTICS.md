@@ -71,6 +71,34 @@ averaged 3.2 hive shots per tip, but alliances with no tip still averaged 2.9 hi
 signal is weak with v0.4 detections; looser thresholds kept raising r, which points at missed flights (recall),
 not false shots, as the main error. Rounds on v0.5 detections follow in `tune_results.json`.
 
+### Results so far (2026-11-28 morning)
+
+| Check | Result |
+|---|---|
+| Overlay found (sampled frames, 54 clips) | 47 / 54 |
+| Overlay final tip count == official tips | 364 / 396 alliance-matches (92%) |
+| Tip timeline (per-level first steady time) sums to official tips | 384 / 396 (97%) |
+| Hive shots vs official tips, Pearson r (v0.4 dets, 158 matches) | 0.30 |
+| Hive shots vs official tips, Pearson r (v0.5 dets, 55 / 85 / 95 matches) | 0.44 / 0.41 / 0.37 |
+| Tips with an own-alliance hive shot in the 10 s before (v0.5, 269 tips) | 42% (random-time baseline 35%) |
+
+Reading: tip counts and tip times from the overlay are reliable. Shot events are not yet: the v0.5 detector does
+see shot volleys (checked by eye on NLRON Q17, 108-117 s: a red robot firing bursts into the red cell, found by the
+engine after the two-hypothesis tracker change), but across matches shots cluster before tips only slightly more
+than at random, and shots by the *other* alliance show a similar lift. Likely causes, in order: robot alliance
+colour from bumper pixels is noisy (shots credited to the wrong alliance), the hive "zone" learned from end points
+is coarse, and volleys still split into fragments. Per-robot tips and shots-per-tip therefore inherit this noise.
+
+### Next steps
+
+1. Label shots on ~20 matches (tip timestamps make this fast: the shots that caused each tip are in the seconds before
+   it), then measure shot recall/precision directly instead of by correlation.
+2. Robot alliance and identity: use the overlay's team list and starting positions, plus a small colour classifier
+   trained on bumper crops, instead of HSV thresholds.
+3. HIVE cell detector (add a class or locate the red/blue cells once per clip) so "made" means the ball entered the
+   cell, and count balls resting in each cell over time.
+4. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
+
 ## Known gaps
 
 - No ground-truth shot/intake labels; accuracy of per-robot counts is not measured.
