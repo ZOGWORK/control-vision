@@ -1,0 +1,175 @@
+{
+ "event": "USMOKSSTLMM2",
+ "label": "Q14",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      961,
+      83,
+      1147,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1175,
+      24,
+      1357,
+      190
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1164,
+      222,
+      1352,
+      382
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      1000,
+      26,
+      1156,
+      188
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1177,
+      24,
+      1355,
+      190
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      961,
+      221,
+      1136,
+      378
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1164,
+      222,
+      1352,
+      382
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      965,
+      66,
+      1152,
+      262
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1170,
+      63,
+      1397,
+      265
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      1000,
+      34,
+      1157,
+      192
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      961,
+      210,
+      1137,
+      372
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1171,
+      63,
+      1397,
+      270
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "High side camera. Each CELL shows two pentagon outlines (back/front face); boxes cover both. When a CELL is tipped (blue at 45, both at 135, red at 180) only one CELL of that colour is visible at mid-height; the second CELL of that colour can't be separated (likely nested behind/under the tipped one) so it is not boxed."
+}

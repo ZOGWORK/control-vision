@@ -172,6 +172,7 @@ image is too cluttered (people, camera motion) to label from.
 | Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
 | Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes | **0.64** | **0.63** | 0.57 | 0.52 | **0.85** |
 | Same thresholds, automatic zones (learned end-point zones coloured from pixels) | 0.64 | 0.63 | 0.53 | 0.51 | 0.59 |
+| Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.64 | 0.63 | 0.56 | **0.56** | **0.82** |
 
 - **Tuned and scored on the same 20 matches.** Five thresholds were searched, so the numbers are somewhat
   optimistic.
@@ -188,24 +189,63 @@ image is too cluttered (people, camera motion) to label from.
   - USIALAVM9 Q9 finds 2 of 19.
 - **Per-robot attribution is not measured yet.** Labels have alliances, not robot slots.
 
+## HIVE CELL detector (2026-11-29)
+
+Finds the red and blue CELLs every second. These detections replace the learned end-point zones for shot outcome
+(did it end in a CELL?) and shot alliance (whose CELL is it nearest?).
+
+### Labels and dataset
+
+- **Labels:** 31 clips (never the 20 shot-labelled matches) at t = 45/90/135/180 s, boxed by Claude labellers
+  with the frame generator.
+  - The `--zoom` view enlarges the region with a 20 px grid. `--box` draws the boxes for a self-check.
+  - Guide and labels: `docs/cell_labels/` (`CELL_LABELING.md`).
+  - Mostly hidden CELLs are marked `unsure`. They are greyed out in the image, not labelled.
+- **Dataset:** `scripts/analytics/cell_dataset.py`.
+  - Labels are copied to frames ±1.5 s and ±3 s away when the image inside every box barely changed (camera still,
+    nothing tipped).
+  - Train: 254 images (108 labelled + 146 shifted). Val: 16 images from 4 held-out clips.
+  - Test: 61 frames from the CELL boxes in the shot labels.
+- **Training:** `scripts/analytics/train_cells.py`. YOLO11n at imgsz 960; hue augmentation off, because colour
+  is the class.
+
+### Accuracy (conf 0.3, IoU ≥ 0.5)
+
+| Split | CELLs | Recall | Wrong colour | Precision |
+|---|---|---|---|---|
+| Val (4 held-out clips) | 56 | 0.95 | 0 | 0.98 |
+| Test (20 shot-labelled matches) | 173 | 0.96 | 0 | 0.81* |
+
+\* The shot-label CELL lists are not complete, so some "extra" detections are real CELLs.
+
+### Use
+
+- In code: `hive.detect_cells(model, video, every_s=1.0)` returns a track. Pass it as
+  `report.build_report(..., cell_track=track)`.
+  - **Hive shot:** a shot's tail ends inside a CELL padded by 15%.
+  - **Alliance:** the colour of the CELL it hit, or the nearest CELL within 2.5 CELL sizes. The shot is then
+    credited to the nearest robot of that alliance.
+- Scoring: `score_labels.py --cell-model PATH/best.pt`. Detections are cached under `analytics-v1/cells_det/`.
+- Weights: `analytics-v1/cell_runs/cells-v1/weights/best.pt`. They are not committed, because model weights live
+  outside the repo.
+
 ### Next steps
 
-1. **Find the CELLs automatically.** This is the biggest remaining gap: alliance accuracy is 0.85 with labelled
-   CELL boxes but 0.59 with learned zones, and made-shot outcome depends on it too.
-   - The labels give about 60 frames with 156 CELL boxes. That is a starting set for a CELL detector class, but too
-     few and too incomplete to train on alone.
-   - Also, `hive.read_cells` (the ball-row fill signal) showed every tip on NLRON Q17. With CELL boxes it gives
-     made-shot counts and times without tracking flights.
-2. Per-camera geometry: the rise and angle thresholds assume a camera above and in front of the HIVE. Side and far
+1. Run the CELL model in the Mac detect step at 1 fps (one small-model pass per second) and save the track
+   next to the detections file, so the batch pipeline gets CELL-based outcome and alliance.
+2. Shot recall (0.64) is now the main limit, and half the misses are on two cameras. The CELL boxes give the HIVE
+   position per frame, so the rise and angle thresholds can be measured relative to it.
+3. Made-shot counts from `hive.read_cells` (ball-row fill inside each detected CELL) as a second signal that
+   does not depend on tracking flights; it showed every tip on NLRON Q17.
+4. Per-camera geometry: the rise and angle thresholds assume a camera above and in front of the HIVE. Side and far
    views (USCALACAS1, AUBRQ1) need thresholds relative to the CELL position.
-3. Save a median frame with each detections file on the Mac workers, so `--zone-colour` / `build_report(frame=...)`
-   runs in the batch pipeline. It runs on the laptop today.
-4. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
+5. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
 
 ## Known gaps
 
 - No ground-truth shot/intake labels; accuracy of per-robot counts is not measured.
 - Flying balls are small and blurred; recall of in-flight detections limits shot counts (main reason for v0.5).
-- Shot outcome uses learned end-point zones, not a HIVE detector; bounce-outs near the cell count as hive shots.
+- Shot outcome uses detected CELL boxes when the CELL model is given (otherwise learned zones). A bounce-out that
+  ends inside the padded box still counts as a hive shot.
 - Live score on the overlay omits end-of-match scoring, so it never equals the official total; only tips are compared.
 - Some streams have no CANOPY overlay (or a cropped one); those matches get no tip timeline.

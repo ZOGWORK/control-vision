@@ -1,0 +1,223 @@
+{
+ "event": "USWASAM1",
+ "label": "Q15",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      740,
+      0,
+      980,
+      60
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1025,
+      0,
+      1272,
+      65
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      776,
+      58,
+      872,
+      116
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1138,
+      86,
+      1238,
+      114
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      737,
+      0,
+      980,
+      65
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1030,
+      0,
+      1200,
+      6
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      776,
+      62,
+      872,
+      104
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1025,
+      42,
+      1265,
+      247
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      740,
+      0,
+      980,
+      62
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1022,
+      0,
+      1270,
+      67
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      776,
+      58,
+      868,
+      114
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1136,
+      86,
+      1219,
+      113
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      740,
+      0,
+      980,
+      62
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1020,
+      0,
+      1268,
+      70
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      776,
+      58,
+      868,
+      114
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1134,
+      86,
+      1218,
+      112
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  }
+ ],
+ "notes": "Far-end camera, blurry (upscaled low-res). Upper CELLs are cut off by the frame top (only ball row/base visible). Lower CELLs are behind the crossbar/sign; only small slivers show, boxes cover the visible part only (true extent unknown). At t=90 a red CELL is swung down to the front (fully visible, moving) and the other red CELL is a ~6 px sliver at the frame top."
+}

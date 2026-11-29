@@ -1,0 +1,187 @@
+{
+ "event": "USTXNODTQ1",
+ "label": "Q24",
+ "size": [
+  1280,
+  720
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      540,
+      192,
+      688,
+      285
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      697,
+      190,
+      802,
+      283
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      637,
+      275,
+      758,
+      375
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      600,
+      185,
+      700,
+      270
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      533,
+      265,
+      647,
+      358
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      698,
+      198,
+      803,
+      285
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      633,
+      263,
+      755,
+      365
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      540,
+      192,
+      650,
+      280
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      643,
+      197,
+      763,
+      287
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      703,
+      258,
+      805,
+      342
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      540,
+      192,
+      650,
+      282
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      642,
+      197,
+      763,
+      287
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      703,
+      258,
+      805,
+      342
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Oblique camera, video letterboxed under overlay (field ~x100-750). CELLs tipped toward left at 45/135/180. Only one blue CELL visible at 45/135/180; blue tubing bits below it behind the HIVE stand (~(600,270,660,310)) may be the second, not boxed."
+}

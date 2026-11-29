@@ -140,3 +140,38 @@ def zone_colours(frame: np.ndarray, zones, min_frac: float = 0.004) -> list[str 
         lean = [rf - bf for rf, bf in fr]
         out = ["red", "blue"] if lean[0] > lean[1] else ["blue", "red"]
     return out
+
+
+# ------------------------------------------------------------------------------------------ learned CELL detector
+CELL_NAMES = {0: "red", 1: "blue"}
+
+
+def detect_cells(model, video, every_s: float = 1.0, imgsz: int = 960, conf: float = 0.3, device=None):
+    """Run the CELL detector every `every_s` seconds -> [(t, [(colour, (x0, y0, x1, y1), score), ...])]."""
+    import cv2
+    cap = cv2.VideoCapture(str(video))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    step = max(1, int(round(every_s * fps)))
+    out, i = [], 0
+    while True:
+        if not cap.grab():
+            break
+        if i % step == 0:
+            ok, f = cap.retrieve()
+            if not ok:
+                break
+            r = model.predict(f, imgsz=imgsz, conf=conf, verbose=False, device=device)[0]
+            cells = [(CELL_NAMES.get(int(c), "?"), tuple(float(v) for v in b), float(s))
+                     for b, c, s in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy())]
+            out.append((i / fps, cells))
+        i += 1
+    cap.release()
+    return out
+
+
+def cells_at(track, t: float, max_dt: float = 2.5):
+    """CELLs from the sample nearest t (within max_dt), else []."""
+    if not track:
+        return []
+    k = min(range(len(track)), key=lambda j: abs(track[j][0] - t))
+    return track[k][1] if abs(track[k][0] - t) <= max_dt else []

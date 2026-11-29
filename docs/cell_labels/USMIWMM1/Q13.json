@@ -1,0 +1,25 @@
+{"event": "USMIWMM1", "label": "Q13", "size": [1920, 1080],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "blue", "level": "upper", "box": [702, 0, 930, 124], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [747, 100, 920, 173], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [970, 0, 1166, 68], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "moving", "box": [974, 106, 1194, 300], "occluded": false, "unsure": false}]},
+  {"t": 90, "cells": [
+    {"colour": "blue", "level": "upper", "box": [702, 0, 930, 124], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [747, 100, 920, 173], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [970, 0, 1200, 134], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [980, 100, 1158, 173], "occluded": true, "unsure": true}]},
+  {"t": 135, "cells": [
+    {"colour": "blue", "level": "upper", "box": [702, 0, 930, 124], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [747, 100, 920, 173], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [970, 0, 1200, 134], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [980, 100, 1158, 173], "occluded": true, "unsure": true}]},
+  {"t": 180, "cells": [
+    {"colour": "blue", "level": "upper", "box": [702, 0, 930, 124], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [747, 100, 920, 173], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [970, 0, 1166, 68], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "moving", "box": [974, 106, 1194, 300], "occluded": false, "unsure": false}]}
+ ],
+ "notes": "High end-of-field camera; the HIVE's upper CELLs are cut off by the TOP FRAME EDGE (boxes clipped at y=0, marked occluded). Lower CELLs are mostly hidden behind the upper CELLs and the BIOBUZZ sign (unsure estimates). At t=45 and 180 one red CELL is swung far forward/down in front of the sign (labelled level 'moving'); at 90/135 the red upper looks tilted toward the camera instead."
+}

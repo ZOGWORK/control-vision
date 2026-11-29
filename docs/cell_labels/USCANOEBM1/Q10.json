@@ -1,0 +1,211 @@
+{
+ "event": "USCANOEBM1",
+ "label": "Q10",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      700,
+      172,
+      875,
+      335
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      692,
+      318,
+      878,
+      478
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      892,
+      171,
+      1054,
+      317
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      907,
+      317,
+      1092,
+      477
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      715,
+      176,
+      877,
+      340
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      692,
+      315,
+      876,
+      476
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      891,
+      171,
+      1054,
+      317
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      907,
+      315,
+      1094,
+      474
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      704,
+      169,
+      864,
+      315
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      691,
+      312,
+      876,
+      476
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      891,
+      174,
+      1055,
+      317
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      907,
+      310,
+      1095,
+      472
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      702,
+      169,
+      865,
+      317
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      700,
+      315,
+      872,
+      475
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      908,
+      177,
+      1092,
+      335
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Hand-held audience camera, slight drift; spectators' heads/referee in foreground. Picture-in-picture inset of another field top-left (no HIVE labelled there). Red lower hidden behind a referee at t45/t90 (estimated). t180 is post-match: a referee is handling/tilting one blue CELL (labelled moving) and the second blue CELL is no longer visible."
+}

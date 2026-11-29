@@ -1,0 +1,223 @@
+{
+ "event": "USWABAM1",
+ "label": "Q17",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      744,
+      1,
+      925,
+      165
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      719,
+      186,
+      920,
+      361
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      952,
+      33,
+      1156,
+      200
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      960,
+      120,
+      1136,
+      248
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      744,
+      1,
+      925,
+      165
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      719,
+      188,
+      920,
+      362
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      952,
+      32,
+      1156,
+      199
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      960,
+      120,
+      1136,
+      248
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      711,
+      42,
+      920,
+      208
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      752,
+      125,
+      929,
+      260
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      950,
+      40,
+      1156,
+      200
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      960,
+      120,
+      1136,
+      248
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      711,
+      42,
+      920,
+      208
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      752,
+      125,
+      929,
+      260
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      960,
+      1,
+      1136,
+      152
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      959,
+      182,
+      1157,
+      360
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Static camera, HIVE large near top edge (red upper peak touches y~1 at t=45/90, blue upper peak at y~1 at t=180). Tipped CELLs look skewed (seen roof-from-above): blue at 45/90/135, red at 135/180; in each tipped pair the second CELL is hidden behind the front one with only its base strip/right tubing visible, boxed as occluded+unsure estimates. t=180 blue lower is swung forward to the front of the HIVE."
+}

@@ -1,0 +1,23 @@
+{"event": "USMIMIQ2", "label": "Q25", "size": [1920, 1080],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "red", "level": "upper", "box": [794, 271, 970, 428], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [757, 419, 963, 603], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [1005, 272, 1210, 443], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [1002, 360, 1173, 540], "occluded": true, "unsure": false}]},
+  {"t": 90, "cells": [
+    {"colour": "red", "level": "upper", "box": [794, 271, 970, 428], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [757, 419, 963, 603], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [1005, 272, 1210, 443], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [1002, 360, 1173, 540], "occluded": true, "unsure": false}]},
+  {"t": 135, "cells": [
+    {"colour": "red", "level": "upper", "box": [762, 270, 965, 443], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [790, 365, 966, 536], "occluded": true, "unsure": true},
+    {"colour": "blue", "level": "moving", "box": [1002, 287, 1186, 435], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [1002, 404, 1208, 583], "occluded": false, "unsure": false}]},
+  {"t": 180, "cells": [
+    {"colour": "red", "level": "upper", "box": [792, 270, 970, 428], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [754, 422, 960, 600], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [1001, 272, 1176, 433], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [1001, 420, 1206, 600], "occluded": false, "unsure": false}]}],
+ "notes": "Stacked HIVE, end-on camera, score overlay at top. Red cells front-left, blue cells set back on the right (blue lower roof hidden behind blue upper at t=45/90). At t=135 the HIVE is mid-rearrangement: red lower is behind red upper and the sign, blue upper is tilted (mid-tip), blue lower holds the scored balls in front."}

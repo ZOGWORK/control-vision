@@ -18,6 +18,23 @@ MATCH_S = 0.8
 _CACHE = {}
 CELL_ALLIANCE = False
 ZONE_COLOUR = False
+CELL_MODEL = None
+_MODEL = {}
+
+
+def cell_track(ev, lab):
+    """Detected CELLs about once a second for a labelled clip, cached under cells_det/<model>/."""
+    cache = ROOT / "cells_det" / Path(CELL_MODEL).parent.parent.name / ev / f"{lab}.json"
+    if cache.exists():
+        return [(t, [(c, tuple(b), sc) for c, b, sc in cells]) for t, cells in json.load(open(cache))]
+    from control_vision.analytics.hive import detect_cells
+    if "m" not in _MODEL:
+        from ultralytics import YOLO
+        _MODEL["m"] = YOLO(CELL_MODEL)
+    tr = detect_cells(_MODEL["m"], ROOT / "clips" / ev / f"{lab}.mp4", every_s=1.0, device=0)
+    cache.parent.mkdir(parents=True, exist_ok=True)
+    json.dump(tr, open(cache, "w"))
+    return tr
 _FRAMES = {}
 
 
@@ -91,7 +108,8 @@ def engine_report(ev, lab, params=None):
     if _CACHE[(ev, lab)] is not None:
         an, size, overlay = _CACHE[(ev, lab)]
         an.rescore()
-        return report.build_report(an, size[0], overlay, frame=median_frame(ev, lab) if ZONE_COLOUR else None)
+        return report.build_report(an, size[0], overlay, frame=median_frame(ev, lab) if ZONE_COLOUR else None,
+                                   cell_track=cell_track(ev, lab) if CELL_MODEL else None)
     return json.load(open(ROOT / "final" / ev / f"{lab}.json"))
 
 
@@ -175,10 +193,12 @@ if __name__ == "__main__":
     ap.add_argument("--grid", action="store_true", help="grid-search thresholds, rank by shot F1")
     ap.add_argument("--cell-alliance", action="store_true", help="with --label-cells: alliance = nearest CELL colour")
     ap.add_argument("--zone-colour", action="store_true", help="colour learned zones from clip pixels -> alliance")
+    ap.add_argument("--cell-model", help="CELL detector weights: outcome + alliance from detected CELLs")
     ap.add_argument("--build", action="store_true", help=f"(re)build {TRACKS} track caches for labelled matches")
     a = ap.parse_args()
     CELL_ALLIANCE = a.cell_alliance
     ZONE_COLOUR = a.zone_colour
+    CELL_MODEL = a.cell_model
     if a.build:
         build_labeled()
     if a.params:

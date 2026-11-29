@@ -1,0 +1,22 @@
+{"event": "USOHCOHM1", "label": "Q10", "size": [1920, 1080],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "blue", "level": "moving", "box": [832, 88, 993, 222], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [1020, 28, 1164, 163], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [1023, 190, 1179, 328], "occluded": false, "unsure": false}]},
+  {"t": 90, "cells": [
+    {"colour": "blue", "level": "upper", "box": [852, 31, 993, 167], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [841, 200, 993, 335], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "moving", "box": [1020, 77, 1185, 233], "occluded": false, "unsure": false}]},
+  {"t": 135, "cells": [
+    {"colour": "blue", "level": "upper", "box": [853, 31, 993, 167], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [841, 200, 993, 335], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "moving", "box": [1020, 73, 1185, 235], "occluded": false, "unsure": false}]},
+  {"t": 180, "cells": [
+    {"colour": "blue", "level": "upper", "box": [853, 31, 993, 167], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [841, 200, 993, 335], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [1020, 27, 1165, 160], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [1024, 195, 1179, 332], "occluded": false, "unsure": false}]}
+ ],
+ "notes": "High end-of-field camera, stacked HIVE, clear view. Only 3 CELLs visible at t=45/90/135: one alliance's pair is replaced by a single CELL tilted at mid-height (blue at 45, red at 90/135), labelled 'moving'; the other CELL of that pair is not visible (possibly directly behind the tilted one). All 4 back in stacked pose at t=180. Overlay at t=180 shows red 4/7 instead of /4."
+}

@@ -125,11 +125,48 @@ def assign_alliance_by_zone(an: MatchAnalyzer, zones, colours) -> int:
     return changed
 
 
-def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: float = 0.0, frame=None) -> dict:
+CELL_PAD = 0.15        # a flight ending this far (fraction of the box) outside a detected CELL still counts as in
+CELL_ALLIANCE_DIST = 2.5  # flights ending within this many CELL sizes take that CELL's colour as their alliance
+
+
+def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
+    """Outcome and alliance from detected CELL boxes at the time of each shot.
+
+    hive = the flight's last points fall inside a CELL box (padded); alliance = colour of the CELL the flight ends in
+    or nearest (robots shoot at their own alliance's CELL, 95% of labelled made shots)."""
+    from .engine import _nearest_robot_at
+    from .hive import cells_at
+    for s in an.shots:
+        cells = [c for c in cells_at(cell_track, s.t_end) if c[0] in ("red", "blue")]
+        if not cells:
+            s.outcome = "unknown"
+            continue
+        tail = s.path[-4:]
+        hit, best, bd = None, None, 1e9
+        for colour, (x0, y0, x1, y1), _ in cells:
+            px, py = CELL_PAD * (x1 - x0), CELL_PAD * (y1 - y0)
+            if hit is None and any(x0 - px <= p[1] <= x1 + px and y0 - py <= p[2] <= y1 + py for p in tail):
+                hit = colour
+            size = max(x1 - x0, y1 - y0)
+            d = min(math.hypot(p[1] - (x0 + x1) / 2, p[2] - (y0 + y1) / 2) for p in tail) / size
+            if d < bd:
+                best, bd = colour, d
+        s.outcome = "hive" if hit else "miss"
+        colour = hit or (best if bd <= CELL_ALLIANCE_DIST else None)
+        if colour and colour != s.alliance:
+            s.alliance = colour
+            p0 = s.path[0]
+            s.robot = _nearest_robot_at(an.robots, p0[0], p0[1], p0[2], 10.0, alliance=colour, loose=True)
+
+
+def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: float = 0.0, frame=None,
+                 cell_track=None) -> dict:
     zones = learn_target_zones(an.shots, width)
     classify_shots(an.shots, zones)
     zone_cols = [None] * len(zones)
-    if frame is not None and zones:
+    if cell_track:
+        classify_by_cells(an, cell_track)
+    elif frame is not None and zones:
         from .hive import zone_colours
         zone_cols = zone_colours(frame, zones)
         assign_alliance_by_zone(an, zones, zone_cols)
@@ -155,7 +192,7 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
             "pollen_shots": sum(s.ball == "pollen" for s in sh),
             "nectar_shots": sum(s.ball != "pollen" for s in sh),
             "hive_shots": len(hive),
-            "accuracy": round(len(hive) / len(sh), 3) if sh and zones else None,
+            "accuracy": round(len(hive) / len(sh), 3) if sh and (zones or cell_track) else None,
             "launch_speed_fps_median": round(float(np.median(speeds)), 1) if speeds else None,
             "launch_angle_deg_median": round(float(np.median([s.angle_deg for s in sh])), 1) if sh else None,
             "tips": sum(1 for t in tips if t["robot"] == name),

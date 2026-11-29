@@ -1,0 +1,22 @@
+{"event": "USMOKSSWM2", "label": "Q6", "size": [1920, 1080],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "blue", "level": "upper", "box": [630, 0, 924, 156], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [972, 0, 1258, 150], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [960, 100, 1150, 195], "occluded": true, "unsure": true}]},
+  {"t": 90, "cells": [
+    {"colour": "blue", "level": "upper", "box": [713, 0, 930, 103], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [673, 127, 925, 299], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [972, 0, 1258, 150], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [960, 100, 1150, 195], "occluded": true, "unsure": true}]},
+  {"t": 135, "cells": [
+    {"colour": "blue", "level": "upper", "box": [713, 0, 930, 103], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [673, 127, 925, 299], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [972, 0, 1258, 150], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [960, 100, 1150, 195], "occluded": true, "unsure": true}]},
+  {"t": 180, "cells": [
+    {"colour": "blue", "level": "upper", "box": [713, 0, 930, 103], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [673, 127, 925, 299], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [972, 0, 1258, 150], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [960, 100, 1150, 195], "occluded": true, "unsure": true}]}],
+ "notes": "High end-on camera; the HIVE sits at the very top edge so the upper CELLs' back roof tubing is cut off by the frame (y0=0, occluded). Red lower CELL shows only a sliver of red base behind the BIOBUZZ sign; its box is a guess (unsure). At t=45 one blue CELL (3 balls) fills the upper slot and no second blue CELL is visible; from t=90 a second blue CELL hangs low in front of the sign. Timer reads 1:08 at t=45 and 0:00 at t=135/180 (clip starts mid-match; last two frames post-match, static)."}

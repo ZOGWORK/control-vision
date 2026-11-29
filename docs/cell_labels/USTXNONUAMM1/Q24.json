@@ -1,0 +1,139 @@
+{
+ "event": "USTXNONUAMM1",
+ "label": "Q24",
+ "size": [
+  1280,
+  720
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      662,
+      84,
+      754,
+      158
+     ],
+     "occluded": false,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      770,
+      66,
+      850,
+      139
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      774,
+      151,
+      864,
+      229
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      662,
+      84,
+      754,
+      158
+     ],
+     "occluded": false,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      769,
+      67,
+      850,
+      139
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      774,
+      149,
+      864,
+      228
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      671,
+      67,
+      754,
+      139
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      664,
+      150,
+      755,
+      231
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      772,
+      84,
+      864,
+      158
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [],
+   "no_hive": true
+  }
+ ],
+ "notes": "Fixed wide camera, stacked HIVE far side. t=45/90: only one blue frame visible, between upper and lower positions with three roof lines (looks like lower blue CELL raised/nested into upper); boxed once as moving/unsure. t=135: only one red CELL visible (tilted, mid-height); a small red base below it at ~(815,155,850,186) not boxed. t=180 is the FIRST animated interstitial (no field)."
+}

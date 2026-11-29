@@ -1,0 +1,223 @@
+{
+ "event": "USWALAM2",
+ "label": "Q8",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      798,
+      72,
+      948,
+      210
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      977,
+      81,
+      1133,
+      217
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      793,
+      218,
+      960,
+      373
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      988,
+      217,
+      1161,
+      370
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      798,
+      72,
+      950,
+      210
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      795,
+      218,
+      960,
+      372
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      992,
+      100,
+      1163,
+      247
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      977,
+      165,
+      1127,
+      305
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      800,
+      92,
+      965,
+      240
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      798,
+      165,
+      960,
+      305
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      990,
+      98,
+      1167,
+      248
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      975,
+      170,
+      1128,
+      307
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      800,
+      71,
+      950,
+      212
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      795,
+      220,
+      962,
+      373
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      990,
+      97,
+      1167,
+      248
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      977,
+      170,
+      1128,
+      307
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  }
+ ],
+ "notes": "Fixed camera, stacked HIVE. Tipped/swung CELLs appear larger and pitched toward camera with a second CELL partly hidden behind; hidden one's top edge estimated. At 135 blue is also tipped then back to stacked at 180."
+}
