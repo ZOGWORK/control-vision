@@ -19,7 +19,7 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
-from control_vision.analytics.io import (cache_tagged, extract_tar_swap, load_overlay,  # noqa: E402
+from control_vision.analytics.io import (cache_tagged, extract_tar_swap, load_overlay, remove_swapped,  # noqa: E402
                                         load_track_cache, restore_stranded, single_instance, swap_dir, tag_cache,
                                         write_atomic)
 
@@ -44,8 +44,10 @@ def sync():
                 failed.append(f"{h}:{src} ssh exit {p.returncode}")
                 continue
             if not p.stdout:  # that host has no ~/{src}, or no files in it yet: drop any old local copy
-                if dst.exists():
-                    shutil.rmtree(dst)
+                try:
+                    remove_swapped(dst)  # under the swap lock: a reader of this copy finishes first
+                except OSError as exc:
+                    failed.append(f"{h}:{src} {exc}")
                 continue
             try:
                 extract_tar_swap(p.stdout, dst)  # a truncated stream never mixes into the live cache

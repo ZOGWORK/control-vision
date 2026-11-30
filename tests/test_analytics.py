@@ -341,6 +341,15 @@ class ZonesTest(unittest.TestCase):
             shots.append(s)
         self.assertEqual(len(learn_target_zones(shots, 1920)), 2)
 
+    def test_minority_cell_keeps_its_zone(self):
+        ends = [(890.0 + (i % 7) - 3, 197.0) for i in range(36)] + [(1082.0 + dx, 185.0) for dx in (-5, 0, 5, 3)]
+        shots = []
+        for x, y in ends:
+            s = shot(10.0)
+            s.end = (x, y)
+            shots.append(s)
+        self.assertEqual(len(learn_target_zones(shots, 1920)), 2)  # 4 of 40 is under 12%, but all 4 that are left
+
     def test_cell_gap_keeps_zone_outcome(self):
         an = MatchAnalyzer(30.0)
         s = shot(100.0, outcome="hive")
@@ -382,6 +391,16 @@ class TarSwapTest(unittest.TestCase):
                 extract_tar_swap(b"not a tar stream", dst)
             self.assertEqual((dst / "keep.txt").read_text(), "good")
             self.assertEqual(sorted(p.name for p in Path(d).iterdir() if not p.name.endswith(".swap.lock")), ["amelia"])
+
+    def test_remove_swapped_clears_copy_and_stranded(self):
+        import tempfile
+        from control_vision.analytics.io import remove_swapped
+        with tempfile.TemporaryDirectory() as d:
+            for n in ("amelia", "amelia.old"):
+                (Path(d) / n).mkdir()
+                (Path(d) / n / "x.json").write_text("{}")
+            remove_swapped(Path(d) / "amelia")
+            self.assertEqual([p.name for p in Path(d).iterdir() if not p.name.endswith(".swap.lock")], [])
 
     def test_interrupted_swap_is_restored(self):
         import tempfile

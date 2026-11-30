@@ -173,7 +173,7 @@ image is too cluttered (people, camera motion) to label from.
 |---|---|---|---|---|---|
 | Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
 | Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes (`--label-cells --cell-alliance`; each shot uses the boxes labelled nearest its time) | **0.66** | **0.65** | 0.56 | 0.57 | **0.84** |
-| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.66 | 0.65 | 0.57 | 0.50 | 0.53 |
+| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.66 | 0.65 | 0.58 | 0.49 | 0.56 |
 | Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.66 | 0.65 | 0.58 | **0.58** | **0.82** |
 
 - **11-30: speed over a full span; maximum matching.** A young track's first points measured speed over one frame
@@ -182,9 +182,13 @@ image is too cluttered (people, camera motion) to label from.
   alliance 0.588 -> 0.535 (made recall 0.547 -> 0.569). Scoring now pairs labelled and engine shots with a maximum
   one-to-one matching (fewest unmatched, then closest; closest-first greedy left volley shots unmatched): recall
   0.650 -> 0.656 and alliance 0.834 -> 0.820 on detected CELLs, as the extra pairs are harder ones. Rows above use both.
+- **11-30: the less-used CELL keeps its zone.** A second learned zone needed 12% of all shot end points, so an
+  alliance that shot far less lost its CELL; it now needs 12% of the end points left after the first zone. On
+  learned zones: made recall 0.573 -> 0.577, alliance 0.534 -> 0.561, hive precision 0.497 -> 0.489.
 - **11-30: labelled CELL boxes per time.** The labelled-box row used every labelled box for every shot; boxes
   are labelled at several times because the camera pans and zooms, so each shot now uses the ones nearest it
-  (made recall 0.57 -> 0.54, hive precision 0.53 -> 0.55, alliance 0.85 -> 0.84).
+  (made recall 0.57 -> 0.54, hive precision 0.53 -> 0.55, alliance 0.85 -> 0.84, before the split-flight and
+  full-span changes; the table row has all of them).
 - **11-30: one flight split by an occlusion counts once.** A ball lost for a few frames mid-flight comes back as
   a new track; a shot starting within 0.5 s and 40 px of where the previous flight was heading (and away from its
   launch point, so rapid fire stays two shots) continues it. Precision 0.633 -> 0.638 and hive precision

@@ -36,7 +36,9 @@ def learn_target_zones(shots: list[Shot], width: int, max_zones: int = 2) -> lis
         d = np.hypot(p[:, None, 0] - p[None, :, 0], p[:, None, 1] - p[None, :, 1])
         counts = (d < r).sum(1)
         k = int(np.argmax(counts))
-        if counts[k] < max(3, 0.12 * len(pts)):
+        # the first CELL must hold 12% of all end points; a second one 12% of those left after it, so the alliance
+        # that shot less still gets its CELL (36 shots at one, 4 tight at the other: 4 of 4 left, not 4 of 40)
+        if counts[k] < max(3, 0.12 * (len(pts) if not zones else len(p))):
             break
         members = p[d[k] < r]
         c = members.mean(0)

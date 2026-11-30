@@ -214,6 +214,18 @@ def extract_tar_swap(data: bytes, dst: str | Path) -> None:
         lock.close()
 
 
+def remove_swapped(dst: str | Path) -> None:
+    """Remove a swapped-in copy (and any copy stranded beside it) under its swap lock, so a reader holding that lock
+    keeps the whole copy until it is done."""
+    dst = Path(dst)
+    lock = _swap_lock(dst)
+    try:
+        _clear(dst)
+        _clear(dst.with_name(dst.name + ".old"))
+    finally:
+        lock.close()
+
+
 def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w") -> str:
     """Call dump(file) on a temp file next to `path`, then rename it into place. A kill or a full disk mid-write
     leaves only the temp file, never a truncated `path`. Each write has its own temp file, so two writers of the same
