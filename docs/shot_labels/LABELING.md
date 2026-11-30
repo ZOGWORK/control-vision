@@ -11,14 +11,14 @@ automatic shot detector, so label only what you see. Do not guess from scores.
   that CELL. When a CELL is full it TIPS: the cell lifts or tilts and dumps. The on-screen counter "N /4" then goes up.
 - Robots have red or blue bumpers, which give their alliance. Each alliance has 2 robots.
 
-## Tools (run from `C:\Users\mksus\Documents\Codex\2026-11-12\read\work\control-vision`)
+## Tools (run from the repo root)
 
-Python: `../train-gpu-venv/Scripts/python.exe`
+Python: any Python with OpenCV, NumPy and ultralytics installed (written `python` below).
 
-1. Overview frame with a 100 px grid in full-resolution (1920x1080) coordinates. The image is shown at 2/3 size.
-   The grid labels are full-res values.
-   `../train-gpu-venv/Scripts/python.exe scripts/analytics/frame_gen.py overview CLIP OUT.jpg --t T`
-2. Choose a crop `x0,y0,x1,y1` in full-res pixels:
+1. Overview frame with a 100 px grid in the clip's native pixels (1920x1080 or 1280x720; check the clip first,
+   e.g. with ffprobe). The image is shown at 2/3 size; the grid labels are native-pixel values.
+   `python scripts/analytics/frame_gen.py overview CLIP OUT.jpg --t T`
+2. Choose a crop `x0,y0,x1,y1` in native clip pixels:
    - Include both HIVE CELLs.
    - Include as much of the field in front of the HIVE as fits, so shooters are visible.
    - Use about 4:3 aspect, 640-900 px wide.
@@ -26,7 +26,7 @@ Python: `../train-gpu-venv/Scripts/python.exe`
    Check it on one page. If you can't see balls in flight, try a tighter crop.
 3. Contact-sheet pages: 4 columns, one tile every 0.25 s, 4 s per page. The timestamp (in clip seconds) is at each
    tile's top-left.
-   `../train-gpu-venv/Scripts/python.exe scripts/analytics/frame_gen.py pages CLIP OUTDIR --crop x0,y0,x1,y1 --win t0,t1 [--win t0,t1 ...]`
+   `python scripts/analytics/frame_gen.py pages CLIP OUTDIR --crop x0,y0,x1,y1 --win t0,t1 [--win t0,t1 ...]`
    It prints the page paths. Look at every page with the Read tool, in time order.
 
 Put all images under the scratch directory you are given, not in the repo.
@@ -73,7 +73,7 @@ For each shot record:
 - `count`: 1 unless it is a merged burst.
 - `conf`: `high` or `low`.
 
-Also record `cells`: the box of every HIVE CELL in full-res pixels. Read it off the overview grid. Some HIVEs have
+Also record `cells`: the box of every HIVE CELL in native clip pixels. Read it off the overview grid. Some HIVEs have
 stacked CELLs, an upper and a lower pair; record each one. Give each its colour, its level (`upper`, `lower` or
 `single`) and the time of the overview frame you measured it on.
 

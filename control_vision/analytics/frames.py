@@ -59,6 +59,8 @@ def trail_image(frames, field: tuple[int, int, int, int] | None = None, diff_thr
                 max_blob_frac: float = 0.0009) -> np.ndarray:
     """Time-coloured trails of small moving ball-coloured blobs over a dimmed median background."""
     import cv2
+    if not frames:
+        return np.zeros((1, 1, 3), np.uint8)
     stack = np.stack([f for _, f in frames])
     bg = np.median(stack[:: max(1, len(stack) // 40)], axis=0).astype(np.uint8)
     H, W = bg.shape[:2]

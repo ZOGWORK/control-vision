@@ -61,13 +61,19 @@ def classify_shots(shots: list[Shot], zones) -> None:
 def attribute_tips(shots: list[Shot], tip_steps: dict[str, list[tuple[float, int]]], lag_s: float = 1.5,
                    window_s: float = 12.0) -> list[dict]:
     tips = []
-    for alliance, steps in tip_steps.items():
+    for alliance, raw in tip_steps.items():
+        steps: list[tuple[float, int]] = []
+        for t, n in raw:  # a counter jump of 2+ in one sample arrives as one step per level at the same time
+            if steps and steps[-1][0] == t:
+                steps[-1] = (t, steps[-1][1] + n)
+            else:
+                steps.append((t, n))
         prev_t = -1e9
         for t, n in steps:
             ally = [s for s in shots if s.alliance == alliance and s.t_end <= t + lag_s]
             since = [s for s in ally if s.t_end > prev_t + lag_s]
             hive_since = [s for s in since if s.outcome == "hive"]
-            recent = [s for s in hive_since if s.t_end >= t - window_s] or [s for s in since if s.t_end >= t - window_s]
+            recent = [s for s in hive_since if s.t_end >= t - window_s]  # no hive shot: no robot is credited
             by = defaultdict(int)
             for s in recent:
                 if s.robot is not None:  # unattributed flights still count toward the alliance, not a robot

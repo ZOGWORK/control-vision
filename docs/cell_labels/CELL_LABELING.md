@@ -13,14 +13,14 @@ The HIVE has see-through house-shaped CELLs:
 Some HIVEs have one red and one blue CELL side by side. Others are stacked, with an upper and a lower CELL of each
 colour; a CELL can also be raised, tilted mid-tip, or swung to the front. Label every CELL you can see.
 
-## Tools (run from `C:\Users\mksus\Documents\Codex\2026-11-12\read\work\control-vision`)
+## Tools (run from the repo root)
 
-Python: `../train-gpu-venv/Scripts/python.exe`. Use the Bash tool with paths like /c/Users/...
+Python: any Python with OpenCV, NumPy and ultralytics installed (written `python` below).
 
 1. Full frame with a 100 px grid in clip pixels (shown at 2/3 size; the grid labels are clip pixels):
-   `PY scripts/analytics/frame_gen.py overview CLIP OUT.jpg --t T`
+   `python scripts/analytics/frame_gen.py overview CLIP OUT.jpg --t T`
 2. Zoomed region with a 20 px grid, to read edges precisely:
-   `PY scripts/analytics/frame_gen.py overview CLIP OUT.jpg --t T --zoom x0,y0,x1,y1`
+   `python scripts/analytics/frame_gen.py overview CLIP OUT.jpg --t T --zoom x0,y0,x1,y1`
 3. Check your boxes: draw them on the zoomed view and look at the result.
    `... --zoom x0,y0,x1,y1 --box red,x0,y0,x1,y1 --box blue,x0,y0,x1,y1`
 

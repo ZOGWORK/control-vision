@@ -19,7 +19,8 @@
       233
      ],
      "occluded": false,
-     "unsure": false
+     "unsure": true,
+     "note": "overlaps about 63% of the unsure blue box, which is greyed out in training images"
     },
     {
      "colour": "blue",

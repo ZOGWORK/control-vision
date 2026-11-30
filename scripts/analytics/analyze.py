@@ -15,12 +15,14 @@ def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
     an = MatchAnalyzer(fps)
     need_frames = dets and dets[0].colour is None and clip is not None
     frames = iter_frames(clip) if need_frames else None
+    found = 0
     for d in dets:
         f = None
         if frames is not None:
             for i, t, fr in frames:
                 if i == d.index:
                     f = fr
+                    found += 1
                     break
             col = np.zeros(len(d.classes), np.int8)
             for k in np.flatnonzero(d.classes == ROBOT):
@@ -29,7 +31,7 @@ def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
             d.colour = col
         an.step(d, None)
     an.finish()
-    if need_frames:
+    if need_frames and found == len(dets):  # a missing or short clip must not cache all-zero colours
         save_detections(dets, det_path, fps, size)
     return build_report(an, size[0], overlay, cell_track=cell_track)
 

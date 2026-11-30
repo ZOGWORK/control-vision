@@ -83,14 +83,17 @@ def ball_band(box, band: float = 0.42):
     return x0, int(y1 - band * (y1 - y0)), x1, y1
 
 
-def fill_fraction(frame, box) -> float:
-    """Fraction of the CELL's bottom band covered by balls (yellow POLLEN or the off-colour NECTAR)."""
+def fill_fraction(frame, box, colour: str | None = None) -> float:
+    """Fraction of the CELL's bottom band covered by balls: yellow POLLEN, plus the off-colour NECTAR when the
+    CELL's colour is given (blue NECTAR in the red CELL and the reverse). NECTAR of the CELL's own colour has the
+    frame's colour and is not counted."""
     x0, y0, x1, y1 = ball_band(box)
     g = frame[y0:y1, x0:x1]
     if g.size == 0:
         return 0.0
     red, blue, yellow = _masks(g)
-    return float(yellow.mean())
+    balls = yellow | (blue if colour == "red" else red if colour == "blue" else False)
+    return float(balls.mean())
 
 
 def read_cells(video, cells: dict, every_s: float = 0.5, scale: float = 1.0) -> CellSeries:
@@ -109,7 +112,7 @@ def read_cells(video, cells: dict, every_s: float = 0.5, scale: float = 1.0) -> 
             cs.t.append(i / fps)
             for a in ("red", "blue"):
                 box = tuple(int(v * scale) for v in cells[a])
-                cs.frac[a].append(fill_fraction(f, box))
+                cs.frac[a].append(fill_fraction(f, box, a))
         i += 1
     cap.release()
     return cs

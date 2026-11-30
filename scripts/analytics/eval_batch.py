@@ -25,7 +25,10 @@ def sync():
         dst.mkdir(parents=True, exist_ok=True)
         p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
                             "cd ~/cv && tar cf - reports dets overlay 2>/dev/null"], capture_output=True, timeout=900)
-        subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout)
+        x = subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout) if p.stdout else None
+        if p.returncode != 0 or x is None or x.returncode != 0:
+            print(h, "SYNC FAILED (ssh", p.returncode, ", tar", x.returncode if x else "no data", ")")
+            continue
         print(h, "synced", len(list((dst / "reports").glob("*/*.json"))), "reports")
 
 

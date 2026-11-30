@@ -16,7 +16,7 @@ rows = json.load(open(ROOT / "data" / "manifest.json"))
 random.seed(7)
 by_ev = {}
 for r in rows:
-    if r["level"] == "qual" and r.get("red_score") and r["red_score"].get("total") is not None:
+    if r["level"] == "qual" and all((r.get(f"{a}_score") or {}).get("total") is not None for a in ("red", "blue")):
         by_ev.setdefault(r["event"], []).append(r)
 pick = []
 for ev, ms in sorted(by_ev.items()):

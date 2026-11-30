@@ -27,7 +27,7 @@ for r in rows:
 for ev in by_ev:
     random.shuffle(by_ev[ev])
 order = []
-for k in range(40):  # round-robin over events so every event is covered early
+for k in range(max(map(len, by_ev.values()), default=0)):  # round-robin over events: every event covered early
     for ev in sorted(by_ev):
         if k < len(by_ev[ev]):
             order.append(by_ev[ev][k])

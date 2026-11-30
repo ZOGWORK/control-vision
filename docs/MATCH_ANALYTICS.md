@@ -1,8 +1,9 @@
 # Match analytics (per-robot shots, intakes, held balls, tips)
 
 Status: **experimental, started 2026-11-28.** Code in `control_vision/analytics/`; batch and tuning scripts in
-`scripts/analytics/`. No hand-labelled shot or intake truth exists yet, so every number below is checked only
-against official per-alliance results (FIRST, via Control Scout). Treat per-robot figures as estimates.
+`scripts/analytics/`. Shots are checked against 365 hand-labelled shots in 20 matches (`docs/shot_labels/`, from
+2026-11-28 afternoon); earlier sections were checked only against official per-alliance results (FIRST, via Control
+Scout). There is no intake or per-robot truth, so treat per-robot figures as estimates.
 
 ## What it produces
 
@@ -275,7 +276,7 @@ Check, on one shot-labelled match per mini (laptop clip copied over so label tim
 
 ## Known gaps
 
-- No ground-truth shot/intake labels; accuracy of per-robot counts is not measured.
+- Shot labels exist (alliance level, 20 matches), but there are no intake or per-robot labels, so per-robot counts are not measured.
 - Flying balls are small and blurred; recall of in-flight detections limits shot counts (main reason for v0.5).
 - Shot outcome uses detected CELL boxes when the CELL model is given (otherwise learned zones). A bounce-out that
   ends inside the padded box still counts as a hive shot.
