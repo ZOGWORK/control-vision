@@ -19,6 +19,8 @@ from control_vision.analytics.io import (cache_tagged, file_digest, load_or, loa
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+if not 0 <= shard < nshards:  # an out-of-range shard would select nothing and report "complete"
+    sys.exit(f"shard must be in 0..{nshards - 1} (got {shard} of {nshards})")
 cell_weights = Path(sys.argv[5] if len(sys.argv) > 5 else Path.home() / "cv" / "cells-v1.pt")
 if len(sys.argv) > 5 and not cell_weights.exists():
     sys.exit(f"CELL weights not found: {cell_weights}")  # only the default path may be absent (learned-zone fallback)

@@ -464,8 +464,8 @@ def merge_split_flights(shots: list[Shot], max_gap_s: float = 0.5, tol_px: float
             gap = s.t_start - p.t_end
             if p.track_id == s.track_id or p.ball != s.ball or not 0 <= gap <= max_gap_s or len(p.path) < 2:
                 continue
-            if s.robot is not None and s.robot != p.robot:  # another robot's launch, not this flight coming back
-                continue
+            if s.robot is not None and p.robot is not None and s.robot != p.robot:
+                continue  # another robot's launch, not this flight coming back (unknown launchers are compatible)
             (t0, x0, y0), (t1, x1, y1) = p.path[-2], p.path[-1]
             dt = max(1e-3, t1 - t0)
             px, py = x1 + (x1 - x0) / dt * gap, y1 + (y1 - y0) / dt * gap
@@ -476,6 +476,8 @@ def merge_split_flights(shots: list[Shot], max_gap_s: float = 0.5, tol_px: float
         if prev is None:
             out.append(s)
             continue
+        if prev.robot is None:  # the hidden first part had no launcher; the reappearing part may
+            prev.robot, prev.alliance = s.robot, s.alliance
         prev.t_end, prev.end = s.t_end, s.end
         prev.path = prev.path + s.path
         if s.apex[1] < prev.apex[1]:

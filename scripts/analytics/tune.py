@@ -5,7 +5,7 @@ hive-shot count should rise with the alliance's official tip count (Pearson r ov
 alliances with zero tips should show few hive shots. Ball tracking is the slow part and does not depend on the
 thresholds, so tracks are computed once per match (cached) and only the cheap event stage is re-run per config.
 
-python tune.py [--loop]   (writes tune_results.json, best_params.json and final reports to final/<src>/...)
+python tune.py [--loop]   (writes tune_results.json, and final/ with its reports and the best_params.json that made them)
 """
 import itertools, json, pickle, shutil, subprocess, sys, time
 from multiprocessing import Pool
@@ -185,20 +185,10 @@ def main_once():
     write_atomic(ROOT / "final.new" / "best_params.json", lambda f: json.dump(
         {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
          "objective": res[0]}, f, indent=1))
-    # top-level copy for older readers (final/best_params.json is the one that always matches final/): written first,
-    # and restored if the swap fails, so a failure at either step leaves both at the previous params
-    top = ROOT / "best_params.json"
-    old_top = top.read_bytes() if top.exists() else None
-    params = (ROOT / "final.new" / "best_params.json").read_bytes()
-    write_atomic(top, lambda f: f.write(params), "wb")
-    try:
-        swap_dir(ROOT / "final.new", ROOT / "final")
-    except OSError:
-        if old_top is None:
-            top.unlink()
-        else:
-            write_atomic(top, lambda f: f.write(old_top), "wb")
-        raise
+    # one swap publishes reports and params together; no separate top-level copy that a kill between two writes could
+    # leave out of step (a stale one from older runs is removed, so nothing reads it)
+    swap_dir(ROOT / "final.new", ROOT / "final")
+    (ROOT / "best_params.json").unlink(missing_ok=True)
     print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
 
 

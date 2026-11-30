@@ -86,6 +86,9 @@ class OverlaySample:
     timer: str | None
 
 
+FINAL_PERSIST = 2  # readings a tip at the buzzer must hold at the clip's end (final() and steps() agree on it)
+
+
 @dataclass
 class OverlayTimeline:
     present: bool
@@ -127,6 +130,12 @@ class OverlayTimeline:
                 if mode[i] >= level and np.mean(rest >= level) >= 0.8:
                     out.append((float(t[i]), 1))
                     break
+            else:
+                # a level read only in the clip's last readings (a tip at the buzzer) is too short for the running
+                # mode; final() accepts it when held for the last FINAL_PERSIST readings, so the step is the first
+                k = len(vi) - FINAL_PERSIST
+                if k >= 0 and np.all(vi[k:] >= level):
+                    out.append((float(t[k]), 1))
         return out
 
     def match_end(self) -> float | None:
@@ -162,7 +171,7 @@ class OverlayTimeline:
         return [s for s in self.steps(key)
                 if (end is None or s[0] <= end + grace_s) and (start is None or s[0] >= start - grace_s)]
 
-    def final(self, key: str, persist: int = 2) -> int | None:
+    def final(self, key: str, persist: int | None = None) -> int | None:
         """Last value of a counter. Tips: the mode of the last 8 readings, or a higher value held for the last
         `persist` readings (a tip at the buzzer is only on screen for the clip's last seconds; 2 and 3 give the same
         result on all 786 alliance series checked). Scores: median of the last 3 readings."""
@@ -171,6 +180,7 @@ class OverlayTimeline:
             return None
         if key.endswith("_score"):  # median of the last 3 readings: follows late scoring, drops one misread
             return int(np.median(v[-3:])) if len(v) >= 3 else int(v[-1])
+        persist = persist or FINAL_PERSIST
         tail = v[-min(len(v), 8):]
         vals, counts = np.unique(tail, return_counts=True)
         mode = int(vals[np.argmax(counts)])

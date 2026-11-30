@@ -105,6 +105,14 @@ class BuzzerTipTest(unittest.TestCase):
         tips = [0, 1, 1, 1, 1, 1, 1, 1, 2, 2]
         tl = OverlayTimeline(True, [OverlaySample(float(i), v, None, None, None, None) for i, v in enumerate(tips)])
         self.assertEqual(tl.final("red_tips"), 2)
+        st = tl.steps("red_tips")
+        self.assertEqual(len(st), 2)  # the buzzer tip has its own step, at the end
+        self.assertGreaterEqual(st[-1][0], 8.0)
+
+    def test_zero_area_cell_box_dropped(self):
+        from control_vision.analytics.hive import parse_cell_track
+        tr = parse_cell_track([[1.0, [["red", [100, 100, 100, 100], 0.9], ["blue", [0, 0, 10, 10], 0.8]]]])
+        self.assertEqual([c[0] for c in tr[0][1]], ["blue"])
 
 
 class MatchEndTest(unittest.TestCase):

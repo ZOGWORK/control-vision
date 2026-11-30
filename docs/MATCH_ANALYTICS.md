@@ -63,7 +63,7 @@ High Country, so the desktop app's robot tracking keeps v0.4.0 until that is fix
 
 `scripts/analytics/tune.py` syncs detections from the Mac minis, caches ball tracks per match, grid-searches the
 shot thresholds (speed, rise, zone radius) and keeps the setting whose per-alliance hive-shot counts correlate best
-with official HIVE tips (Pearson r). Results: `tune_results.json`, `best_params.json`; final reports in `final/`.
+with official HIVE tips (Pearson r). Results: `tune_results.json`; final reports in `final/`, with the `final/best_params.json` that made them (swapped in together).
 This is weak supervision: it rewards counts that move with tips, not exact counts.
 
 First round (v0.4.0 detections, 158 matches / 316 alliance-matches from 100+ events): best r = 0.30 between

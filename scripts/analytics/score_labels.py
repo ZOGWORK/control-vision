@@ -64,7 +64,7 @@ def cell_track(ev, lab):
     tag_cache(cache, tag)
     return tr
 _FRAMES = {}
-FINAL_PARAMS = None  # params read from final/best_params.json: the ones its reports were made with
+FINAL_PARAMS = None  # params read from final/best_params.json (or the older top-level copy): final/ was made with them
 
 
 def median_frame(ev, lab):
@@ -302,8 +302,8 @@ if __name__ == "__main__":
         p = (b["MIN_SHOT_SPEED_FPS"], b["MIN_RISE_DIAM"], b["ZONE_RADIUS_FRAC"], b["MIN_FLIGHT_PTS"],
              b.get("MIN_LAUNCH_ANGLE_DEG", ENGINE_DEFAULTS[0]), int(b.get("REQUIRE_OWNER", ENGINE_DEFAULTS[1])))
     p = (p[0], p[1], p[2], int(p[3])) + tuple(p[4:])
-    if not a.params and pf.exists():
-        FINAL_PARAMS = p  # a match without a track cache can then be scored from its final/ report
+    if not a.params:
+        FINAL_PARAMS = p  # tune's params made final/: a match without a track cache is scored from its final/ report
     if a.grid:
         import itertools
         res = []

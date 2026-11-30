@@ -192,6 +192,8 @@ def parse_cell_track(raw) -> list:
             box = tuple(float(v) for v in b)
             if len(box) != 4:
                 raise ValueError(f"CELL box needs 4 values, got {len(box)}")
+            if not (box[2] > box[0] and box[3] > box[1]):
+                continue  # zero or negative size: no CELL there (and it would break size-relative distances)
             row.append((str(c), box, float(sc)))
         out.append((float(t), row))
     return out
