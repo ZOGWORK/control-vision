@@ -41,7 +41,9 @@ def learn_target_zones(shots: list[Shot], width: int, max_zones: int = 2) -> lis
         members = p[d[k] < r]
         c = members.mean(0)
         zones.append((float(c[0]), float(c[1]), float(r * 1.3)))
-        alive &= np.hypot(pts[:, 0] - c[0], pts[:, 1] - c[1]) >= 2 * r
+        # remove this cluster's own points only: the two CELLs stand about one radius apart, so a wider cut would
+        # swallow the second CELL's cluster and leave one zone for both alliances
+        alive &= np.hypot(pts[:, 0] - c[0], pts[:, 1] - c[1]) >= r
     return zones
 
 
@@ -145,8 +147,7 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
     for s in an.shots:
         cells = cells_near(cell_track, s.t_end)
         if not cells:
-            s.outcome = "unknown"
-            continue
+            continue  # no CELL seen near this time: keep the zone outcome
         both = {c[0] for c in cells} == {"red", "blue"}
         tail = s.path[-4:]
         hit, hd, best, bd = None, 1e9, None, 1e9

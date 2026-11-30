@@ -14,6 +14,7 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.hive import detect_cells
+from control_vision.analytics.io import write_atomic
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
@@ -21,13 +22,6 @@ cell_weights = Path(sys.argv[5] if len(sys.argv) > 5 else Path.home() / "cv" / "
 if len(sys.argv) > 5 and not cell_weights.exists():
     sys.exit(f"CELL weights not found: {cell_weights}")  # only the default path may be absent (learned-zone fallback)
 
-
-def write_atomic(path: Path, dump, mode: str = "w") -> None:
-    """Write via a temp file and rename, so a kill mid-write never leaves a truncated cache that exists()."""
-    tmp = path.with_name(path.name + ".tmp")
-    with open(tmp, mode) as f:
-        dump(f)
-    tmp.replace(path)
 rows = json.load(open(HERE / "manifest.json"))
 skip = set(json.load(open(HERE / "skip.json"))) if (HERE / "skip.json").exists() else set()
 random.seed(11)
@@ -46,22 +40,28 @@ order = [r for r in order if f'{r["event"]}/{r["label"]}' not in skip]
 mine = order[shard::nshards]
 
 from concurrent.futures import ThreadPoolExecutor
+(HERE / "clips").mkdir(exist_ok=True)
+for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half-written
+    p.unlink()
+mine = [r for r in mine if not (HERE / "reports" / r["event"] / f'{r["label"]}.json').exists()]
+if not mine:
+    sys.exit("shard complete: every match has a report")
 from ultralytics import YOLO
 model = YOLO(weights)
 cell_model = YOLO(str(cell_weights)) if cell_weights.exists() else None
 print("cell model", cell_weights if cell_model else "none (learned zones)", flush=True)
-(HERE / "clips").mkdir(exist_ok=True)
-mine = [r for r in mine if not (HERE / "reports" / r["event"] / f'{r["label"]}.json').exists()]
 
 
 def fetch(r):
     clip = HERE / "clips" / f'{r["event"]}_{r["label"]}.mp4'
-    if not clip.exists():
+    if not clip.exists():  # only complete downloads are renamed to `clip`
+        part = clip.with_name(clip.stem + ".dl.mp4")
         end = r["end"] or r["t"] + 240
         subprocess.run([sys.executable, "-m", "yt_dlp", "-q", "--no-warnings", "-f",
                         "bv*[height<=1080][ext=mp4]/bv*[height<=1080]", "--download-sections",
-                        f"*{max(0, r['t'] - 3)}-{end + 5}", "-o", str(clip),
+                        f"*{max(0, r['t'] - 3)}-{end + 5}", "-o", str(part),
                         f"https://www.youtube.com/watch?v={r['videoId']}"], check=True, timeout=1500)
+        part.replace(clip)
     return clip
 
 

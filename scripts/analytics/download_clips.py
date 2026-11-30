@@ -38,17 +38,23 @@ def get(r):
     if out.exists() and out.stat().st_size > 1e6:
         return r, "have"
     out.parent.mkdir(parents=True, exist_ok=True)
+    part = out.with_name(out.stem + ".dl.mp4")  # renamed to `out` only after a clean exit, so "have" is complete
     end = r["end"] or r["t"] + 240
     cmd = [sys.executable, "-m", "yt_dlp", "-q", "--no-warnings", "-f", "bv*[height<=1080][ext=mp4]/bv*[height<=1080]",
            "--download-sections", f"*{max(0, r['t'] - 3)}-{end + 5}", "--ffmpeg-location", str(ffdir),
-           "-o", str(out), f"https://www.youtube.com/watch?v={r['videoId']}"]
+           "-o", str(part), f"https://www.youtube.com/watch?v={r['videoId']}"]
     env = dict(os.environ, PYTHONPATH=str(YTDLP.parents[1]))
     try:
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=1200, env=env)
     except subprocess.TimeoutExpired:
+        for q in out.parent.glob(part.name + "*"):
+            q.unlink()
         return r, "fail timeout"
-    if p.returncode == 0 and out.exists() and out.stat().st_size > 1e6:
+    if p.returncode == 0 and part.exists() and part.stat().st_size > 1e6:
+        part.replace(out)
         return r, "ok"
+    for q in out.parent.glob(part.name + "*"):
+        q.unlink()
     return r, f"fail (exit {p.returncode}) " + p.stderr[-300:]
 
 

@@ -23,22 +23,36 @@ GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 
 
 
 def sync():
+    failed = []
     for src in ("cv", "cv5"):
         for h, ip in HOSTS.items():
             dst = ROOT / "sync" / src / h
             dst.mkdir(parents=True, exist_ok=True)
-            p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                                f"cd ~/{src} 2>/dev/null && tar cf - dets overlay 2>/dev/null"], capture_output=True,
-                               timeout=1800)
-            if p.stdout:
-                subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout)
+            try:
+                p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
+                                    f"cd ~/{src} 2>/dev/null && tar cf - dets overlay 2>/dev/null"], capture_output=True,
+                                   timeout=1800)
+            except (subprocess.TimeoutExpired, OSError) as exc:
+                failed.append(f"{h}:{src} {type(exc).__name__}")
+                continue
+            if not p.stdout:
+                continue  # that host has no ~/{src}: nothing to sync
+            x = subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout)
+            if x.returncode != 0:
+                failed.append(f"{h}:{src} tar exit {x.returncode}")
+    if failed:
+        sys.exit("sync failed, not tuning on stale data: " + ", ".join(failed))
 
 
 def build_tracks(det: Path):
     """Run the tracker once and cache the analyzer (with its finished ball tracks)."""
     cache = det.with_suffix(".tracks.pkl")
     if cache.exists():
-        return cache
+        try:
+            pickle.load(open(cache, "rb"))
+            return cache
+        except Exception:
+            cache.unlink()  # truncated by a killed run: rebuild
     from control_vision.analytics.detect import load_detections
     from control_vision.analytics.engine import MatchAnalyzer
     dets, fps, size = load_detections(det)
@@ -49,7 +63,8 @@ def build_tracks(det: Path):
     for d in dets:
         an.step(d, None)
     an.finish()
-    pickle.dump((an, size), open(cache, "wb"))
+    from control_vision.analytics.io import write_atomic
+    write_atomic(cache, lambda f: pickle.dump((an, size), f), "wb")
     return cache
 
 

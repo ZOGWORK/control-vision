@@ -70,14 +70,19 @@ def build(det):
     from control_vision.analytics.engine import MatchAnalyzer
     out = Path(det).with_suffix(f".{TRACKS}.pkl")
     if out.exists():
-        return str(out)
+        try:
+            pickle.load(open(out, "rb"))
+            return str(out)
+        except Exception:
+            out.unlink()  # truncated by a killed run: rebuild
     dets, fps, size = load_detections(det)
     an = MatchAnalyzer(fps)
     an.keep_tracks = True
     for d in dets:
         an.step(d, None)
     an.finish()
-    pickle.dump((an, size), open(out, "wb"))
+    from control_vision.analytics.io import write_atomic
+    write_atomic(out, lambda f: pickle.dump((an, size), f), "wb")
     return str(out)
 
 

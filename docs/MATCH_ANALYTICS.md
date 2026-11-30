@@ -172,7 +172,7 @@ image is too cluttered (people, camera motion) to label from.
 |---|---|---|---|---|---|
 | Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
 | Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes | **0.64** | **0.63** | 0.57 | 0.52 | **0.85** |
-| Same thresholds, automatic zones (learned end-point zones coloured from pixels) | 0.64 | 0.63 | 0.53 | 0.51 | 0.59 |
+| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.64 | 0.63 | 0.55 | 0.48 | 0.59 |
 | Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.64 | 0.63 | 0.56 | **0.56** | **0.82** |
 
 - **Tuned and scored on the same 20 matches.** Five thresholds were searched, so the numbers are somewhat

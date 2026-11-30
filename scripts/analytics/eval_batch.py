@@ -24,8 +24,13 @@ def sync():
     for h, ip in HOSTS.items():
         dst = ROOT / "mac" / h
         dst.mkdir(parents=True, exist_ok=True)
-        p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                            "cd ~/cv5 && tar cf - reports dets overlay $(test -d cells && echo cells) 2>/dev/null"], capture_output=True, timeout=900)
+        try:
+            p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
+                                "cd ~/cv5 && tar cf - reports dets overlay $(test -d cells && echo cells) 2>/dev/null"],
+                               capture_output=True, timeout=900)
+        except (subprocess.TimeoutExpired, OSError) as exc:
+            print(h, "SYNC FAILED", type(exc).__name__)
+            continue
         x = subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout) if p.stdout else None
         if p.returncode != 0 or x is None or x.returncode != 0:
             print(h, "SYNC FAILED (ssh", p.returncode, ", tar", x.returncode if x else "no data", ")")
@@ -42,15 +47,19 @@ def collect(reanalyze: bool):
         m = manifest.get((ev, lab))
         if not m:
             continue
-        if reanalyze:
-            from analyze import analyze
-            ov = base / "overlay" / ev / f"{lab}.pkl"
-            overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
-            cj = base / "cells" / ev / f"{lab}.json"
-            cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))] if cj.exists() else None
-            rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay, cells)
-        else:
-            rep = json.load(open(rep_path))
+        try:
+            if reanalyze:
+                from analyze import analyze
+                ov = base / "overlay" / ev / f"{lab}.pkl"
+                overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
+                cj = base / "cells" / ev / f"{lab}.json"
+                cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))] if cj.exists() else None
+                rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay, cells)
+            else:
+                rep = json.load(open(rep_path))
+        except Exception as exc:  # one corrupt file must not sink the whole evaluation
+            print("skip", ev, lab, type(exc).__name__, exc)
+            continue
         for a in ("red", "blue"):
             off = m.get(f"{a}_score")
             if not off:
@@ -76,7 +85,7 @@ def summarize(rows):
         t = np.array([r["tips"] for r in g], float)
         for k in ("shots", "hive", "intakes"):
             v = np.array([r[k] for r in g], float)
-            out[f"corr_{k}_vs_tips"] = round(float(np.corrcoef(v, t)[0, 1]), 3) if v.std() > 0 else None
+            out[f"corr_{k}_vs_tips"] = round(float(np.corrcoef(v, t)[0, 1]), 3) if v.std() > 0 and t.std() > 0 else None
         tipped = [r for r in g if r["tips"] > 0]
         if tipped:
             out["hive_shots_per_official_tip"] = round(sum(r["hive"] for r in tipped) / sum(r["tips"] for r in tipped), 2)

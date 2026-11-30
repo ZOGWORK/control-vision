@@ -28,14 +28,14 @@ import cv2
 from ultralytics import YOLO
 
 t0 = time.time()
-det = out / "dets" / ev / f"{lab}.npz"
+det = out / "dets" / f"{Path(weights).stem}-{imgsz}" / ev / f"{lab}.npz"  # keyed by the model that made it
 det.parent.mkdir(parents=True, exist_ok=True)
 if not det.exists():
     cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
     dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
     save_detections(dets, det, video_fps(clip), size)
 t1 = time.time()
-cj = out / "cells" / ev / f"{lab}.json"
+cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
 cj.parent.mkdir(parents=True, exist_ok=True)
 if not cj.exists():
     json.dump(detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps"), open(cj, "w"))

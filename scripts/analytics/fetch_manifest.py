@@ -12,19 +12,29 @@ todo = [e for e in ev if e.get("video") == "clips" and e["status"] in ("finished
 rows = []
 for i, e in enumerate(todo):
     out = ROOT / "events" / f"{e['code']}.json"
+    if out.exists():
+        try:
+            json.load(open(out))
+        except ValueError:
+            print("corrupt cache, re-fetching", e["code"], file=sys.stderr)
+            out.unlink()
     if not out.exists():
         for attempt in range(3):
             try:
                 req = urllib.request.Request(f"https://controlscout.org/api/events/2026/{e['code']}",
                                              headers={"User-Agent": "control-vision-research"})
-                out.write_bytes(urllib.request.urlopen(req, timeout=60).read())
+                body = urllib.request.urlopen(req, timeout=60).read()
+                tmp = out.with_name(out.name + ".tmp")
+                tmp.write_bytes(body)
+                tmp.replace(out)
                 break
             except Exception as exc:
                 print("retry", e["code"], exc, file=sys.stderr); time.sleep(5)
         time.sleep(0.7)
     try:
         d = json.load(open(out))
-    except Exception:
+    except Exception as exc:
+        print("skip event", e["code"], type(exc).__name__, exc, file=sys.stderr)
         continue
     for m in d.get("matches", []):
         c = m.get("clip")

@@ -1,4 +1,5 @@
 import unittest
+from pathlib import Path
 
 import numpy as np
 
@@ -6,7 +7,8 @@ from control_vision.analytics.engine import Intake, MatchAnalyzer, Shot, _neares
 from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
-from control_vision.analytics.report import attribute_tips, classify_by_cells
+from control_vision.analytics.io import write_atomic
+from control_vision.analytics.report import attribute_tips, classify_by_cells, learn_target_zones
 
 
 def shot(t_end, robot="R1", outcome="hive", alliance="red"):
@@ -97,6 +99,39 @@ class OverlayFinalTest(unittest.TestCase):
         tl = OverlayTimeline(True, [OverlaySample(float(i), v, None, None, None, None)
                                     for i, v in enumerate([2, 2, 2, 2, 2, 3, 3, 3])])
         self.assertEqual(tl.final("red_tips"), 3)
+
+
+class ZonesTest(unittest.TestCase):
+    def test_side_by_side_cells_get_two_zones(self):
+        ends = [(890.0 + dx, 197.0) for dx in (-5, 0, 5, 3)] + [(1082.0 + dx, 185.0) for dx in (-5, 0, 5, 3)]
+        shots = []
+        for x, y in ends:
+            s = shot(10.0)
+            s.end = (x, y)
+            shots.append(s)
+        self.assertEqual(len(learn_target_zones(shots, 1920)), 2)
+
+    def test_cell_gap_keeps_zone_outcome(self):
+        an = MatchAnalyzer(30.0)
+        s = shot(100.0, outcome="hive")
+        s.path = [(99.5, 150.0, 400.0), (100.0, 150.0, 150.0)]
+        an.shots = [s]
+        classify_by_cells(an, [(10.0, [RED, BLUE])])  # no CELL sample near t=100
+        self.assertEqual(s.outcome, "hive")
+
+
+class WriteAtomicTest(unittest.TestCase):
+    def test_failed_write_leaves_no_file(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            path = Path(d) / "x.json"
+
+            def boom(f):
+                f.write("{")
+                raise OSError("disk full")
+            with self.assertRaises(OSError):
+                write_atomic(path, boom)
+            self.assertEqual(list(Path(d).iterdir()), [])
 
 
 class TrailImageTest(unittest.TestCase):
