@@ -121,7 +121,7 @@ def assign_alliance_by_zone(an: MatchAnalyzer, zones, colours) -> int:
         for (x, y, r), c in zip(zones, colours):
             if c is None:
                 continue
-            d = min(math.hypot(p[1] - x, p[2] - y) for p in s.path[-4:]) / r
+            d = min(math.hypot(p[1] - x, p[2] - y) for p in (s.path[-4:] or [(s.t_end, *s.end[:2])])) / r
             if d < bd:
                 best, bd = c, d
         if best is None or bd > 3.0:
@@ -129,7 +129,7 @@ def assign_alliance_by_zone(an: MatchAnalyzer, zones, colours) -> int:
         if s.alliance != best:
             changed += 1
             s.alliance = best
-            p0 = s.path[0]
+            p0 = s.path[0] if s.path else (s.t_start, *s.launch[:2])
             s.robot = _nearest_robot_at(an.robots, p0[0], p0[1], p0[2], 10.0, alliance=best, loose=True)
     return changed
 
@@ -147,10 +147,10 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
     from .hive import cells_near
     for s in an.shots:
         cells = cells_near(cell_track, s.t_end)
+        tail = s.path[-4:] or [(s.t_end, *s.end[:2])]
         if not cells:
             continue  # no CELL seen near this time: keep the zone outcome
         both = {c[0] for c in cells} == {"red", "blue"}
-        tail = s.path[-4:]
         hit, hd, best, bd = None, 1e9, None, 1e9
         for colour, (x0, y0, x1, y1), _ in cells:
             px, py = CELL_PAD * (x1 - x0), CELL_PAD * (y1 - y0)
@@ -167,7 +167,7 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
         colour = hit or (best if bd <= CELL_ALLIANCE_DIST else None)
         if colour and colour != s.alliance:
             s.alliance = colour
-            p0 = s.path[0]
+            p0 = s.path[0] if s.path else (s.t_start, *s.launch[:2])
             s.robot = _nearest_robot_at(an.robots, p0[0], p0[1], p0[2], 10.0, alliance=colour, loose=True)
 
 

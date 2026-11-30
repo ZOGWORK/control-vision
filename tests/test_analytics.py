@@ -76,6 +76,16 @@ class CellTrackTest(unittest.TestCase):
         self.assertEqual(s.alliance, "blue")
 
 
+class PathlessShotTest(unittest.TestCase):
+    def test_shot_without_path_uses_its_end_point(self):
+        an = MatchAnalyzer(30.0)
+        s = shot(10.0, outcome="miss")
+        s.end = (150.0, 150.0)  # inside the red CELL, no path recorded
+        an.shots = [s]
+        classify_by_cells(an, [(10.0, [RED, BLUE])])
+        self.assertEqual(s.outcome, "hive")
+
+
 class NearestRobotTest(unittest.TestCase):
     def test_finds_robot_early_in_a_long_path(self):
         an = MatchAnalyzer(30.0)

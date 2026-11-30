@@ -105,7 +105,11 @@ class OverlayTimeline:
         mode = np.array(mode)
         out = []
         for level in range(1, final + 1):
-            # first sample from which the counter is at least `level` for most of the rest of the match
+            # first sample from which the counter is at least `level` for most of the rest of the match. A level
+            # already showing at the first readable sample still counts from that sample: the CANOPY "0" often does
+            # not OCR (no 0 reading in 50 of 92 counter series checked), so the first reading is usually the first
+            # tip itself. Counters left up from the previous match read before the timer starts, and live_steps
+            # drops those.
             for i in range(len(mode)):
                 rest = mode[i:]
                 if mode[i] >= level and np.mean(rest >= level) >= 0.8:

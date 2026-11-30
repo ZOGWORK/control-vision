@@ -68,6 +68,9 @@ for i, e in enumerate(todo):
     print(i, e["code"], len(rows), flush=True)
 if dropped:  # a partial manifest would silently drop those events from every worker
     sys.exit(f"{len(dropped)} events could not be read ({', '.join(dropped[:10])}); manifest.json left unchanged")
+prev = ROOT / "manifest.json"
+if not rows and prev.exists() and prev.stat().st_size > 2:
+    sys.exit("fetch produced no matches; the existing manifest.json was kept")
 tmp = ROOT / "manifest.json.tmp"
 json.dump(rows, open(tmp, "w"), indent=0)
 tmp.replace(ROOT / "manifest.json")

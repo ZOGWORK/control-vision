@@ -44,9 +44,14 @@ if __name__ == "__main__":
         ev, lab = det.parent.name, det.stem
         from control_vision.analytics.io import load_or
         overlay = load_or(Path("overlay") / ev / f"{lab}.pkl", pickle.load)  # unreadable: no overlay, not no run
-        raw = load_or(Path("cells") / ev / f"{lab}.json", json.load, mode="r")
-        cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in raw] if raw else None
-        rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay, cells)
+        cells = load_or(Path("cells") / ev / f"{lab}.json",
+                        lambda f: [(float(t), [(str(c), tuple(float(v) for v in b), float(sc)) for c, b, sc in cs])
+                                   for t, cs in json.load(f)], mode="r")  # wrong shape -> None -> zone scoring
+        try:
+            rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay, cells)
+        except Exception as exc:  # one bad detections file: report it, carry on with the rest
+            print(ev, lab, "FAILED", type(exc).__name__, exc)
+            continue
         out = Path("reports") / ev / f"{lab}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         json.dump(rep, open(out, "w"), indent=1, default=float)

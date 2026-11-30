@@ -37,8 +37,8 @@ def cell_track(ev, lab):
     if cache.exists():
         try:
             return [(t, [(c, tuple(b), sc) for c, b, sc in cells]) for t, cells in json.load(open(cache))]
-        except ValueError:
-            cache.unlink()  # truncated by a killed run: detect again
+        except (ValueError, TypeError, KeyError, IndexError):
+            cache.unlink()  # truncated or wrong-shaped: detect again
     from control_vision.analytics.hive import detect_cells
     if "m" not in _MODEL:
         from ultralytics import YOLO

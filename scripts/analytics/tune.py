@@ -52,7 +52,9 @@ def sync():
 
 def build_tracks(det: Path):
     """Run the tracker once and cache the analyzer (with its finished ball tracks)."""
-    cache = det.with_suffix(".tracks.pkl")
+    # outside sync/, which every sync swaps wholesale; keyed by the synced file's path below sync/
+    cache = ROOT / "track_cache" / det.relative_to(ROOT / "sync").with_suffix(".tracks.pkl")
+    cache.parent.mkdir(parents=True, exist_ok=True)
     if cache.exists():
         try:
             pickle.load(open(cache, "rb"))
