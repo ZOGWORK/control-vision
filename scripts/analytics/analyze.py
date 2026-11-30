@@ -57,7 +57,8 @@ if __name__ == "__main__":
             continue
         out = Path("reports") / ev / f"{lab}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
-        json.dump(rep, open(out, "w"), indent=1, default=float)
+        from control_vision.analytics.io import write_atomic
+        write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
         print(ev, lab, "zones", rep["target_zones"])
         for n, r in rep["robots"].items():
             print(" ", n, {k: v for k, v in r.items() if k != "held"}, "held max/end", r["held"]["max_held"], r["held"]["end_held"])

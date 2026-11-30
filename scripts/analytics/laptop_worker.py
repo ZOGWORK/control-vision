@@ -5,9 +5,9 @@ HERE = Path(__file__).resolve().parent
 ROOT = HERE.parent if (HERE.parent / "data").exists() else HERE.parents[2] / "analytics-v1"  # analytics-v1 copy / repo
 for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
-from control_vision.analytics.detect import iter_detections, save_detections, video_fps
+from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.io import write_atomic
+from control_vision.analytics.io import load_overlay, write_atomic
 from ultralytics import YOLO
 import cv2
 OUT = ROOT / "sync" / "cv5" / "laptop"
@@ -17,6 +17,13 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
     det = OUT / "dets" / ev / f"{lab}.npz"; ov = OUT / "overlay" / ev / f"{lab}.pkl"
     try:
         t0 = time.time()
+        if det.exists():
+            try:
+                load_detections(det)
+            except Exception:
+                det.unlink()  # unreadable cache: detect again while the clip is here
+        if ov.exists() and load_overlay(ov) is None:
+            ov.unlink()  # unreadable or wrong-typed overlay: read it again
         if not det.exists():
             det.parent.mkdir(parents=True, exist_ok=True)
             if model is None:

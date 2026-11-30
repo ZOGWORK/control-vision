@@ -41,8 +41,11 @@ def cell_track(ev, lab):
             if tr:
                 return tr
             cache.unlink()  # [] cannot come from detect_cells (it raises instead): a damaged or old cache
-        except (ValueError, TypeError, KeyError, IndexError):
-            cache.unlink()  # truncated or wrong-shaped: detect again
+        except (ValueError, TypeError, KeyError, IndexError, OSError):
+            try:
+                cache.unlink()  # truncated, wrong-shaped or unreadable: detect again
+            except OSError:
+                pass  # e.g. a directory in the way; the write below then fails loudly
     from control_vision.analytics.hive import detect_cells
     if "m" not in _MODEL:
         from ultralytics import YOLO

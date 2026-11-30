@@ -108,4 +108,5 @@ if __name__ == "__main__":
     rows = collect("--reanalyze" in sys.argv)
     s = summarize(rows)
     print(json.dumps(s, indent=1))
-    json.dump({"summary": s, "rows": rows}, open(ROOT / "eval_summary.json", "w"), indent=1)
+    from control_vision.analytics.io import write_atomic
+    write_atomic(ROOT / "eval_summary.json", lambda f: json.dump({"summary": s, "rows": rows}, f, indent=1))

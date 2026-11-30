@@ -53,7 +53,8 @@ for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half
         p.unlink()
     except OSError as exc:
         print("could not delete", p.name, exc, flush=True)
-mine = [r for r in mine if not (HERE / "reports" / r["event"] / f'{r["label"]}.json').exists()]
+# done = a report that parses (a truncated one from a killed pre-atomic writer is scored again)
+mine = [r for r in mine if load_or(HERE / "reports" / r["event"] / f'{r["label"]}.json', json.load, mode="r") is None]
 if not mine:
     sys.exit("shard complete: every match has a report")
 from ultralytics import YOLO

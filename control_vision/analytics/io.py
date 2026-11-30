@@ -32,7 +32,9 @@ def load_track_cache(path: str | Path | None):
     import pickle
     from .engine import MatchAnalyzer
     obj = load_or(path, pickle.load)
-    if isinstance(obj, tuple) and len(obj) == 2 and isinstance(obj[0], MatchAnalyzer):
+    if (isinstance(obj, tuple) and len(obj) == 2 and isinstance(obj[0], MatchAnalyzer)
+            and isinstance(obj[1], (tuple, list)) and len(obj[1]) == 2
+            and all(isinstance(v, (int, float)) and v > 0 for v in obj[1])):
         return obj
     return None
 

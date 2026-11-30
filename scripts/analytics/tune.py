@@ -116,10 +116,10 @@ def score_config(args):
 def main_once():
     sync()
     manifest = {(r["event"], r["label"]): r for r in json.load(open(ROOT / "data" / "manifest.json"))}
-    for src in ("cv5", "cv"):  # prefer v0.5 detections when they exist
-        dets = sorted((ROOT / "sync" / src).glob("*/dets/*/*.npz"))
-        if len(dets) >= 20:
-            break
+    found = {s: sorted((ROOT / "sync" / s).glob("*/dets/*/*.npz")) for s in ("cv5", "cv")}
+    # prefer v0.5 detections: cv only when cv5 has fewer than 20 and cv has more
+    src = "cv5" if len(found["cv5"]) >= 20 or len(found["cv5"]) >= len(found["cv"]) else "cv"
+    dets = found[src]
     with Pool(6) as pool:
         caches = pool.map(build_tracks, dets)
     items = []
@@ -164,13 +164,16 @@ def main_once():
         out = ROOT / "final.new" / ev / f"{lab}.json"  # staged: final/ and best_params.json change together
         out.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
+    if not any((ROOT / "final.new").glob("*/*.json")):  # every cache failed to load: keep the previous final/
+        raise RuntimeError("no final reports written; final/ and best_params.json left unchanged")
     # best_params.json is staged inside final.new, so the reports and the params that made them swap in together
     write_atomic(ROOT / "final.new" / "best_params.json", lambda f: json.dump(
         {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
          "objective": res[0]}, f, indent=1))
     swap_dir(ROOT / "final.new", ROOT / "final")
     # top-level copy for older readers; final/best_params.json is the one that always matches final/
-    shutil.copyfile(ROOT / "final" / "best_params.json", ROOT / "best_params.json")
+    params = (ROOT / "final" / "best_params.json").read_bytes()
+    write_atomic(ROOT / "best_params.json", lambda f: f.write(params), "wb")
     print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
 
 

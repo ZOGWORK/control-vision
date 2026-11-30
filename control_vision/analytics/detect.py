@@ -44,7 +44,7 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
         raise OSError(f"cannot open video {video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     first = int(round(start_s * fps))  # index of the first frame to yield
-    idx = 0
+    idx, phase = 0, 0  # sequential decoding yields frames with idx % stride == phase
 
     def restart():  # a seek the container refused: decode from the first frame and count up honestly
         nonlocal cap, idx
@@ -67,7 +67,7 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
             if not cap.set(cv2.CAP_PROP_POS_FRAMES, i):
                 refused = True  # continue below by decoding sequentially from the start, yielding from frame i on
                 restart()
-                first = i
+                first, phase = i, i % stride  # same sampling grid as the sparse seeks: i, i + stride, ...
                 break
             ok, frame = cap.read()
             if not ok:
@@ -88,7 +88,7 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
         t = idx / fps
         if end_s is not None and t > end_s:
             break
-        if idx >= first and (idx % stride) == 0:
+        if idx >= first and (idx % stride) == phase:
             ok, frame = cap.retrieve()
             if not ok:
                 break
