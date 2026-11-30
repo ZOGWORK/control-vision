@@ -82,16 +82,18 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
             cap.release()
             if got == 0 and first < n:
                 raise OSError(f"no frames decoded from {video}")
-            if broke and end_s is None and i < 0.9 * n:  # same truncation rule as the sequential path
-                raise OSError(f"decoding stopped at frame {i} of {n} in {video}")
+            limit = n if end_s is None else min(n, int(end_s * fps))  # last frame wanted
+            if broke and i < first + 0.9 * (limit - first):  # same truncation rule as the sequential path
+                raise OSError(f"decoding stopped at frame {i} of {limit} in {video}")
             return
-    n = 0
+    n, reached_end = 0, False
     while True:
         ok = cap.grab()
         if not ok:
             break
         t = idx / fps
         if end_s is not None and t > end_s:
+            reached_end = True
             break
         if idx >= first and (idx % stride) == phase:
             ok, frame = cap.retrieve()
@@ -105,10 +107,11 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
     # opened but nothing decodes (codec missing, broken file), or nothing from a start inside the clip
     if n == 0 and not camera and (not start_s or not total or first < total):
         raise OSError(f"no frames decoded from {video}" + (f" from {start_s}s" if start_s else ""))
-    # a full read that stops well short of the container's frame count is a truncated/corrupt file; complete clips
-    # decode 97.8-100% of the reported count (54 local clips)
-    if total and end_s is None and not camera and idx < 0.9 * total:
-        raise OSError(f"decoding stopped at frame {idx} of {total} in {video}")
+    # a read that stops well short of the frames wanted (the container's count, or end_s inside it) is a
+    # truncated/corrupt file; complete clips decode 97.8-100% of the reported count (54 local clips)
+    limit = total if end_s is None else min(total, int(end_s * fps))
+    if total and not camera and not reached_end and limit > first and idx < first + 0.9 * (limit - first):
+        raise OSError(f"decoding stopped at frame {idx} of {limit} in {video}")
 
 
 def video_fps(video: str | Path) -> float:

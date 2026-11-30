@@ -20,10 +20,10 @@ HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
 
 
-def sync() -> int:
-    """Returns how many hosts synced."""
+def sync() -> list[str]:
+    """Returns the hosts that synced (reachable and current)."""
     from control_vision.analytics.io import extract_tar_swap
-    synced = 0
+    synced = []
     for h, ip in HOSTS.items():
         dst = ROOT / "mac" / h
         try:
@@ -34,21 +34,21 @@ def sync() -> int:
                 raise OSError(f"ssh exit {p.returncode}")
             if not p.stdout:
                 print(h, "nothing to sync yet")
-                synced += 1  # reachable and up to date
+                synced.append(h)  # reachable and up to date
                 continue
             extract_tar_swap(p.stdout, dst)  # a failed stream never touches the previous copy
         except (subprocess.TimeoutExpired, OSError) as exc:
             print(h, "SYNC FAILED -", exc, "- keeping the previous copy")
             continue
         print(h, "synced", len(list((dst / "reports").glob("*/*.json"))), "reports")
-        synced += 1
+        synced.append(h)
     return synced
 
 
-def collect(reanalyze: bool):
+def collect(reanalyze: bool, hosts=None):
     manifest = {(r["event"], r["label"]): r for r in json.load(open(ROOT / "data" / "manifest.json"))}
     rows = []
-    reps = [p for h in HOSTS for p in (ROOT / "mac" / h).glob("reports/*/*.json")]  # not <host>.old / .new
+    reps = [p for h in (hosts or HOSTS) for p in (ROOT / "mac" / h).glob("reports/*/*.json")]  # not .old / .new
     for rep_path in sorted(reps):
         base = rep_path.parents[2]
         ev, lab = rep_path.parent.name, rep_path.stem
@@ -115,12 +115,18 @@ def summarize(rows):
 
 
 if __name__ == "__main__":
-    if "--sync" in sys.argv and sync() == 0:
-        sys.exit("no host synced; not evaluating stale copies (eval_summary.json left unchanged)")
-    rows = collect("--reanalyze" in sys.argv)
+    hosts = None
+    if "--sync" in sys.argv:
+        hosts = sync()
+        if not hosts:
+            sys.exit("no host synced; not evaluating stale copies (eval_summary.json left unchanged)")
+        if len(hosts) < len(HOSTS):
+            print("evaluating only the hosts synced this run:", ", ".join(hosts))
+    rows = collect("--reanalyze" in sys.argv, hosts)
     if not rows:  # keep the last good eval_summary.json and say so
         sys.exit("no usable reports collected; eval_summary.json left unchanged")
     s = summarize(rows)
     print(json.dumps(s, indent=1))
     from control_vision.analytics.io import write_atomic
-    write_atomic(ROOT / "eval_summary.json", lambda f: json.dump({"summary": s, "rows": rows}, f, indent=1))
+    write_atomic(ROOT / "eval_summary.json",
+                 lambda f: json.dump({"summary": s, "hosts": hosts or list(HOSTS), "rows": rows}, f, indent=1))

@@ -152,6 +152,10 @@ class RobotTracker:
             for si, ci in _greedy_match(cost, 120.0):
                 s, i = free[si], rest[ci]
                 b = d.boxes[i].astype(np.float64)
+                if d.t - s.last_t < 1.0:  # same velocity update as a coloured match
+                    dt = max(1e-3, d.t - s.last_t)
+                    c_new = np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
+                    s.vel = 0.7 * s.vel + 0.3 * (c_new - s.center) / dt
                 s.box, s.last_t = b, d.t
                 s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3]), float(b[2] - b[0]), float(b[3] - b[1])))
                 out[i] = s.name
@@ -162,7 +166,7 @@ class RobotTracker:
 
 
 # bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
-TRACKER_VERSION = "v4"
+TRACKER_VERSION = "v5"
 
 
 # --------------------------------------------------------------------------------------------- balls

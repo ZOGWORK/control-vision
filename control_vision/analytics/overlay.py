@@ -182,11 +182,11 @@ class OverlayReader:
         from rapidocr_onnxruntime import RapidOCR
         self.ocr = RapidOCR()
 
-    def _read(self, frame: np.ndarray, key: str, top: int, digits_only: bool = True) -> str | None:
+    def _read(self, frame: np.ndarray, key: str, top: int, digits_only: bool = True, roi=None) -> str | None:
         import cv2
         h, w = frame.shape[:2]
         s = w / 1920.0
-        x0, y0, x1, y1 = ROI[key]
+        x0, y0, x1, y1 = (roi or ROI)[key]
         x0, y0, x1, y1 = int(x0 * s), int((y0 + top) * s), int(x1 * s), int((y1 + top) * s)
         crop = frame[y0:y1, x0:x1]
         if crop.size == 0:
@@ -225,19 +225,19 @@ class OverlayReader:
 
     def sample(self, frame: np.ndarray, t: float, top: int, left: str) -> OverlaySample:
         boxes = self._tip_boxes(frame, top)
-        for side in ("L", "R"):
-            ROI[f"{side}_tips_dyn"] = boxes.get(side, (0, 0, 0, 0))
+        # this frame's tip boxes in a local copy: readers sampling concurrently must not see each other's boxes
+        roi = {**ROI, **{f"{side}_tips_dyn": boxes.get(side, (0, 0, 0, 0)) for side in ("L", "R")}}
 
         def num(key, maxlen):
             if key.endswith("_tips"):
                 key = key + "_dyn"
-                if ROI[key][2] == 0:
+                if roi[key][2] == 0:
                     return None
-            v = self._read(frame, key, top)
+            v = self._read(frame, key, top, roi=roi)
             if v is None or len(v) > maxlen:
                 return None
             return int(v)
-        tm = self._read(frame, "timer", top, digits_only=False)
+        tm = self._read(frame, "timer", top, digits_only=False, roi=roi)
         tm = canon_timer(re.sub(r"[^0-9:]", "", tm or ""))
         lt, rt, ls, rs = num("L_tips", 2), num("R_tips", 2), num("L_score", 3), num("R_score", 3)
         if left == "red":

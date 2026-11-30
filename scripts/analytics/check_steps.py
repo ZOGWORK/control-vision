@@ -4,9 +4,10 @@ from pathlib import Path as _P
 _HERE = _P(__file__).resolve()
 for _p in (_HERE.parents[2] / "control-vision", _HERE.parents[2], _HERE.parent):  # analytics-v1 copy, repo, scripts
     sys.path.insert(0, str(_p))
-m = {(r['event'], r['label']): r for r in json.load(open('data/manifest.json'))}
+ROOT = _HERE.parents[1] if (_HERE.parents[1] / "data").exists() else _HERE.parents[3] / "analytics-v1"  # copy / repo
+m = {(r['event'], r['label']): r for r in json.load(open(ROOT / 'data' / 'manifest.json'))}
 ok = tot = fin = live = 0
-for p in glob.glob('sync/*/*/overlay/*/*.pkl'):
+for p in glob.glob(str(ROOT / 'sync' / '*' / '*' / 'overlay' / '*' / '*.pkl')):
     from control_vision.analytics.io import load_overlay
     p = Path(p); tl = load_overlay(p)
     if tl is None:

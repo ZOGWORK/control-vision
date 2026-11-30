@@ -37,8 +37,12 @@ def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
                 col[k] = 1 if a == "red" else 2 if a == "blue" else 0
             d.colour = col
         an.step(d, None)
+    if dets[0].colour is None or (need_frames and found < len(dets)):
+        # no bumper colours (no clip, or a missing/short one): no robot slot could be seeded, so the report would
+        # look complete with no robots
+        raise OSError(f"no bumper colours for {det_path}: clip {clip} missing, unreadable or short")
     an.finish()
-    if need_frames and found == len(dets):  # a missing or short clip must not cache all-zero colours
+    if need_frames:  # every frame found: colours are complete and worth caching
         save_detections(dets, det_path, fps, size)
     return build_report(an, size[0], overlay, cell_track=cell_track)
 
