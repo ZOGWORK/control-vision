@@ -124,7 +124,11 @@ class RobotTracker:
                         dt = max(1e-3, d.t - s.last_t)
                         pred = s.center + s.vel * min(dt, 0.5)
                         size = max(20.0, (s.box[2] - s.box[0] + s.box[3] - s.box[1]) / 2)
-                        cost[si, ci] = np.linalg.norm(c - pred) / size * 100.0
+                        move = np.linalg.norm(c - pred) / size * 100.0
+                        # an active slot follows its robot, it does not jump across the field to a stray detection:
+                        # within a few robot sizes, plus what a robot can cover in the time it was unseen
+                        if move <= ACTIVE_SLOT_REACH + ACTIVE_SLOT_REACH_PER_S * dt:
+                            cost[si, ci] = move
             for si, ci in _greedy_match(cost, FREE_SLOT_COST + 1000.0):
                 s, i = slots[si], cand[ci]
                 b = d.boxes[i].astype(np.float64)
@@ -166,10 +170,12 @@ class RobotTracker:
 
 
 # bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
-TRACKER_VERSION = "v5"
+TRACKER_VERSION = "v6"
 # bump on any change to what a report says for the same detections (tracking, shot rules, outcome, tips): workers
 # then re-score matches whose reports were made by older code
 ANALYSIS_VERSION = "a1"
+ACTIVE_SLOT_REACH = 300.0  # an active slot's match cost limit (100 = one robot size from where it should be) ...
+ACTIVE_SLOT_REACH_PER_S = 600.0  # ... plus this per second unseen
 FREE_SLOT_COST = 5000.0  # cost of seeding an empty/stale robot slot; matched within FREE_SLOT_COST + 1000
 
 

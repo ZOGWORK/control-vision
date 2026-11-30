@@ -112,7 +112,20 @@ if (file_digest(weights) != det_digest or (cell_model is None) != (cell_digest i
 print("cell model", cell_weights if cell_model else "none (learned zones)", flush=True)
 
 
-def fetch(r):
+def caches_complete(r) -> bool:
+    """Every cache this match needs is present and tagged for this footage and these models: no clip needed."""
+    ev, lab, src = r["event"], r["label"], source(r)
+    det, cj, ov = (HERE / "dets" / ev / f"{lab}.npz", HERE / "cells" / ev / f"{lab}.json",
+                   HERE / "overlay" / ev / f"{lab}.pkl")
+    return (det.exists() and cache_tagged(det, f"{det_model} {src}", f"{DET_LEGACY} {src}")
+            and (cell_model is None or (cj.exists() and cache_tagged(cj, f"{cell_model_id} {src}", f"{CELL_LEGACY} {src}")))
+            and ov.exists() and cache_tagged(ov, src, src))
+
+
+def fetch(r, force=False):
+    """The match's clip, downloaded if needed; None (no download) when every cache is already there, unless `force`."""
+    if not force and caches_complete(r):
+        return None
     clip = HERE / "clips" / f'{r["event"]}_{r["label"]}.mp4'
     if clip.exists() and not cache_tagged(clip, source(r)):
         clip.unlink()  # left by a killed run for another (or an unknown) manifest row: download again
@@ -166,12 +179,16 @@ for n, r in enumerate(mine):
         if not cache_tagged(ov, src, src):
             ov.unlink()  # read from other footage: read it again
         overlay = load_overlay(ov)  # None if unreadable or not an overlay timeline: read it again below
+        have_all = det.exists() and (cell_model is None or cells) and overlay is not None
         try:
-            fut.result()
+            got = fut.result()
         except Exception:
-            if not (det.exists() and (cell_model is None or cells) and overlay is not None):
+            if not have_all:
                 raise
             print(ev, lab, "download failed, every cache present: scoring from caches", flush=True)
+            got = "cached"
+        if got is None and not have_all:  # a cache that looked complete before the download turned out unusable
+            fetch(r, force=True)
         t1 = time.time()
         if not det.exists():
             import cv2

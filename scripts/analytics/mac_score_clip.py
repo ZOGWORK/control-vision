@@ -63,7 +63,10 @@ if det.exists():
         det.unlink()  # unreadable or colourless cache: detect again
 if not det.exists():
     cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
-    dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
+    det_model = YOLO(weights)
+    if f"| {model_id(weights)} {imgsz}" not in det_tag:  # replaced since the digest: the tag would name other weights
+        sys.exit("detector weights changed while starting; run again")
+    dets = list(iter_detections(det_model, clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
     _st = save_detections(dets, det, video_fps(clip), size)
     tag_cache(det, det_tag, _st)
 t1 = time.time()
@@ -74,7 +77,10 @@ cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") or None 
 if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
     if not cell_weights.exists():
         sys.exit(f"CELL weights not found: {cell_weights}")
-    track = detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps")
+    cmodel = YOLO(str(cell_weights))
+    if not cell_tag.endswith(f"| {model_id(cell_weights)}"):  # replaced since the digest
+        sys.exit("CELL weights changed while starting; run again")
+    track = detect_cells(cmodel, clip, every_s=1.0, device="mps")
     _st = write_atomic(cj, lambda f: json.dump(track, f))
     tag_cache(cj, cell_tag, _st)
     cells = parse_cell_track(track)

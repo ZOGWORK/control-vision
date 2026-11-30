@@ -172,9 +172,9 @@ image is too cluttered (people, camera motion) to label from.
 | Setting | Shot recall | Shot precision | Made recall | Hive precision | Alliance acc. |
 |---|---|---|---|---|---|
 | Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
-| Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes (`--label-cells --cell-alliance`; each shot uses the boxes labelled nearest its time) | **0.66** | **0.65** | 0.56 | 0.57 | **0.84** |
-| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.66 | 0.65 | 0.58 | 0.49 | 0.56 |
-| Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.66 | 0.65 | 0.58 | **0.58** | **0.82** |
+| Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes (`--label-cells --cell-alliance`; each shot uses the boxes labelled nearest its time) | **0.66** | **0.66** | 0.56 | 0.57 | **0.84** |
+| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.66 | 0.66 | 0.58 | 0.49 | 0.56 |
+| Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.66 | 0.66 | 0.58 | **0.58** | **0.82** |
 
 - **11-30: speed over a full span; maximum matching.** A young track's first points measured speed over one frame
   (a jittered detection could fake a launch); they now measure forward until a full 0.06 s span exists behind them.
@@ -182,6 +182,10 @@ image is too cluttered (people, camera motion) to label from.
   alliance 0.588 -> 0.535 (made recall 0.547 -> 0.569). Scoring now pairs labelled and engine shots with a maximum
   one-to-one matching (fewest unmatched, then closest; closest-first greedy left volley shots unmatched): recall
   0.650 -> 0.656 and alliance 0.834 -> 0.820 on detected CELLs, as the extra pairs are harder ones. Rows above use both.
+- **11-30: tracked robots do not jump (tracker v6).** A robot slot still being followed only takes a detection
+  within 3 robot sizes of where it should be (plus 6 per second unseen); before, a stray same-colour detection
+  anywhere in frame could pull it across the field. A robot whose bumper colour is known never continues the other
+  alliance's slot. Shot precision 0.647 -> 0.658 on detected CELLs, the rest unchanged (rebuild with `--build`).
 - **11-30: the less-used CELL keeps its zone.** A second learned zone needed 12% of all shot end points, so an
   alliance that shot far less lost its CELL; it now needs 12% of the end points left after the first zone. On
   learned zones: made recall 0.573 -> 0.577, alliance 0.534 -> 0.561, hive precision 0.497 -> 0.489.

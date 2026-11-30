@@ -163,6 +163,14 @@ def engine_report(ev, lab, params=None):
         for cache in sorted(ROOT.glob(f"track_cache/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl")):  # same host wins every run
             from control_vision.analytics.io import load_or
             from control_vision.analytics.io import load_overlay, load_track_cache
+            from control_vision.analytics.io import cache_tagged
+            src = (ROOT / "sync" / cache.relative_to(ROOT / "track_cache")).with_name(f"{lab}.npz")
+            if not src.exists():
+                continue  # its detections are gone from sync/: nothing says these tracks are current
+            st = src.stat()
+            version = f"{st.st_size} {int(st.st_mtime)}"  # as _build tags it: re-detected or re-synced since -> stale
+            if not cache_tagged(cache, version, legacy=version):
+                continue  # built from other detections: another host's copy, else the final/ report (run --build)
             loaded = load_track_cache(cache)
             if loaded is None:
                 continue  # unreadable or wrong-shaped cache: try another host's copy, else the final/ report
