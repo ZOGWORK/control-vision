@@ -54,9 +54,10 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
 
     if start_s:
         if not camera and cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000):
-            idx, phase = first, first % stride  # sample first, first + stride, ...
+            idx = first
         elif not camera:
-            restart()
+            restart()  # decode from frame 0 up to `first`
+        phase = first % stride  # either way sample first, first + stride, ...
     if stride >= 300 and not camera and int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) > 0:
         # sparse sampling: seeking beats decoding every frame
         n, got, i, refused, broke = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0), 0, first, False, False
@@ -64,7 +65,8 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
             t = i / fps
             if end_s is not None and t > end_s:
                 break
-            if not cap.set(cv2.CAP_PROP_POS_FRAMES, i):
+            # a seek that is refused, or lands elsewhere (a keyframe), would label the frame with the wrong time
+            if not cap.set(cv2.CAP_PROP_POS_FRAMES, i) or int(cap.get(cv2.CAP_PROP_POS_FRAMES)) != i:
                 refused = True  # continue below by decoding sequentially from the start, yielding from frame i on
                 restart()
                 first, phase = i, i % stride  # same sampling grid as the sparse seeks: i, i + stride, ...

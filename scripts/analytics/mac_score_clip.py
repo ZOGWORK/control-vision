@@ -32,7 +32,7 @@ from ultralytics import YOLO
 t0 = time.time()
 if not clip.exists():
     sys.exit(f"clip not found: {clip}")  # never report a score for a clip that was not read
-src_tag = f"{clip.name} {clip.stat().st_size}"  # caches must come from this very clip
+src_tag = f"{clip.name} {file_digest(clip)}"  # caches must come from this very clip (a same-size re-cut differs)
 
 
 def model_id(w) -> str:

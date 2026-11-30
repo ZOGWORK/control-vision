@@ -180,15 +180,26 @@ def engine_report(ev, lab, params=None):
 
 
 def cell_outcomes(eng_shots, cells, pad=0.15):
-    """Re-classify engine shots with the labelled CELL boxes (tests outcome logic apart from zone learning)."""
-    boxes = []
-    for c in cells:
-        x0, y0, x1, y1 = c["box"]
-        px, py = pad * (x1 - x0), pad * (y1 - y0)
-        boxes.append((x0 - px, y0 - py, x1 + px, y1 + py))
-    cols = [c["colour"] for c in cells]
+    """Re-classify engine shots with the labelled CELL boxes (tests outcome logic apart from zone learning). The camera
+    pans and zooms, so labels give boxes at several times: each shot uses, per colour, the boxes labelled nearest its
+    end."""
+    def near(t):
+        out = []
+        for colour in {c["colour"] for c in cells}:
+            mine = [c for c in cells if c["colour"] == colour]
+            tn = min((c.get("t", 0.0) for c in mine), key=lambda x: abs(x - t))
+            out += [c for c in mine if c.get("t", 0.0) == tn]
+        return out
+
     for s in eng_shots:
         tail = s["path"][-4:] or [(s["t_end"], *s["end"][:2])]
+        now = near(s["t_end"])
+        boxes = []
+        for c in now:
+            x0, y0, x1, y1 = c["box"]
+            px, py = pad * (x1 - x0), pad * (y1 - y0)
+            boxes.append((x0 - px, y0 - py, x1 + px, y1 + py))
+        cols = [c["colour"] for c in now]
         s["outcome"] = "hive" if any(b[0] <= p[1] <= b[2] and b[1] <= p[2] <= b[3] for p in tail for b in boxes) else "miss"
         if CELL_ALLIANCE:
             # robots shoot at their own alliance's CELL (95% of labelled made shots): the CELL the flight ends

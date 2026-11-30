@@ -7,7 +7,10 @@ for _p in (_HERE.parents[2] / "control-vision", _HERE.parents[2], _HERE.parent):
 m = {(r['event'], r['label']): r for r in json.load(open('data/manifest.json'))}
 ok = tot = fin = live = 0
 for p in glob.glob('sync/*/*/overlay/*/*.pkl'):
-    p = Path(p); tl = pickle.load(open(p, 'rb'))
+    from control_vision.analytics.io import load_overlay
+    p = Path(p); tl = load_overlay(p)
+    if tl is None:
+        print('skip unreadable overlay', p); continue
     if not tl.present: continue
     for a in ('red', 'blue'):
         n = sum(k for _, k in tl.steps(a + '_tips'))
