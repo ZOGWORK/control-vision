@@ -142,11 +142,14 @@ def extract_tar_swap(data: bytes, dst: str | Path) -> None:
 
 def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w") -> None:
     """Call dump(file) on a temp file next to `path`, then rename it into place. A kill or a full disk mid-write
-    leaves only the temp file, never a truncated `path`."""
+    leaves only the temp file, never a truncated `path`. Each write has its own temp file, so two writers of the same
+    path never share one (the last rename wins, whole)."""
+    import tempfile
     path = Path(path)
-    tmp = path.with_name(path.name + ".tmp")
+    fd, name = tempfile.mkstemp(prefix=path.name + ".", suffix=".tmp", dir=path.parent)
+    tmp = Path(name)
     try:
-        with open(tmp, mode) as f:
+        with os.fdopen(fd, mode) as f:
             dump(f)
         os.replace(tmp, path)
     finally:

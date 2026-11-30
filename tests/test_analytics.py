@@ -100,6 +100,13 @@ class MixedColourTest(unittest.TestCase):
             self.assertTrue(all(d.colour is None for d in load_detections(path)[0]))
 
 
+class BuzzerTipTest(unittest.TestCase):
+    def test_tip_read_in_the_last_two_samples_counts(self):
+        tips = [0, 1, 1, 1, 1, 1, 1, 1, 2, 2]
+        tl = OverlayTimeline(True, [OverlaySample(float(i), v, None, None, None, None) for i, v in enumerate(tips)])
+        self.assertEqual(tl.final("red_tips"), 2)
+
+
 class MatchEndTest(unittest.TestCase):
     def test_single_zero_misread_mid_match_is_ignored(self):
         timers = ["2:00", "0:00", "1:58", "1:57", "0:00", "0:00"]

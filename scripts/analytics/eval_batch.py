@@ -48,7 +48,9 @@ def sync() -> list[str]:
 def collect(reanalyze: bool, hosts=None):
     manifest = {(r["event"], r["label"]): r for r in json.load(open(ROOT / "data" / "manifest.json"))}
     rows = []
-    reps = [p for h in (hosts or HOSTS) for p in (ROOT / "mac" / h).glob("reports/*/*.json")]  # not .old / .new
+    # reanalyze: every stored detections file (a run that died before its report still has dets); else the reports
+    pattern = "dets/*/*.npz" if reanalyze else "reports/*/*.json"
+    reps = [p for h in (hosts or HOSTS) for p in (ROOT / "mac" / h).glob(pattern)]  # not <host>.old / .new
     for rep_path in sorted(reps):
         base = rep_path.parents[2]
         ev, lab = rep_path.parent.name, rep_path.stem

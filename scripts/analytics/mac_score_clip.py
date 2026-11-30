@@ -25,6 +25,8 @@ if "--out" in args:
 clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
 cell_weights = Path(args[5] if len(args) > 5 else Path.home() / "cv" / "cells-v1.pt")
 cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
+if not Path(weights).exists():  # before any cache is judged against it (a typo must not discard detections)
+    sys.exit(f"weights not found: {weights}")
 
 import cv2
 from ultralytics import YOLO
