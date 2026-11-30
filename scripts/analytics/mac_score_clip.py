@@ -33,14 +33,25 @@ t0 = time.time()
 if not clip.exists():
     sys.exit(f"clip not found: {clip}")  # never report a score for a clip that was not read
 src_tag = f"{clip.name} {clip.stat().st_size}"  # caches must come from this very clip
-cell_cache_ok = bool(cj.exists() and cache_tagged(cj, src_tag)
+
+
+def model_id(w) -> str:
+    """Weights identity: two runs' weights/best.pt share a name, not size and mtime."""
+    w = Path(w)
+    st = w.stat() if w.exists() else None
+    return f"{w.name} {st.st_size} {int(st.st_mtime)}" if st else f"{w.name} missing"
+
+
+det_tag = f"{src_tag} | {model_id(weights)} {imgsz}"
+cell_tag = f"{src_tag} | {model_id(cell_weights)}"
+cell_cache_ok = bool(cj.exists() and cell_weights.exists() and cache_tagged(cj, cell_tag)
                      and load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r"))
 if not cell_cache_ok and not cell_weights.exists():  # checked before minutes of detection
     sys.exit(f"CELL weights not found: {cell_weights}")
 det = out / "dets" / f"{Path(weights).stem}-{imgsz}" / ev / f"{lab}.npz"  # keyed by the model that made it
 det.parent.mkdir(parents=True, exist_ok=True)
-if det.exists() and not cache_tagged(det, src_tag):
-    det.unlink()  # made from another (or an untracked) clip: detect again
+if det.exists() and not cache_tagged(det, det_tag):
+    det.unlink()  # made from another (or an untracked) clip or weights file: detect again
 if det.exists():
     try:
         d0 = load_detections(det)[0]
@@ -53,18 +64,18 @@ if not det.exists():
     cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
     dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
     save_detections(dets, det, video_fps(clip), size)
-    tag_cache(det, src_tag)
+    tag_cache(det, det_tag)
 t1 = time.time()
 cj.parent.mkdir(parents=True, exist_ok=True)
-if cj.exists() and not cache_tagged(cj, src_tag):
-    cj.unlink()
+if cj.exists() and not (cell_weights.exists() and cache_tagged(cj, cell_tag)):
+    cj.unlink()  # another clip or CELL weights file
 cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") or None  # [] = damaged cache
 if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
     if not cell_weights.exists():
         sys.exit(f"CELL weights not found: {cell_weights}")
     track = detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps")
     write_atomic(cj, lambda f: json.dump(track, f))
-    tag_cache(cj, src_tag)
+    tag_cache(cj, cell_tag)
     cells = parse_cell_track(track)
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"

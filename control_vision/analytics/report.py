@@ -142,7 +142,9 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
     """Outcome and alliance from detected CELL boxes at the time of each shot.
 
     hive = the flight's last points fall inside a CELL box (padded); alliance = colour of the CELL the flight ends in
-    or nearest (robots shoot at their own alliance's CELL, 95% of labelled made shots)."""
+    (robots shoot at their own alliance's CELL, 95% of labelled made shots). A flight that hits no CELL takes the
+    colour of the nearest one only when CELLs of both colours were seen near the shot; with one colour seen (the
+    target CELL may be hidden) it keeps the zone outcome and alliance. With no CELLs seen it keeps the zone result."""
     from .engine import _nearest_robot_at
     from .hive import cells_near
     for s in an.shots:

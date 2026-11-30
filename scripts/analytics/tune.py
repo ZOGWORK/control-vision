@@ -112,10 +112,13 @@ def score_config(args):
     s = np.array([r[2] for r in rows], float)
     r_h = float(np.corrcoef(h, t)[0, 1]) if h.std() > 0 and t.std() > 0 else 0.0
     r_s = float(np.corrcoef(s, t)[0, 1]) if s.std() > 0 and t.std() > 0 else 0.0
-    return {"params": params, "r_hive_vs_tips": round(r_h, 3), "r_shots_vs_tips": round(r_s, 3),
+    return {"params": params, "r_hive_vs_tips": round(r_h, 3), "r_exact": r_h, "r_shots_vs_tips": round(r_s, 3),
             "mean_hive": round(float(h.mean()), 2), "mean_shots": round(float(s.mean()), 2),
             "hive_per_tip": round(float(h[t > 0].sum() / max(1, t[t > 0].sum())), 2),
             "hive_when_no_tip": round(float(h[t == 0].mean()), 2) if (t == 0).any() else None, "n": len(rows)}
+
+
+MIN_TUNE_MATCHES = 10
 
 
 def main_once():
@@ -135,15 +138,17 @@ def main_once():
             continue
         ov = det.parents[2] / "overlay" / ev / f"{lab}.pkl"
         items.append((cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov)))
-    if not items:  # would score the grid on nothing and overwrite the tuned params with an arbitrary config
-        raise RuntimeError(f"no usable matches in sync/{src}; previous tune_results.json and best_params.json kept")
+    if len(items) < MIN_TUNE_MATCHES:  # a correlation over a handful of alliances is noise (2 points give r = 1)
+        raise RuntimeError(f"{len(items)} usable matches in sync/{src} (need {MIN_TUNE_MATCHES}); "
+                           "previous tune_results.json and best_params.json kept")
     configs = list(itertools.product(GRID["speed"], GRID["rise"], GRID["zone"], GRID["pts"]))
     with Pool(6) as pool:
         res = pool.map(score_config, [(items, c) for c in configs])
-    res.sort(key=lambda r: -r["r_hive_vs_tips"])
+    # best correlation first; on a tie, fewer hive shots credited to alliances that scored no tips
+    res.sort(key=lambda r: (-r["r_exact"], r["hive_when_no_tip"] if r["hive_when_no_tip"] is not None else 0.0))
     write_atomic(ROOT / "tune_results.json",
                  lambda f: json.dump({"source": src, "matches": len(items), "time": time.ctime(), "results": res}, f, indent=1))
-    rs = [r["r_hive_vs_tips"] for r in res]
+    rs = [r["r_exact"] for r in res]
     if not (np.isfinite(rs[0]) and rs[0] > 0 and rs[0] > min(rs)):
         raise RuntimeError(f"no config correlates with tips (best r={rs[0]}, all tied={rs[0] == min(rs)}); "
                            "best_params.json and final/ left unchanged")

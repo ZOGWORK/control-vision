@@ -1,6 +1,9 @@
 import sys, pickle, glob, json
 from pathlib import Path
-sys.path.insert(0, '../control-vision')
+from pathlib import Path as _P
+_HERE = _P(__file__).resolve()
+for _p in (_HERE.parents[2] / "control-vision", _HERE.parents[2], _HERE.parent):  # analytics-v1 copy, repo, scripts
+    sys.path.insert(0, str(_p))
 m = {(r['event'], r['label']): r for r in json.load(open('data/manifest.json'))}
 ok = tot = fin = 0
 for p in glob.glob('sync/*/*/overlay/*/*.pkl'):

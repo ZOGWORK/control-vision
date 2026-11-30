@@ -97,6 +97,8 @@ print("cell model", cell_weights if cell_model else "none (learned zones)", flus
 
 def fetch(r):
     clip = HERE / "clips" / f'{r["event"]}_{r["label"]}.mp4'
+    if clip.exists() and not cache_tagged(clip, source(r)):
+        clip.unlink()  # left by a killed run for another (or an unknown) manifest row: download again
     if not clip.exists():  # only complete downloads are renamed to `clip`
         part = clip.with_name(clip.stem + ".dl.mp4")
         end = r["end"] or r["t"] + 240
@@ -105,6 +107,7 @@ def fetch(r):
                         f"*{max(0, r['t'] - 3)}-{end + 5}", "-o", str(part),
                         f"https://www.youtube.com/watch?v={r['videoId']}"], check=True, timeout=1500)
         part.replace(clip)
+        tag_cache(clip, source(r))
     return clip
 
 

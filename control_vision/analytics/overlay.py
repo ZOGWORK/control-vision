@@ -65,6 +65,17 @@ def overlay_present(frame: np.ndarray) -> bool:
     return locate_overlay(frame) is not None
 
 
+def canon_timer(tm: str | None) -> str | None:
+    """OCR timer text as m:ss: "230", "02:30" and "2:30" are one reading; anything else unreadable (None)."""
+    if not tm:
+        return None
+    digits = tm.replace(":", "")
+    if not digits.isdigit() or not 3 <= len(digits) <= 4 or tm.count(":") > 1:
+        return None
+    m, ss = int(digits[:-2]), digits[-2:]
+    return f"{m}:{ss}" if int(ss) < 60 else None
+
+
 @dataclass
 class OverlaySample:
     t: float
@@ -121,25 +132,26 @@ class OverlayTimeline:
     def match_end(self) -> float | None:
         """Clip time when the on-screen timer reads 0:00 after counting down (end of teleop). The next readable timer
         sample must read 0:00 too (or there is none), so one misread digit mid-match does not end the match."""
-        zero = ("0:00", "00:00")
-        timed = [x for x in self.samples if x.timer]
+        timed = [(x.t, canon_timer(x.timer)) for x in self.samples]
+        timed = [(t, tm) for t, tm in timed if tm]
         seen_running = False
-        for i, x in enumerate(timed):
-            if x.timer not in zero:
+        for i, (t, tm) in enumerate(timed):
+            if tm != "0:00":
                 seen_running = True
-            elif seen_running and (i + 1 == len(timed) or timed[i + 1].timer in zero):
-                return x.t
+            elif seen_running and (i + 1 == len(timed) or timed[i + 1][1] == "0:00"):
+                return t
         return None
 
     def match_start(self) -> float | None:
         """Clip time when the timer first changes from its pre-match value (e.g. 2:30 -> 2:29)."""
         first = None
         for x in self.samples:
-            if not x.timer:
+            tm = canon_timer(x.timer)
+            if not tm:
                 continue
             if first is None:
-                first = x.timer
-            elif x.timer != first:
+                first = tm
+            elif tm != first:
                 return x.t
         return None
 
@@ -226,7 +238,7 @@ class OverlayReader:
                 return None
             return int(v)
         tm = self._read(frame, "timer", top, digits_only=False)
-        tm = re.sub(r"[^0-9:]", "", tm or "") or None
+        tm = canon_timer(re.sub(r"[^0-9:]", "", tm or ""))
         lt, rt, ls, rs = num("L_tips", 2), num("R_tips", 2), num("L_score", 3), num("R_score", 3)
         if left == "red":
             return OverlaySample(t, lt, rt, ls, rs, tm)

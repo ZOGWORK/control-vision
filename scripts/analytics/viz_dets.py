@@ -1,5 +1,8 @@
 import sys, cv2, numpy as np
-sys.path.insert(0, '../control-vision')
+from pathlib import Path as _P
+_HERE = _P(__file__).resolve()
+for _p in (_HERE.parents[2] / "control-vision", _HERE.parents[2], _HERE.parent):  # analytics-v1 copy, repo, scripts
+    sys.path.insert(0, str(_p))
 from control_vision.analytics.detect import load_detections
 dets, fps, size = load_detections(sys.argv[1]); t0, t1 = float(sys.argv[3]), float(sys.argv[4])
 c = cv2.VideoCapture(sys.argv[2]); c.set(cv2.CAP_PROP_POS_MSEC, t0 * 1000); ok, f = c.read()

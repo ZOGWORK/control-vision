@@ -106,6 +106,14 @@ class MatchEndTest(unittest.TestCase):
         tl = OverlayTimeline(True, [OverlaySample(float(i), None, None, None, None, x) for i, x in enumerate(timers)])
         self.assertEqual(tl.match_end(), 4.0)
 
+    def test_timer_reads_without_colon_or_with_leading_zero_are_one_form(self):
+        from control_vision.analytics.overlay import canon_timer
+        self.assertEqual([canon_timer(x) for x in ("230", "02:30", "2:30", "000", "0:00", "2:3", "7:75", "")],
+                         ["2:30", "2:30", "2:30", "0:00", "0:00", None, None, None])
+        timers = ["2:30", "02:30", "229", "1:00", "000", "0:00"]
+        tl = OverlayTimeline(True, [OverlaySample(float(i), None, None, None, None, x) for i, x in enumerate(timers)])
+        self.assertEqual((tl.match_start(), tl.match_end()), (2.0, 4.0))
+
 
 class SplitFlightTest(unittest.TestCase):
     def test_flight_lost_behind_the_hive_counts_once(self):

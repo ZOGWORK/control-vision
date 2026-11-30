@@ -1,5 +1,8 @@
 import sys, json, pickle
-sys.path.insert(0, '../control-vision'); sys.path.insert(0, 'scripts')
+from pathlib import Path as _P
+_HERE = _P(__file__).resolve()
+for _p in (_HERE.parents[2] / "control-vision", _HERE.parents[2], _HERE.parent):  # analytics-v1 copy, repo, scripts
+    sys.path.insert(0, str(_p))
 from control_vision.analytics import engine, report
 from analyze import analyze
 engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = [float(x) for x in sys.argv[3:6]] + [int(sys.argv[6])]
