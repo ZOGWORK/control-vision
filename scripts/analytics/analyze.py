@@ -67,9 +67,13 @@ if __name__ == "__main__":
             print(ev, lab, "FAILED", type(exc).__name__, exc)
             continue
         out = Path("reports") / ev / f"{lab}.json"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        from control_vision.analytics.io import write_atomic
-        write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
+        try:
+            out.parent.mkdir(parents=True, exist_ok=True)
+            from control_vision.analytics.io import write_atomic
+            write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
+        except OSError as exc:  # an unwritable report path fails this match only
+            print(ev, lab, "FAILED writing report", type(exc).__name__, exc)
+            continue
         ok += 1
         print(ev, lab, "zones", rep["target_zones"])
         for n, r in rep["robots"].items():

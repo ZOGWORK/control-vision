@@ -68,8 +68,8 @@ if not det.exists():
     tag_cache(det, det_tag, _st)
 t1 = time.time()
 cj.parent.mkdir(parents=True, exist_ok=True)
-if cj.exists() and not (cell_weights.exists() and cache_tagged(cj, cell_tag)):
-    cj.unlink()  # another clip or CELL weights file
+if cj.exists() and not cell_cache_ok:  # the same verdict as the early check (weights present, tag and content good)
+    cj.unlink()  # another clip or CELL weights file, or damaged
 cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") or None  # [] = damaged cache
 if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
     if not cell_weights.exists():

@@ -17,7 +17,7 @@ if _lock is None:
     sys.exit("another laptop_worker run is writing this folder")
 model = None  # loaded on the first clip without cached detections
 done_ok = n_clips = 0
-for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
+for clip in sorted(p for p in (ROOT / "clips").glob("*/*.mp4") if not p.name.endswith(".dl.mp4")):  # not partials
     ev, lab = clip.parent.name, clip.stem
     n_clips += 1
     det = OUT / "dets" / ev / f"{lab}.npz"; ov = OUT / "overlay" / ev / f"{lab}.pkl"

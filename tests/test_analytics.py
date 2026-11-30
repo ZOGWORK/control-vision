@@ -241,6 +241,12 @@ class EmptyArchiveTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 extract_tar_swap(buf.getvalue(), dst)
             self.assertTrue((dst / "reports" / "x.json").exists())
+            buf = _io.BytesIO()
+            with tarfile.open(fileobj=buf, mode="w") as t:  # only empty folders, as a mini with no results yet sends
+                ti = tarfile.TarInfo("reports"); ti.type = tarfile.DIRTYPE; t.addfile(ti)
+            with self.assertRaises(OSError):
+                extract_tar_swap(buf.getvalue(), dst)
+            self.assertTrue((dst / "reports" / "x.json").exists())
 
 
 class SwapLockReaderTest(unittest.TestCase):

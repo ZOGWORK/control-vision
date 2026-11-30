@@ -101,15 +101,13 @@ class RobotTracker:
         """Assign this frame's robot detections to slots; returns {detection index: slot name}."""
         idx = [i for i in d.of(ROBOT) if d.scores[i] >= self.conf]
         out: dict[int, str] = {}
+        # each detection's bumper colour once (an HSV scan per robot when the detections carry no colour)
+        if d.colour is not None:
+            ally = {i: {1: "red", 2: "blue"}.get(int(d.colour[i])) for i in idx}
+        else:
+            ally = {i: alliance_of(frame, d.boxes[i]) if frame is not None else None for i in idx}
         for alliance in ("red", "blue"):
-            cand = []
-            for i in idx:
-                if d.colour is not None:
-                    a = {1: "red", 2: "blue"}.get(int(d.colour[i]))
-                else:
-                    a = alliance_of(frame, d.boxes[i]) if frame is not None else None
-                if a == alliance:
-                    cand.append(i)
+            cand = [i for i in idx if ally[i] == alliance]
             slots = [s for s in self.slots.values() if s.alliance == alliance]
             if not cand:
                 continue

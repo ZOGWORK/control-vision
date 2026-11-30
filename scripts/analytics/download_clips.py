@@ -77,13 +77,17 @@ def get(r):
 
 
 # earlier runs' records stay while their clip is still on disk
+got = 0  # clips this run fetched or found
 done = {(r["event"], r["label"]): r for r in load_or(ROOT / "data" / "clips.json", json.load, [], "r")
         if isinstance(r, dict) and (ROOT / "clips" / str(r.get("event")) / f'{r.get("label")}.mp4').exists()}
 with ThreadPoolExecutor(8) as ex:
     for r, st in ex.map(get, pick):
         print(r["event"], r["label"], st, flush=True)
         if st in ("ok", "have"):
+            got += 1
             done[(r["event"], r["label"])] = r
             recs = list(done.values())
             write_atomic(ROOT / "data" / "clips.json", lambda f: json.dump(recs, f))
-print("done", len(done))
+print("done", len(done), "recorded;", got, "of", len(pick), "picked clips present")
+if pick and got == 0:  # every pick failed (no yt-dlp, no network): not a successful run
+    sys.exit(f"all {len(pick)} downloads failed")

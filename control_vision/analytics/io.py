@@ -205,8 +205,8 @@ def extract_tar_swap(data: bytes, dst: str | Path) -> None:
             x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=data)
             if x.returncode != 0:
                 raise OSError(f"tar exit {x.returncode}")
-            if not any(new.iterdir()):  # a valid but empty archive must not replace a copy with nothing
-                raise OSError("tar stream had no entries; previous copy kept")
+            if not any(p.is_file() for p in new.rglob("*")):  # no files (none, or only empty folders): not a copy
+                raise OSError("tar stream had no files; previous copy kept")
             _swap_dir(new, dst)
         finally:
             shutil.rmtree(new, ignore_errors=True)  # gone after a swap; leftover staging after any failure
