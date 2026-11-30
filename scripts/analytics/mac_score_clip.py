@@ -24,6 +24,8 @@ if "--out" in args:
     del args[k:k + 2]
 clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
 cell_weights = Path(args[5] if len(args) > 5 else Path.home() / "cv" / "cells-v1.pt")
+if not cell_weights.exists():
+    sys.exit(f"CELL weights not found: {cell_weights}")
 
 import cv2
 from ultralytics import YOLO

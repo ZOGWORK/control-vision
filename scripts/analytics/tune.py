@@ -19,6 +19,8 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
+from control_vision.analytics.io import load_or, write_atomic  # noqa: E402
+
 GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 0.12], "pts": [3, 4]}
 
 
@@ -71,7 +73,6 @@ def build_tracks(det: Path):
     for d in dets:
         an.step(d, None)
     an.finish()
-    from control_vision.analytics.io import write_atomic
     write_atomic(cache, lambda f: pickle.dump((an, size), f), "wb")
     return cache
 
@@ -82,9 +83,9 @@ def score_config(args):
     engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = params
     rows = []
     for cache, official, ovp in caches:
-        an, size = pickle.load(open(cache, "rb"))
+        an, size = pickle.load(open(cache, "rb"))  # validated by build_tracks
         an.rescore()
-        overlay = pickle.load(open(ovp, "rb")) if ovp and Path(ovp).exists() else None
+        overlay = load_or(ovp, pickle.load)  # a truncated overlay costs this match its tips, not the run
         rep = report.build_report(an, size[0], overlay)
         for a in ("red", "blue"):
             rows.append((official[a], rep["alliances"][a]["hive_shots"], rep["alliances"][a]["shots"]))
@@ -116,11 +117,12 @@ def main_once():
             continue
         ov = det.parents[2] / "overlay" / ev / f"{lab}.pkl"
         items.append((cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov)))
+    if not items:  # would score the grid on nothing and overwrite the tuned params with an arbitrary config
+        raise RuntimeError(f"no usable matches in sync/{src}; previous tune_results.json and best_params.json kept")
     configs = list(itertools.product(GRID["speed"], GRID["rise"], GRID["zone"], GRID["pts"]))
     with Pool(6) as pool:
         res = pool.map(score_config, [(items, c) for c in configs])
     res.sort(key=lambda r: -r["r_hive_vs_tips"])
-    from control_vision.analytics.io import write_atomic
     write_atomic(ROOT / "tune_results.json",
                  lambda f: json.dump({"source": src, "matches": len(items), "time": time.ctime(), "results": res}, f, indent=1))
     best = res[0]["params"]
@@ -133,14 +135,14 @@ def main_once():
     for cache, official, ovp in items:
         an, size = pickle.load(open(cache, "rb"))
         an.rescore()
-        overlay = pickle.load(open(ovp, "rb")) if Path(ovp).exists() else None
+        overlay = load_or(ovp, pickle.load)
         rep = report.build_report(an, size[0], overlay)
         det = Path(cache).with_suffix("").with_suffix(".npz")
         ev, lab = det.parent.name, det.stem
         rep["match"] = manifest[(ev, lab)]
         out = ROOT / "final" / ev / f"{lab}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
-        json.dump(rep, open(out, "w"), indent=1, default=float)
+        write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
     print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
 
 

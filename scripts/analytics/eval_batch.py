@@ -42,8 +42,12 @@ def sync():
             shutil.rmtree(new, ignore_errors=True)
             print(h, "SYNC FAILED (tar exit", x.returncode, ") - keeping the previous copy")
             continue
-        shutil.rmtree(dst, ignore_errors=True)
+        old = dst.with_name(h + ".old")
+        shutil.rmtree(old, ignore_errors=True)
+        if dst.exists():
+            dst.rename(old)
         new.rename(dst)
+        shutil.rmtree(old, ignore_errors=True)
         print(h, "synced", len(list((dst / "reports").glob("*/*.json"))), "reports")
 
 

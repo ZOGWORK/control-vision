@@ -38,7 +38,10 @@ class FrameDetections:
 def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s: float | None = None):
     """Yield (index, t, bgr) from a file or a camera index/URL."""
     import cv2
-    cap = cv2.VideoCapture(str(video) if not str(video).isdigit() else int(video))
+    camera = str(video).isdigit()
+    cap = cv2.VideoCapture(int(video) if camera else str(video))
+    if not cap.isOpened():
+        raise OSError(f"cannot open video {video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     if start_s:
         cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000)
@@ -58,6 +61,7 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
             idx += stride
         cap.release()
         return
+    n = 0
     while True:
         ok = cap.grab()
         if not ok:
@@ -69,9 +73,12 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
             ok, frame = cap.retrieve()
             if not ok:
                 break
+            n += 1
             yield idx, t, frame
         idx += 1
     cap.release()
+    if n == 0 and not camera and not start_s:  # opened but nothing decodes (codec missing, broken file)
+        raise OSError(f"no frames decoded from {video}")
 
 
 def video_fps(video: str | Path) -> float:

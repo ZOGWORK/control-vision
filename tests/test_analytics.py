@@ -8,7 +8,7 @@ from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
 from control_vision.analytics.io import write_atomic
-from control_vision.analytics.report import attribute_tips, classify_by_cells, learn_target_zones
+from control_vision.analytics.report import attribute_tips, build_report, classify_by_cells, learn_target_zones
 
 
 def shot(t_end, robot="R1", outcome="hive", alliance="red"):
@@ -26,9 +26,16 @@ class AttributeTipsTest(unittest.TestCase):
             self.assertEqual(tip["hive_shots_since_prev_tip"], 3)
 
     def test_merged_tips_count_their_shots_once_per_tip(self):
-        tips = attribute_tips([shot(10.0), shot(11.0), shot(12.0)], {"red": [(13.0, 1), (13.0, 1)]})
-        per_tip = sum(t["shots_since_prev_tip"] / t["levels_at_once"] for t in tips) / len(tips)
-        self.assertEqual(per_tip, 1.5)
+        an = MatchAnalyzer(30.0)
+        for t in (10.0, 11.0, 12.0):
+            s = shot(t)
+            s.path = [(t - 0.5, 150.0, 400.0), (t, 150.0, 150.0)]  # ends in the red CELL
+            an.shots.append(s)
+        # red counter 0 -> 2 in one sample at t=13: two tips from one window of 3 shots
+        ov = OverlayTimeline(True, [OverlaySample(float(t), 0 if t < 13 else 2, 0, None, None, None) for t in range(25)])
+        rep = build_report(an, 1920, ov, cell_track=[(float(t), [RED, BLUE]) for t in range(25)])
+        self.assertEqual(rep["robots"]["R1"]["tips"], 2)
+        self.assertEqual(rep["robots"]["R1"]["shots_per_tip"], 1.5)
 
     def test_misses_alone_credit_no_robot(self):
         shots = [shot(10.0, outcome="miss"), shot(11.0, outcome="miss")]
@@ -142,6 +149,13 @@ class WriteAtomicTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 write_atomic(path, boom)
             self.assertEqual(list(Path(d).iterdir()), [])
+
+
+class UnreadableVideoTest(unittest.TestCase):
+    def test_missing_file_raises(self):
+        from control_vision.analytics.detect import iter_frames
+        with self.assertRaises(OSError):
+            list(iter_frames("no-such-clip.mp4"))
 
 
 class TrailImageTest(unittest.TestCase):

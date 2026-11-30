@@ -110,4 +110,7 @@ for n, r in enumerate(mine):
         print(ev, lab, "FAILED", traceback.format_exc()[-600:], flush=True)
     finally:
         for p in [*clip.parent.glob(f"{ev}_{lab}.mp4*"), *clip.parent.glob(f"{ev}_{lab}.dl.mp4*")]:
-            p.unlink()
+            try:
+                p.unlink()
+            except OSError as exc:
+                print(ev, lab, "could not delete", p.name, exc, flush=True)

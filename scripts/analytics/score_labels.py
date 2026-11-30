@@ -79,7 +79,11 @@ def build(det):
             return str(out)
         except Exception:
             out.unlink()  # truncated by a killed run: rebuild
-    dets, fps, size = load_detections(det)
+    try:
+        dets, fps, size = load_detections(det)
+    except Exception as exc:  # truncated by a partial sync: skip this match
+        print("skip", det, type(exc).__name__, exc, flush=True)
+        return None
     an = MatchAnalyzer(fps)
     an.keep_tracks = True
     for d in dets:
@@ -118,9 +122,12 @@ def engine_report(ev, lab, params=None):
     if (ev, lab) not in _CACHE:
         _CACHE[(ev, lab)] = None
         for cache in ROOT.glob(f"sync/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl"):
-            an, size = pickle.load(open(cache, "rb"))
-            ov = cache.parents[2] / "overlay" / ev / f"{lab}.pkl"
-            overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
+            from control_vision.analytics.io import load_or
+            loaded = load_or(cache, pickle.load)
+            if loaded is None:
+                continue  # unreadable cache: try another host's copy, else the final/ report
+            an, size = loaded
+            overlay = load_or(cache.parents[2] / "overlay" / ev / f"{lab}.pkl", pickle.load)
             _CACHE[(ev, lab)] = (an, size, overlay)
             break
     if _CACHE[(ev, lab)] is not None:
@@ -174,7 +181,11 @@ def score(params=None, verbose=False, label_cells=False):
             continue
         L = json.load(open(lf))
         ev, lab = L["event"], L["label"]
-        rep = engine_report(ev, lab, params)
+        try:
+            rep = engine_report(ev, lab, params)
+        except Exception as exc:  # no readable cache or final report for this match
+            print("skip", ev, lab, type(exc).__name__, exc, flush=True)
+            continue
         if label_cells and L.get("cells"):
             cell_outcomes(rep["shots"], L["cells"])
         for w in L["windows"]:

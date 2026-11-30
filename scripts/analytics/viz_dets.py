@@ -12,4 +12,5 @@ for d in dets:
     for b, s, k in zip(d.boxes, d.scores, d.classes):
         if k == 0 or s < 0.15: continue
         cv2.circle(f, (int((b[0]+b[2])/2), int((b[1]+b[3])/2)), 3, colr, -1)
-cv2.imwrite(sys.argv[5], cv2.resize(f, (1280, 720)), [cv2.IMWRITE_JPEG_QUALITY, 75])
+if not cv2.imwrite(sys.argv[5], cv2.resize(f, (1280, 720)), [cv2.IMWRITE_JPEG_QUALITY, 75]):
+    sys.exit(f"could not write {sys.argv[5]}")

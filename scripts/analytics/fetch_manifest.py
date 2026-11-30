@@ -13,12 +13,17 @@ rows, dropped = [], []
 (ROOT / "events").mkdir(parents=True, exist_ok=True)
 for i, e in enumerate(todo):
     out = ROOT / "events" / f"{e['code']}.json"
+    if out.exists() and e["status"] == "live":
+        out.unlink()  # a live event's snapshot is missing its later matches and final scores
     if out.exists():
         try:
             json.load(open(out))
-        except ValueError:
-            print("corrupt cache, re-fetching", e["code"], file=sys.stderr)
-            out.unlink()
+        except (ValueError, OSError):
+            print("unreadable cache, re-fetching", e["code"], file=sys.stderr)
+            try:
+                out.unlink()
+            except OSError:
+                pass
     if not out.exists():
         for attempt in range(3):
             try:
