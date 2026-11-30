@@ -95,7 +95,7 @@ def held_timeline(an: MatchAnalyzer) -> dict[str, dict]:
     out = {}
     for name in an.robots.slots:
         ev = [(i.t, +1) for i in an.intakes if i.robot == name] + [(s.t_start, -1) for s in an.shots if s.robot == name]
-        ev.sort()
+        ev.sort(key=lambda e: (e[0], -e[1]))  # same frame: the intake first, so a grab-and-shoot is no phantom preload
         run, low = 0, 0
         for _, d in ev:
             run += d

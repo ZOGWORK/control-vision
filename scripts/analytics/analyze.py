@@ -70,5 +70,7 @@ if __name__ == "__main__":
         print(ev, lab, "zones", rep["target_zones"])
         for n, r in rep["robots"].items():
             print(" ", n, {k: v for k, v in r.items() if k != "held"}, "held max/end", r["held"]["max_held"], r["held"]["end_held"])
-    if sys.argv[1:] and ok == 0:
+    if not sys.argv[1:]:
+        sys.exit("usage: analyze.py DETS.npz [...] (no detections files given; nothing analysed)")
+    if ok == 0:
         sys.exit("no report written: every detections file failed")

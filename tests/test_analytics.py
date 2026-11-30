@@ -190,6 +190,17 @@ class PathlessShotTest(unittest.TestCase):
         self.assertEqual(s.outcome, "hive")
 
 
+class HeldTest(unittest.TestCase):
+    def test_intake_and_shot_in_one_frame_need_no_preload(self):
+        from control_vision.analytics.engine import Intake
+        from control_vision.analytics.report import held_timeline
+        an = MatchAnalyzer(30.0)
+        s = shot(10.5)
+        s.t_start = 10.0
+        an.shots, an.intakes = [s], [Intake("R1", "red", 10.0, "pollen", (0.0, 0.0))]
+        self.assertEqual(held_timeline(an)["R1"]["preload_inferred"], 0)
+
+
 class RobotSeedTest(unittest.TestCase):
     def test_robot_at_the_right_edge_seeds_a_slot(self):
         from control_vision.analytics.detect import FrameDetections
