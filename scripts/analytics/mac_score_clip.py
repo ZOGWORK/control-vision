@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.hive import detect_cells, parse_cell_track
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.io import load_or, load_overlay, write_atomic
+from control_vision.analytics.io import cache_tagged, load_or, load_overlay, tag_cache, write_atomic
 from analyze import analyze
 
 args = [a for a in sys.argv[1:]]
@@ -32,33 +32,46 @@ import cv2
 from ultralytics import YOLO
 
 t0 = time.time()
+src_tag = f"{clip.name} {clip.stat().st_size}" if clip.exists() else None  # caches must come from this very clip
 det = out / "dets" / f"{Path(weights).stem}-{imgsz}" / ev / f"{lab}.npz"  # keyed by the model that made it
 det.parent.mkdir(parents=True, exist_ok=True)
+if det.exists() and src_tag and not cache_tagged(det, src_tag):
+    det.unlink()  # made from another (or an untracked) clip: detect again
 if det.exists():
     try:
-        load_detections(det)
+        d0 = load_detections(det)[0]
+        usable = bool(d0) and d0[0].colour is not None
     except Exception:
-        det.unlink()  # unreadable cache: detect again
+        usable = False
+    if not usable:
+        det.unlink()  # unreadable or colourless cache: detect again
 if not det.exists():
     cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
     dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
     save_detections(dets, det, video_fps(clip), size)
+    tag_cache(det, src_tag)
 t1 = time.time()
 cj.parent.mkdir(parents=True, exist_ok=True)
+if cj.exists() and src_tag and not cache_tagged(cj, src_tag):
+    cj.unlink()
 cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") or None  # [] = damaged cache
 if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
     if not cell_weights.exists():
         sys.exit(f"CELL weights not found: {cell_weights}")
     track = detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps")
     write_atomic(cj, lambda f: json.dump(track, f))
+    tag_cache(cj, src_tag)
     cells = parse_cell_track(track)
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"
 ov.parent.mkdir(parents=True, exist_ok=True)
+if ov.exists() and src_tag and not cache_tagged(ov, src_tag):
+    ov.unlink()
 overlay = load_overlay(ov)
 if overlay is None:  # missing, unreadable or the wrong type: read it again
     overlay = read_overlay(clip, every_s=1.0)
     write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
+    tag_cache(ov, src_tag)
 rep = analyze(det, None, overlay, cells)
 rp = out / "reports" / ev / f"{lab}.json"
 rp.parent.mkdir(parents=True, exist_ok=True)

@@ -42,6 +42,7 @@ def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
 
 
 if __name__ == "__main__":
+    ok = 0
     for det in sys.argv[1:]:
         det = Path(det)
         ev, lab = det.parent.name, det.stem
@@ -59,6 +60,9 @@ if __name__ == "__main__":
         out.parent.mkdir(parents=True, exist_ok=True)
         from control_vision.analytics.io import write_atomic
         write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
+        ok += 1
         print(ev, lab, "zones", rep["target_zones"])
         for n, r in rep["robots"].items():
             print(" ", n, {k: v for k, v in r.items() if k != "held"}, "held max/end", r["held"]["max_held"], r["held"]["end_held"])
+    if sys.argv[1:] and ok == 0:
+        sys.exit("no report written: every detections file failed")

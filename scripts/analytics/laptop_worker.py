@@ -12,8 +12,10 @@ from ultralytics import YOLO
 import cv2
 OUT = ROOT / "sync" / "cv5" / "laptop"
 model = None  # loaded on the first clip without cached detections
+done_ok = n_clips = 0
 for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
     ev, lab = clip.parent.name, clip.stem
+    n_clips += 1
     det = OUT / "dets" / ev / f"{lab}.npz"; ov = OUT / "overlay" / ev / f"{lab}.pkl"
     try:
         t0 = time.time()
@@ -41,3 +43,6 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
         print(ev, lab, "FAILED", type(exc).__name__, exc, flush=True)
         continue
     print(ev, lab, f"{time.time()-t0:.0f}s", flush=True)
+    done_ok += 1
+if n_clips and done_ok == 0:
+    sys.exit(f"all {n_clips} clips failed")

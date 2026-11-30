@@ -39,6 +39,26 @@ def load_track_cache(path: str | Path | None):
     return None
 
 
+def tag_cache(path: str | Path, tag: str) -> None:
+    """Record what made a cache (model, source clip, input file version) in `<cache>.tag`."""
+    path = Path(path)
+    write_atomic(path.with_name(path.name + ".tag"), lambda f: f.write(tag))
+
+
+def cache_tagged(path: str | Path, tag: str, legacy: str | None = None) -> bool:
+    """False when `path` exists but was made from something other than `tag`. An untagged cache is taken to be
+    `legacy` when given (and tagged so), else treated as unknown and rejected."""
+    path = Path(path)
+    if not path.exists():
+        return True
+    t = path.with_name(path.name + ".tag")
+    if not t.exists():
+        if legacy is None:
+            return False
+        tag_cache(path, legacy)
+    return t.read_text().strip() == tag
+
+
 def restore_stranded(dst: str | Path) -> None:
     """If a swap was interrupted after moving `dst` aside to <dst>.old, put it back."""
     dst = Path(dst)

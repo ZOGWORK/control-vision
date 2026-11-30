@@ -7,8 +7,8 @@ from control_vision.analytics.engine import Intake, MatchAnalyzer, Shot, _neares
 from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
-from control_vision.analytics.io import (extract_tar_swap, load_or, load_overlay, load_track_cache,
-                                        restore_stranded, swap_dir, write_atomic)
+from control_vision.analytics.io import (cache_tagged, extract_tar_swap, load_or, load_overlay, load_track_cache,
+                                        restore_stranded, swap_dir, tag_cache, write_atomic)
 from control_vision.analytics.report import attribute_tips, build_report, classify_by_cells, learn_target_zones
 
 
@@ -228,6 +228,18 @@ class TarSwapTest(unittest.TestCase):
             self.assertIsInstance(load_overlay(p), OverlayTimeline)
             p.write_bytes(pickle.dumps((MatchAnalyzer(30.0), (1920, 1080))))
             self.assertIsNotNone(load_track_cache(p))
+
+    def test_cache_tags(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "det.npz"
+            self.assertTrue(cache_tagged(p, "v050.pt 960"))  # nothing cached yet
+            p.write_bytes(b"x")
+            self.assertFalse(cache_tagged(p, "v050.pt 960"))  # untagged, no legacy: unknown
+            self.assertTrue(cache_tagged(p, "v050.pt 960", legacy="v050.pt 960"))  # legacy, now tagged
+            self.assertFalse(cache_tagged(p, "v060.pt 960"))  # other weights
+            tag_cache(p, "v060.pt 960")
+            self.assertTrue(cache_tagged(p, "v060.pt 960"))
 
     def test_unreadable_cache_gives_default(self):
         import json

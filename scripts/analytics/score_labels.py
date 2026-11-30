@@ -289,3 +289,5 @@ if __name__ == "__main__":
     else:
         s, _ = score(p, a.verbose, a.label_cells)
         print(json.dumps(s, indent=1))
+        if not s["windows"]:
+            sys.exit("no labelled window was scored (no readable track caches: run --build)")

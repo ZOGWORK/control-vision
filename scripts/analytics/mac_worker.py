@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.io import load_or, load_overlay, write_atomic
+from control_vision.analytics.io import cache_tagged, load_or, load_overlay, tag_cache, write_atomic
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
@@ -59,23 +59,9 @@ if not mine:
     sys.exit("shard complete: every match has a report")
 det_tag = f"{Path(weights).name} {imgsz}"
 cell_tag = cell_weights.name
-
-
-def tag(path: Path, model: str) -> None:
-    """Record which model made a cache (`<cache>.model`), so a rerun with other weights does not mix models."""
-    write_atomic(path.with_name(path.name + ".model"), lambda f: f.write(model))
-
-
-def cache_from(path: Path, model: str) -> bool:
-    """False when `path` exists and was made by a different model. Caches from before tagging were all made by
-    v050.pt @960 and cells-v1.pt (the only models the minis have run with this layout) and are tagged as such."""
-    if not path.exists():
-        return True
-    t = path.with_name(path.name + ".model")
-    if not t.exists():
-        legacy = "cells-v1.pt" if path.suffix == ".json" else "v050.pt 960"
-        tag(path, legacy)
-    return t.read_text().strip() == model
+# caches from before tagging were all made by v050.pt @960 and cells-v1.pt (the only models the minis have run
+# with this layout)
+DET_LEGACY, CELL_LEGACY = "v050.pt 960", "cells-v1.pt"
 
 
 from ultralytics import YOLO
@@ -111,16 +97,19 @@ for n, r in enumerate(mine):
             futs.append(pool.submit(fetch, mine[n + 3]))
         det = HERE / "dets" / ev / f"{lab}.npz"
         det.parent.mkdir(parents=True, exist_ok=True)
-        if not cache_from(det, det_tag):
+        if not cache_tagged(det, det_tag, DET_LEGACY):
             det.unlink()  # made by other detector weights: detect again
         if det.exists():
             try:
-                load_detections(det)
+                d0 = load_detections(det)[0]
+                usable = bool(d0) and d0[0].colour is not None  # colours cannot be computed later without the clip
             except Exception:
-                det.unlink()  # unreadable cache: detect again
+                usable = False
+            if not usable:
+                det.unlink()  # unreadable or colourless cache: detect again
         cj = HERE / "cells" / ev / f"{lab}.json"
         cj.parent.mkdir(parents=True, exist_ok=True)
-        if cell_model is not None and not cache_from(cj, cell_tag):
+        if cell_model is not None and not cache_tagged(cj, cell_tag, CELL_LEGACY):
             cj.unlink()  # made by other CELL weights: detect again
         cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") if cell_model is not None else None
         cells = cells or None  # [] cannot come from detect_cells (it raises instead): a damaged or old cache
@@ -139,13 +128,13 @@ for n, r in enumerate(mine):
             cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
             dets = list(iter_detections(model, clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
             save_detections(dets, det, video_fps(clip), size)
-            tag(det, det_tag)
+            tag_cache(det, det_tag)
         t2 = time.time()
         if cell_model is not None:
             if cells is None:  # missing, unreadable, wrong-shaped or empty: run the CELL model
                 raw = detect_cells(cell_model, clip, every_s=1.0, device="mps")
                 write_atomic(cj, lambda f: json.dump(raw, f))
-                tag(cj, cell_tag)
+                tag_cache(cj, cell_tag)
                 cells = parse_cell_track(raw)
         t3 = time.time()
         if overlay is None:  # missing, unreadable or the wrong type: read the overlay again

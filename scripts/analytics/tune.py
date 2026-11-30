@@ -19,8 +19,8 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
-from control_vision.analytics.io import (extract_tar_swap, load_overlay, load_track_cache,  # noqa: E402
-                                        restore_stranded, swap_dir, write_atomic)
+from control_vision.analytics.io import (cache_tagged, extract_tar_swap, load_overlay,  # noqa: E402
+                                        load_track_cache, restore_stranded, swap_dir, tag_cache, write_atomic)
 
 GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 0.12], "pts": [3, 4]}
 
@@ -65,10 +65,12 @@ def _build_tracks(det: Path):
     # outside sync/, which every sync swaps wholesale; keyed by the synced file's path below sync/
     cache = ROOT / "track_cache" / det.relative_to(ROOT / "sync").with_suffix(".tracks.pkl")
     cache.parent.mkdir(parents=True, exist_ok=True)
+    st = det.stat()
+    version = f"{st.st_size} {int(st.st_mtime)}"  # tar keeps the mini's mtime: a re-detected file changes this
     if cache.exists():
-        if load_track_cache(cache) is not None:
+        if cache_tagged(cache, version) and load_track_cache(cache) is not None:
             return cache
-        cache.unlink()  # truncated or wrong-shaped: rebuild
+        cache.unlink()  # stale (detections changed), truncated or wrong-shaped: rebuild
     from control_vision.analytics.detect import load_detections
     from control_vision.analytics.engine import MatchAnalyzer
     try:
@@ -84,6 +86,7 @@ def _build_tracks(det: Path):
         an.step(d, None)
     an.finish()
     write_atomic(cache, lambda f: pickle.dump((an, size), f), "wb")
+    tag_cache(cache, version)
     return cache
 
 

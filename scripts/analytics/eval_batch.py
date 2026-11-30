@@ -20,8 +20,10 @@ HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
 
 
-def sync():
+def sync() -> int:
+    """Returns how many hosts synced."""
     from control_vision.analytics.io import extract_tar_swap
+    synced = 0
     for h, ip in HOSTS.items():
         dst = ROOT / "mac" / h
         try:
@@ -32,12 +34,15 @@ def sync():
                 raise OSError(f"ssh exit {p.returncode}")
             if not p.stdout:
                 print(h, "nothing to sync yet")
+                synced += 1  # reachable and up to date
                 continue
             extract_tar_swap(p.stdout, dst)  # a failed stream never touches the previous copy
         except (subprocess.TimeoutExpired, OSError) as exc:
             print(h, "SYNC FAILED -", exc, "- keeping the previous copy")
             continue
         print(h, "synced", len(list((dst / "reports").glob("*/*.json"))), "reports")
+        synced += 1
+    return synced
 
 
 def collect(reanalyze: bool):
@@ -103,8 +108,8 @@ def summarize(rows):
 
 
 if __name__ == "__main__":
-    if "--sync" in sys.argv:
-        sync()
+    if "--sync" in sys.argv and sync() == 0:
+        sys.exit("no host synced; not evaluating stale copies (eval_summary.json left unchanged)")
     rows = collect("--reanalyze" in sys.argv)
     if not rows:  # keep the last good eval_summary.json and say so
         sys.exit("no usable reports collected; eval_summary.json left unchanged")
