@@ -55,7 +55,8 @@ def collect(reanalyze: bool):
                 from analyze import analyze
                 from control_vision.analytics.hive import parse_cell_track
                 from control_vision.analytics.io import load_or
-                overlay = load_or(base / "overlay" / ev / f"{lab}.pkl", pickle.load)  # damaged: score without it
+                from control_vision.analytics.io import load_overlay
+                overlay = load_overlay(base / "overlay" / ev / f"{lab}.pkl")  # damaged or wrong type: score without it
                 cells = load_or(base / "cells" / ev / f"{lab}.json", lambda f: parse_cell_track(json.load(f)), mode="r")
                 rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay, cells)
             else:

@@ -46,7 +46,8 @@ if __name__ == "__main__":
         det = Path(det)
         ev, lab = det.parent.name, det.stem
         from control_vision.analytics.io import load_or
-        overlay = load_or(Path("overlay") / ev / f"{lab}.pkl", pickle.load)  # unreadable: no overlay, not no run
+        from control_vision.analytics.io import load_overlay
+        overlay = load_overlay(Path("overlay") / ev / f"{lab}.pkl")  # unreadable: no overlay, not no run
         from control_vision.analytics.hive import parse_cell_track
         cells = load_or(Path("cells") / ev / f"{lab}.json", lambda f: parse_cell_track(json.load(f)), mode="r")
         try:

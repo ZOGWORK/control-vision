@@ -7,7 +7,8 @@ from control_vision.analytics.engine import Intake, MatchAnalyzer, Shot, _neares
 from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
-from control_vision.analytics.io import extract_tar_swap, load_or, restore_stranded, swap_dir, write_atomic
+from control_vision.analytics.io import (extract_tar_swap, load_or, load_overlay, load_track_cache,
+                                        restore_stranded, swap_dir, write_atomic)
 from control_vision.analytics.report import attribute_tips, build_report, classify_by_cells, learn_target_zones
 
 
@@ -214,6 +215,19 @@ class TarSwapTest(unittest.TestCase):
             swap_dir(new, Path(d) / "final")
             self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["final"])
             self.assertTrue((Path(d) / "final" / "s.json").exists())
+
+    def test_wrong_typed_caches_give_none(self):
+        import pickle
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "x.pkl"
+            p.write_bytes(pickle.dumps({"not": "an overlay"}))
+            self.assertIsNone(load_overlay(p))
+            self.assertIsNone(load_track_cache(p))
+            p.write_bytes(pickle.dumps(OverlayTimeline(True, [])))
+            self.assertIsInstance(load_overlay(p), OverlayTimeline)
+            p.write_bytes(pickle.dumps((MatchAnalyzer(30.0), (1920, 1080))))
+            self.assertIsNotNone(load_track_cache(p))
 
     def test_unreadable_cache_gives_default(self):
         import json

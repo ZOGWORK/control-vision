@@ -19,7 +19,8 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
-from control_vision.analytics.io import extract_tar_swap, load_or, restore_stranded, swap_dir, write_atomic  # noqa: E402
+from control_vision.analytics.io import (extract_tar_swap, load_overlay, load_track_cache,  # noqa: E402
+                                        restore_stranded, swap_dir, write_atomic)
 
 GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 0.12], "pts": [3, 4]}
 
@@ -65,11 +66,9 @@ def _build_tracks(det: Path):
     cache = ROOT / "track_cache" / det.relative_to(ROOT / "sync").with_suffix(".tracks.pkl")
     cache.parent.mkdir(parents=True, exist_ok=True)
     if cache.exists():
-        try:
-            pickle.load(open(cache, "rb"))
+        if load_track_cache(cache) is not None:
             return cache
-        except Exception:
-            cache.unlink()  # truncated by a killed run: rebuild
+        cache.unlink()  # truncated or wrong-shaped: rebuild
     from control_vision.analytics.detect import load_detections
     from control_vision.analytics.engine import MatchAnalyzer
     try:
@@ -94,9 +93,12 @@ def score_config(args):
     engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = params
     rows = []
     for cache, official, ovp in caches:
-        an, size = pickle.load(open(cache, "rb"))  # validated by build_tracks
+        loaded = load_track_cache(cache)
+        if loaded is None:
+            continue  # damaged since build_tracks accepted it: skip this match
+        an, size = loaded
         an.rescore()
-        overlay = load_or(ovp, pickle.load)  # a truncated overlay costs this match its tips, not the run
+        overlay = load_overlay(ovp)  # a damaged overlay costs this match its tips, not the run
         rep = report.build_report(an, size[0], overlay)
         for a in ("red", "blue"):
             rows.append((official[a], rep["alliances"][a]["hive_shots"], rep["alliances"][a]["shots"]))
@@ -148,9 +150,12 @@ def main_once():
     from control_vision.analytics import engine, report
     engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = best
     for cache, official, ovp in items:
-        an, size = pickle.load(open(cache, "rb"))
+        loaded = load_track_cache(cache)
+        if loaded is None:
+            continue
+        an, size = loaded
         an.rescore()
-        overlay = load_or(ovp, pickle.load)
+        overlay = load_overlay(ovp)
         rep = report.build_report(an, size[0], overlay)
         det = Path(cache).with_suffix("").with_suffix(".npz")
         ev, lab = det.parent.name, det.stem

@@ -12,9 +12,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_vision sits next to this file
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
-from control_vision.analytics.overlay import OverlayTimeline, read_overlay
+from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.io import load_or, write_atomic
+from control_vision.analytics.io import load_or, load_overlay, write_atomic
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
@@ -99,9 +99,7 @@ for n, r in enumerate(mine):
         cells = cells or None  # [] cannot come from detect_cells (it raises instead): a damaged or old cache
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
         ov.parent.mkdir(parents=True, exist_ok=True)
-        overlay = load_or(ov, pickle.load)
-        if not isinstance(overlay, OverlayTimeline):
-            overlay = None  # unreadable or not an overlay timeline: read it again
+        overlay = load_overlay(ov)  # None if unreadable or not an overlay timeline: read it again below
         try:
             fut.result()
         except Exception:

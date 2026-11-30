@@ -37,7 +37,10 @@ def cell_track(ev, lab):
     if cache.exists():
         try:
             from control_vision.analytics.hive import parse_cell_track
-            return parse_cell_track(json.load(open(cache)))
+            tr = parse_cell_track(json.load(open(cache)))
+            if tr:
+                return tr
+            cache.unlink()  # [] cannot come from detect_cells (it raises instead): a damaged or old cache
         except (ValueError, TypeError, KeyError, IndexError):
             cache.unlink()  # truncated or wrong-shaped: detect again
     from control_vision.analytics.hive import detect_cells
@@ -85,11 +88,10 @@ def _build(det):
     out = ROOT / "track_cache" / Path(det).resolve().relative_to((ROOT / "sync").resolve()).with_suffix(f".{TRACKS}.pkl")
     out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists():
-        try:
-            pickle.load(open(out, "rb"))
+        from control_vision.analytics.io import load_track_cache
+        if load_track_cache(out) is not None:
             return str(out)
-        except Exception:
-            out.unlink()  # truncated by a killed run: rebuild
+        out.unlink()  # truncated or wrong-shaped: rebuild
     try:
         dets, fps, size = load_detections(det)
     except Exception as exc:  # truncated by a partial sync: skip this match
@@ -139,14 +141,13 @@ def engine_report(ev, lab, params=None):
         _CACHE[(ev, lab)] = None
         for cache in ROOT.glob(f"track_cache/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl"):
             from control_vision.analytics.io import load_or
-            loaded = load_or(cache, pickle.load)
-            try:
-                an, size = loaded
-                an.rescore
-            except (TypeError, ValueError, AttributeError):
+            from control_vision.analytics.io import load_overlay, load_track_cache
+            loaded = load_track_cache(cache)
+            if loaded is None:
                 continue  # unreadable or wrong-shaped cache: try another host's copy, else the final/ report
+            an, size = loaded
             host = cache.parents[2].name
-            overlay = load_or(ROOT / "sync" / "cv5" / host / "overlay" / ev / f"{lab}.pkl", pickle.load)
+            overlay = load_overlay(ROOT / "sync" / "cv5" / host / "overlay" / ev / f"{lab}.pkl")
             _CACHE[(ev, lab)] = (an, size, overlay)
             break
     if _CACHE[(ev, lab)] is not None:

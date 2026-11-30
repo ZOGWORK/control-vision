@@ -12,8 +12,8 @@ sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_v
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.overlay import OverlayTimeline, read_overlay
-from control_vision.analytics.io import load_or, write_atomic
+from control_vision.analytics.overlay import read_overlay
+from control_vision.analytics.io import load_or, load_overlay, write_atomic
 from analyze import analyze
 
 args = [a for a in sys.argv[1:]]
@@ -55,14 +55,14 @@ if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"
 ov.parent.mkdir(parents=True, exist_ok=True)
-overlay = load_or(ov, pickle.load)
-if not isinstance(overlay, OverlayTimeline):  # missing, unreadable or the wrong type: read it again
+overlay = load_overlay(ov)
+if overlay is None:  # missing, unreadable or the wrong type: read it again
     overlay = read_overlay(clip, every_s=1.0)
     write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
 rep = analyze(det, None, overlay, cells)
 rp = out / "reports" / ev / f"{lab}.json"
 rp.parent.mkdir(parents=True, exist_ok=True)
-json.dump(rep, open(rp, "w"), indent=1, default=float)
+write_atomic(rp, lambda f: json.dump(rep, f, indent=1, default=float))
 n_cells = sum(len(cs) for _, cs in cells)
 print(ev, lab, f"det {t1-t0:.0f}s cells {t2-t1:.0f}s ({len(cells)} samples, {n_cells} boxes) "
       f"total {time.time()-t0:.0f}s shots {len(rep['shots'])}", flush=True)

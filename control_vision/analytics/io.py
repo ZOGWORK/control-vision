@@ -18,6 +18,25 @@ def load_or(path: str | Path | None, loader: Callable[[Any], Any], default: Any 
         return default
 
 
+def load_overlay(path: str | Path | None):
+    """A cached OverlayTimeline, or None when it is missing, unreadable or not an overlay timeline (older or copied
+    files), so callers score without tips instead of failing."""
+    import pickle
+    from .overlay import OverlayTimeline
+    tl = load_or(path, pickle.load)
+    return tl if isinstance(tl, OverlayTimeline) else None
+
+
+def load_track_cache(path: str | Path | None):
+    """A cached (MatchAnalyzer, size) pair, or None when it is missing, unreadable or the wrong shape."""
+    import pickle
+    from .engine import MatchAnalyzer
+    obj = load_or(path, pickle.load)
+    if isinstance(obj, tuple) and len(obj) == 2 and isinstance(obj[0], MatchAnalyzer):
+        return obj
+    return None
+
+
 def restore_stranded(dst: str | Path) -> None:
     """If a swap was interrupted after moving `dst` aside to <dst>.old, put it back."""
     dst = Path(dst)

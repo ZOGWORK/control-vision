@@ -43,27 +43,43 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
     if not cap.isOpened():
         raise OSError(f"cannot open video {video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    first = int(round(start_s * fps))  # index of the first frame to yield
+    idx = 0
+
+    def restart():  # a seek the container refused: decode from the first frame and count up honestly
+        nonlocal cap, idx
+        cap.release()
+        cap = cv2.VideoCapture(str(video))
+        idx = 0
+
     if start_s:
-        cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000)
-    idx = int(round(start_s * fps))
-    if stride >= 300 and not str(video).isdigit() and int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) > 0:
+        if not camera and cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000):
+            idx = first
+        elif not camera:
+            restart()
+    if stride >= 300 and not camera and int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) > 0:
         # sparse sampling: seeking beats decoding every frame
-        n, got = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0), 0
-        while idx < n:
-            t = idx / fps
+        n, got, i, refused = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0), 0, first, False
+        while i < n:
+            t = i / fps
             if end_s is not None and t > end_s:
                 break
-            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            if not cap.set(cv2.CAP_PROP_POS_FRAMES, i):
+                refused = True  # continue below by decoding sequentially from the start, yielding from frame i on
+                restart()
+                first = i
+                break
             ok, frame = cap.read()
             if not ok:
                 break
             got += 1
-            yield idx, t, frame
-            idx += stride
-        cap.release()
-        if got == 0 and not start_s:
-            raise OSError(f"no frames decoded from {video}")
-        return
+            yield i, t, frame
+            i += stride
+        if not refused:
+            cap.release()
+            if got == 0 and not start_s:
+                raise OSError(f"no frames decoded from {video}")
+            return
     n = 0
     while True:
         ok = cap.grab()
@@ -72,7 +88,7 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
         t = idx / fps
         if end_s is not None and t > end_s:
             break
-        if (idx % stride) == 0:
+        if idx >= first and (idx % stride) == 0:
             ok, frame = cap.retrieve()
             if not ok:
                 break
