@@ -117,6 +117,9 @@ def _build(det):
     except Exception as exc:  # truncated by a partial sync: skip this match
         print("skip", det, type(exc).__name__, exc, flush=True)
         return None
+    if not dets or dets[0].colour is None:  # no bumper colours: no robot slot could ever start (as tune.py skips)
+        print("skip", det, "no detections or no colour column", flush=True)
+        return None
     an = MatchAnalyzer(fps)
     an.keep_tracks = True
     for d in dets:
