@@ -59,7 +59,6 @@ def collect(reanalyze: bool, hosts=None):
         m = manifest.get((ev, lab))
         if not m or (ev, lab) in seen:  # a match on two minis (re-run, reassigned shard) counts once
             continue
-        seen.add((ev, lab))
         try:
             if reanalyze:
                 from analyze import analyze
@@ -91,6 +90,7 @@ def collect(reanalyze: bool, hosts=None):
         except Exception as exc:  # one corrupt or old-format file must not sink the whole evaluation
             print("skip", ev, lab, type(exc).__name__, exc)
             continue
+        seen.add((ev, lab))  # only a copy that scored: a corrupt first copy leaves the match to the next host's
         rows += new_rows
     return rows
 

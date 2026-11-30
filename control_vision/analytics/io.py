@@ -40,8 +40,8 @@ def load_track_cache(path: str | Path | None):
 
 
 def _stamp(path: Path) -> str:
-    st = path.stat()
-    return f"{st.st_size} {int(st.st_mtime)}"
+    st = path.stat()  # nanosecond mtime: a same-size rewrite within one second still changes it
+    return f"{st.st_size} {st.st_mtime_ns}"
 
 
 def tag_cache(path: str | Path, tag: str) -> None:
