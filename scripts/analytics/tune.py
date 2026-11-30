@@ -19,7 +19,7 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
-from control_vision.analytics.io import extract_tar_swap, load_or, write_atomic  # noqa: E402
+from control_vision.analytics.io import extract_tar_swap, load_or, restore_stranded, swap_dir, write_atomic  # noqa: E402
 
 GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 0.12], "pts": [3, 4]}
 
@@ -52,7 +52,15 @@ def sync():
 
 
 def build_tracks(det: Path):
-    """Run the tracker once and cache the analyzer (with its finished ball tracks)."""
+    """Run the tracker once and cache the analyzer (with its finished ball tracks); None if that match fails."""
+    try:
+        return _build_tracks(det)
+    except Exception as exc:  # a file that loads but breaks tracking must not end the whole run
+        print("skip", det, type(exc).__name__, exc, flush=True)
+        return None
+
+
+def _build_tracks(det: Path):
     # outside sync/, which every sync swaps wholesale; keyed by the synced file's path below sync/
     cache = ROOT / "track_cache" / det.relative_to(ROOT / "sync").with_suffix(".tracks.pkl")
     cache.parent.mkdir(parents=True, exist_ok=True)
@@ -135,6 +143,7 @@ def main_once():
     best = res[0]["params"]
     # final per-match reports with the best params
     import shutil
+    restore_stranded(ROOT / "final")
     shutil.rmtree(ROOT / "final.new", ignore_errors=True)
     from control_vision.analytics import engine, report
     engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = best
@@ -150,16 +159,13 @@ def main_once():
         out = ROOT / "final.new" / ev / f"{lab}.json"  # staged: final/ and best_params.json change together
         out.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
-    shutil.rmtree(ROOT / "final.old", ignore_errors=True)
-    if (ROOT / "final").exists():
-        (ROOT / "final").rename(ROOT / "final.old")
-    (ROOT / "final.new").rename(ROOT / "final")
-    shutil.rmtree(ROOT / "final.old", ignore_errors=True)
-    # best_params.json is published right after the swap; every final report also records its own tune_params, so a
-    # kill between the two never leaves a report whose params are unknown
-    write_atomic(ROOT / "best_params.json", lambda f: json.dump(
+    # best_params.json is staged inside final.new, so the reports and the params that made them swap in together
+    write_atomic(ROOT / "final.new" / "best_params.json", lambda f: json.dump(
         {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
          "objective": res[0]}, f, indent=1))
+    swap_dir(ROOT / "final.new", ROOT / "final")
+    # top-level copy for older readers; final/best_params.json is the one that always matches final/
+    shutil.copyfile(ROOT / "final" / "best_params.json", ROOT / "best_params.json")
     print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
 
 

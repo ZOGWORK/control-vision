@@ -81,7 +81,9 @@ def build(det):
 def _build(det):
     from control_vision.analytics.detect import load_detections
     from control_vision.analytics.engine import MatchAnalyzer
-    out = Path(det).with_suffix(f".{TRACKS}.pkl")
+    # outside sync/, which tune swaps wholesale on every sync
+    out = ROOT / "track_cache" / Path(det).resolve().relative_to((ROOT / "sync").resolve()).with_suffix(f".{TRACKS}.pkl")
+    out.parent.mkdir(parents=True, exist_ok=True)
     if out.exists():
         try:
             pickle.load(open(out, "rb"))
@@ -135,13 +137,16 @@ def engine_report(ev, lab, params=None):
         engine.REQUIRE_OWNER = bool(params[5]) if len(params) > 5 else ENGINE_DEFAULTS[1]
     if (ev, lab) not in _CACHE:
         _CACHE[(ev, lab)] = None
-        for cache in ROOT.glob(f"sync/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl"):
+        for cache in ROOT.glob(f"track_cache/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl"):
             from control_vision.analytics.io import load_or
             loaded = load_or(cache, pickle.load)
-            if loaded is None:
-                continue  # unreadable cache: try another host's copy, else the final/ report
-            an, size = loaded
-            overlay = load_or(cache.parents[2] / "overlay" / ev / f"{lab}.pkl", pickle.load)
+            try:
+                an, size = loaded
+                an.rescore
+            except (TypeError, ValueError, AttributeError):
+                continue  # unreadable or wrong-shaped cache: try another host's copy, else the final/ report
+            host = cache.parents[2].name
+            overlay = load_or(ROOT / "sync" / "cv5" / host / "overlay" / ev / f"{lab}.pkl", pickle.load)
             _CACHE[(ev, lab)] = (an, size, overlay)
             break
     if _CACHE[(ev, lab)] is not None:
@@ -260,7 +265,8 @@ if __name__ == "__main__":
     if a.params:
         p = tuple(float(v) for v in a.params.split(","))
     else:  # the current weak-supervision best
-        b = json.load(open(ROOT / "best_params.json"))
+        pf = ROOT / "final" / "best_params.json"  # swapped in with final/, so it matches those reports
+        b = json.load(open(pf if pf.exists() else ROOT / "best_params.json"))
         p = (b["MIN_SHOT_SPEED_FPS"], b["MIN_RISE_DIAM"], b["ZONE_RADIUS_FRAC"], b["MIN_FLIGHT_PTS"],
              b.get("MIN_LAUNCH_ANGLE_DEG", ENGINE_DEFAULTS[0]), int(b.get("REQUIRE_OWNER", ENGINE_DEFAULTS[1])))
     p = (p[0], p[1], p[2], int(p[3])) + tuple(p[4:])

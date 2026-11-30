@@ -12,7 +12,7 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_vision sits next to this file
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
-from control_vision.analytics.overlay import read_overlay
+from control_vision.analytics.overlay import OverlayTimeline, read_overlay
 from control_vision.analytics.hive import detect_cells, parse_cell_track
 from control_vision.analytics.io import load_or, write_atomic
 from analyze import analyze
@@ -86,8 +86,6 @@ for n, r in enumerate(mine):
         fut = futs[n]
         if n + 3 < len(mine):
             futs.append(pool.submit(fetch, mine[n + 3]))
-        fut.result()
-        t1 = time.time()
         det = HERE / "dets" / ev / f"{lab}.npz"
         det.parent.mkdir(parents=True, exist_ok=True)
         if det.exists():
@@ -95,26 +93,35 @@ for n, r in enumerate(mine):
                 load_detections(det)
             except Exception:
                 det.unlink()  # unreadable cache: detect again
+        cj = HERE / "cells" / ev / f"{lab}.json"
+        cj.parent.mkdir(parents=True, exist_ok=True)
+        cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") if cell_model is not None else None
+        cells = cells or None  # [] cannot come from detect_cells (it raises instead): a damaged or old cache
+        ov = HERE / "overlay" / ev / f"{lab}.pkl"
+        ov.parent.mkdir(parents=True, exist_ok=True)
+        overlay = load_or(ov, pickle.load)
+        if not isinstance(overlay, OverlayTimeline):
+            overlay = None  # unreadable or not an overlay timeline: read it again
+        try:
+            fut.result()
+        except Exception:
+            if not (det.exists() and (cell_model is None or cells) and overlay is not None):
+                raise
+            print(ev, lab, "download failed, every cache present: scoring from caches", flush=True)
+        t1 = time.time()
         if not det.exists():
             import cv2
             cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
             dets = list(iter_detections(model, clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
             save_detections(dets, det, video_fps(clip), size)
         t2 = time.time()
-        cells = None
         if cell_model is not None:
-            cj = HERE / "cells" / ev / f"{lab}.json"
-            cj.parent.mkdir(parents=True, exist_ok=True)
-            cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r")
-            if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
+            if cells is None:  # missing, unreadable, wrong-shaped or empty: run the CELL model
                 raw = detect_cells(cell_model, clip, every_s=1.0, device="mps")
                 write_atomic(cj, lambda f: json.dump(raw, f))
                 cells = parse_cell_track(raw)
         t3 = time.time()
-        ov = HERE / "overlay" / ev / f"{lab}.pkl"
-        ov.parent.mkdir(parents=True, exist_ok=True)
-        overlay = load_or(ov, pickle.load)
-        if overlay is None:  # missing or unreadable: read the overlay again
+        if overlay is None:  # missing, unreadable or the wrong type: read the overlay again
             overlay = read_overlay(clip, every_s=1.0)
             write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
         rep = analyze(det, None, overlay, cells)

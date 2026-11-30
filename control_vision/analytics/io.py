@@ -18,29 +18,49 @@ def load_or(path: str | Path | None, loader: Callable[[Any], Any], default: Any 
         return default
 
 
+def restore_stranded(dst: str | Path) -> None:
+    """If a swap was interrupted after moving `dst` aside to <dst>.old, put it back."""
+    dst = Path(dst)
+    old = dst.with_name(dst.name + ".old")
+    if old.exists() and not dst.exists():
+        old.rename(dst)
+
+
+def swap_dir(new: str | Path, dst: str | Path) -> None:
+    """Replace directory `dst` with `new`. The previous copy waits at <dst>.old until `new` is in place, and
+    restore_stranded() recovers it if the process dies in between."""
+    import shutil
+    new, dst = Path(new), Path(dst)
+    old = dst.with_name(dst.name + ".old")
+    restore_stranded(dst)
+    shutil.rmtree(old, ignore_errors=True)
+    if old.exists():
+        raise OSError(f"cannot clear {old}")
+    if dst.exists():
+        dst.rename(old)
+    new.rename(dst)
+    shutil.rmtree(old, ignore_errors=True)
+
+
 def extract_tar_swap(data: bytes, dst: str | Path) -> None:
     """Extract a tar stream beside `dst` and swap it in only when extraction succeeded. Raises on failure, leaving
     the previous `dst` in place. A copy stranded at <dst>.old by an interrupted earlier swap is restored first."""
     import shutil
     import subprocess
     dst = Path(dst)
-    new, old = dst.with_name(dst.name + ".new"), dst.with_name(dst.name + ".old")
-    if old.exists() and not dst.exists():
-        old.rename(dst)
+    new = dst.with_name(dst.name + ".new")
+    restore_stranded(dst)
     shutil.rmtree(new, ignore_errors=True)
     new.mkdir(parents=True)
     x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=data)
     if x.returncode != 0:
         shutil.rmtree(new, ignore_errors=True)
         raise OSError(f"tar exit {x.returncode}")
-    shutil.rmtree(old, ignore_errors=True)
-    if old.exists():
+    try:
+        swap_dir(new, dst)
+    except OSError:
         shutil.rmtree(new, ignore_errors=True)
-        raise OSError(f"cannot clear {old}")
-    if dst.exists():
-        dst.rename(old)
-    new.rename(dst)
-    shutil.rmtree(old, ignore_errors=True)
+        raise
 
 
 def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w") -> None:

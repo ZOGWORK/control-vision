@@ -28,8 +28,11 @@ def sync():
             p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
                                 "cd ~/cv5 && d=$(ls -d reports dets overlay cells 2>/dev/null); if [ -n \"$d\" ]; then tar cf - $d; fi"],
                                capture_output=True, timeout=900)
-            if p.returncode != 0 or not p.stdout:
+            if p.returncode != 0:
                 raise OSError(f"ssh exit {p.returncode}")
+            if not p.stdout:
+                print(h, "nothing to sync yet")
+                continue
             extract_tar_swap(p.stdout, dst)  # a failed stream never touches the previous copy
         except (subprocess.TimeoutExpired, OSError) as exc:
             print(h, "SYNC FAILED -", exc, "- keeping the previous copy")

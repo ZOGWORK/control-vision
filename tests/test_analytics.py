@@ -7,7 +7,7 @@ from control_vision.analytics.engine import Intake, MatchAnalyzer, Shot, _neares
 from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
-from control_vision.analytics.io import extract_tar_swap, load_or, write_atomic
+from control_vision.analytics.io import extract_tar_swap, load_or, restore_stranded, swap_dir, write_atomic
 from control_vision.analytics.report import attribute_tips, build_report, classify_by_cells, learn_target_zones
 
 
@@ -199,6 +199,21 @@ class TarSwapTest(unittest.TestCase):
                 extract_tar_swap(b"not a tar stream", dst)
             self.assertEqual((dst / "keep.txt").read_text(), "good")
             self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["amelia"])
+
+    def test_interrupted_swap_is_restored(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            old = Path(d) / "final.old"
+            old.mkdir()
+            (old / "r.json").write_text("{}")
+            restore_stranded(Path(d) / "final")  # killed after final -> final.old, before final.new -> final
+            self.assertTrue((Path(d) / "final" / "r.json").exists())
+            new = Path(d) / "final.new"
+            new.mkdir()
+            (new / "s.json").write_text("{}")
+            swap_dir(new, Path(d) / "final")
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["final"])
+            self.assertTrue((Path(d) / "final" / "s.json").exists())
 
     def test_unreadable_cache_gives_default(self):
         import json

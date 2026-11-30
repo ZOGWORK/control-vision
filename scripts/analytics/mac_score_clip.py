@@ -10,9 +10,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_vision sits next to this file
 sys.path.insert(0, str(HERE))
-from control_vision.analytics.detect import iter_detections, save_detections, video_fps
+from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.overlay import read_overlay
+from control_vision.analytics.overlay import OverlayTimeline, read_overlay
 from control_vision.analytics.io import load_or, write_atomic
 from analyze import analyze
 
@@ -34,13 +34,18 @@ from ultralytics import YOLO
 t0 = time.time()
 det = out / "dets" / f"{Path(weights).stem}-{imgsz}" / ev / f"{lab}.npz"  # keyed by the model that made it
 det.parent.mkdir(parents=True, exist_ok=True)
+if det.exists():
+    try:
+        load_detections(det)
+    except Exception:
+        det.unlink()  # unreadable cache: detect again
 if not det.exists():
     cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
     dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
     save_detections(dets, det, video_fps(clip), size)
 t1 = time.time()
 cj.parent.mkdir(parents=True, exist_ok=True)
-cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r")
+cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") or None  # [] = damaged cache
 if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
     if not cell_weights.exists():
         sys.exit(f"CELL weights not found: {cell_weights}")
@@ -50,10 +55,10 @@ if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"
 ov.parent.mkdir(parents=True, exist_ok=True)
-if not ov.exists():
-    tl = read_overlay(clip, every_s=1.0)
-    write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
-overlay = pickle.load(open(ov, "rb"))
+overlay = load_or(ov, pickle.load)
+if not isinstance(overlay, OverlayTimeline):  # missing, unreadable or the wrong type: read it again
+    overlay = read_overlay(clip, every_s=1.0)
+    write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
 rep = analyze(det, None, overlay, cells)
 rp = out / "reports" / ev / f"{lab}.json"
 rp.parent.mkdir(parents=True, exist_ok=True)
