@@ -152,16 +152,17 @@ class OverlayTimeline:
         return None
 
     def match_start(self) -> float | None:
-        """Clip time when the timer first changes from its pre-match value (e.g. 2:30 -> 2:29)."""
-        first = None
-        for x in self.samples:
-            tm = canon_timer(x.timer)
-            if not tm:
-                continue
-            if first is None:
-                first = tm
-            elif tm != first:
-                return x.t
+        """Clip time when the timer first changes from its pre-match value (e.g. 2:30 -> 2:29). The next readable
+        timer sample must differ from the pre-match value too (or there is none), so one misread during a long
+        pre-match does not start the match early."""
+        timed = [(x.t, canon_timer(x.timer)) for x in self.samples]
+        timed = [(t, tm) for t, tm in timed if tm]
+        if not timed:
+            return None
+        first = timed[0][1]
+        for i, (t, tm) in enumerate(timed):
+            if tm != first and (i + 1 == len(timed) or timed[i + 1][1] != first):
+                return t
         return None
 
     def live_steps(self, key: str, grace_s: float = 3.0) -> list[tuple[float, int]]:

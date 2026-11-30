@@ -2,8 +2,8 @@
 
 python score_labels.py [--params speed,rise,zone,pts] [--verbose]
 
-The engine is re-run from cached ball tracks (sync/cv5/*/dets/<EV>/<Q>.tracks.pkl, built by tune.py), so threshold
-changes can be scored without re-detecting. Matching is one-to-one by launch time within MATCH_S seconds (labels
+The engine is re-run from cached ball tracks (track_cache/cv5/<host>/dets/<EV>/<Q>.tracks_<TRACKER_VERSION>.pkl, built
+by --build here), so threshold changes can be scored without re-detecting. Matching is one-to-one by launch time within MATCH_S seconds (labels
 are read off 0.25 s tiles, and the engine's launch is its first fast flight frame).
 
 Reports per label set: shot recall and precision, hive ("made") recall and precision, alliance attribution
@@ -177,6 +177,8 @@ def engine_report(ev, lab, params=None):
                                    cell_track=cell_track(ev, lab) if CELL_MODEL else None)
     if params and tuple(params) != FINAL_PARAMS:  # final/ reports were made with other params: would mix results
         raise LookupError(f"no {TRACKS} track cache (run --build)")
+    if CELL_MODEL or ZONE_COLOUR:  # final/ reports use learned zones without either: would mix methods
+        raise LookupError(f"no {TRACKS} track cache for a CELL / zone-colour run (run --build)")
     return json.load(open(ROOT / "final" / ev / f"{lab}.json"))
 
 

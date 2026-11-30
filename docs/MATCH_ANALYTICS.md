@@ -139,7 +139,8 @@ image is too cluttered (people, camera motion) to label from.
   - `--cell-alliance`: take a shot's alliance from the nearest CELL's colour.
   - `--zone-colour`: the automatic version, which colours the learned zones from a median frame.
   - `--grid`: threshold search.
-  - `--build`: rebuild the `tracks_v2` caches.
+  - `--build`: rebuild the track caches (`track_cache/cv5/<host>/dets/<EV>/<Q>.tracks_<TRACKER_VERSION>.pkl`,
+    currently `tracks_v5`; bumping `engine.TRACKER_VERSION` makes every reader rebuild).
 
 ### What the labels showed, and the fixes
 
