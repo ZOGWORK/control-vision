@@ -6,7 +6,8 @@ Each row: event, match label, YouTube videoId, clip start/end seconds, teams and
 import json, time, urllib.request, sys
 from pathlib import Path
 
-ROOT = Path(__file__).resolve().parents[1] / "data"
+HERE = Path(__file__).resolve().parent
+ROOT = (HERE.parent if (HERE.parent / "data").exists() else HERE.parents[2] / "analytics-v1") / "data"
 ev = json.load(open(ROOT / "events.json"))["events"]
 todo = [e for e in ev if e.get("video") == "clips" and e["status"] in ("finished", "live")]
 rows, dropped = [], []
@@ -48,14 +49,22 @@ for i, e in enumerate(todo):
         print("skip event", e["code"], type(exc).__name__, exc, file=sys.stderr)
         dropped.append(e["code"])
         continue
-    for m in d.get("matches", []):
-        c = m.get("clip")
-        if not c or not m.get("played"):
-            continue
-        rows.append({"event": e["code"], "label": m["label"], "level": m["level"], "videoId": c["videoId"],
-                     "t": c["t"], "end": c.get("end"),
-                     "red": [t["number"] for t in m["red"]["teams"]], "blue": [t["number"] for t in m["blue"]["teams"]],
-                     "red_score": m["red"].get("score"), "blue_score": m["blue"].get("score")})
+    try:
+        ev_rows = []
+        for m in d.get("matches", []):
+            c = m.get("clip")
+            if not c or not m.get("played"):
+                continue
+            ev_rows.append({"event": e["code"], "label": m["label"], "level": m["level"], "videoId": c["videoId"],
+                            "t": c["t"], "end": c.get("end"),
+                            "red": [t["number"] for t in m["red"]["teams"]],
+                            "blue": [t["number"] for t in m["blue"]["teams"]],
+                            "red_score": m["red"].get("score"), "blue_score": m["blue"].get("score")})
+    except (KeyError, TypeError, AttributeError) as exc:  # a malformed match: this event is dropped, not the run
+        print("skip event", e["code"], "malformed match", type(exc).__name__, exc, file=sys.stderr)
+        dropped.append(e["code"])
+        continue
+    rows += ev_rows
     print(i, e["code"], len(rows), flush=True)
 if dropped:  # a partial manifest would silently drop those events from every worker
     sys.exit(f"{len(dropped)} events could not be read ({', '.join(dropped[:10])}); manifest.json left unchanged")

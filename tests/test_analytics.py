@@ -7,7 +7,7 @@ from control_vision.analytics.engine import Intake, MatchAnalyzer, Shot, _neares
 from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
-from control_vision.analytics.io import write_atomic
+from control_vision.analytics.io import extract_tar_swap, load_or, write_atomic
 from control_vision.analytics.report import attribute_tips, build_report, classify_by_cells, learn_target_zones
 
 
@@ -156,6 +156,27 @@ class UnreadableVideoTest(unittest.TestCase):
         from control_vision.analytics.detect import iter_frames
         with self.assertRaises(OSError):
             list(iter_frames("no-such-clip.mp4"))
+
+
+class TarSwapTest(unittest.TestCase):
+    def test_bad_stream_keeps_previous_copy(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / "amelia"
+            dst.mkdir()
+            (dst / "keep.txt").write_text("good")
+            with self.assertRaises(OSError):
+                extract_tar_swap(b"not a tar stream", dst)
+            self.assertEqual((dst / "keep.txt").read_text(), "good")
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["amelia"])
+
+    def test_unreadable_cache_gives_default(self):
+        import json
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / "cells.json"
+            p.write_text("[[1.0, [")
+            self.assertIsNone(load_or(p, json.load, mode="r"))
 
 
 class TrailImageTest(unittest.TestCase):

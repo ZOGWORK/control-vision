@@ -99,6 +99,8 @@ def fill_fraction(frame, box, colour: str | None = None) -> float:
 def read_cells(video, cells: dict, every_s: float = 0.5, scale: float = 1.0) -> CellSeries:
     import cv2
     cap = cv2.VideoCapture(str(video))
+    if not cap.isOpened():
+        raise OSError(f"cannot open video {video}")
     fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
     step = max(1, int(round(every_s * fps)))
     cs, i = CellSeries(), 0
@@ -115,6 +117,8 @@ def read_cells(video, cells: dict, every_s: float = 0.5, scale: float = 1.0) -> 
                 cs.frac[a].append(fill_fraction(f, box, a))
         i += 1
     cap.release()
+    if not cs.t:
+        raise OSError(f"no frames decoded from {video}")
     return cs
 
 

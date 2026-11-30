@@ -140,6 +140,8 @@ def engine_report(ev, lab, params=None):
         an.rescore()
         return report.build_report(an, size[0], overlay, frame=median_frame(ev, lab) if ZONE_COLOUR else None,
                                    cell_track=cell_track(ev, lab) if CELL_MODEL else None)
+    if params:  # final/ reports were made with tune's params, not these: scoring them would mix stale results
+        raise LookupError(f"no {TRACKS} track cache (run --build)")
     return json.load(open(ROOT / "final" / ev / f"{lab}.json"))
 
 
@@ -195,20 +197,27 @@ def score(params=None, verbose=False, label_cells=False):
         except Exception as exc:  # no readable cache or final report for this match
             print("skip", ev, lab, type(exc).__name__, exc, flush=True)
             continue
-        if label_cells and L.get("cells"):
-            cell_outcomes(rep["shots"], L["cells"])
-        for w in L["windows"]:
-            ls = [s for s in expand(L["shots"]) if w[0] <= s["t"] < w[1] and s.get("outcome") != "unclear"]
-            es = [s for s in rep["shots"] if w[0] <= s["t_start"] < w[1]]
-            m = match(ls, es)
-            made = [i for i, s in enumerate(ls) if s["outcome"] in ("red_cell", "blue_cell")]
-            hive = [j for j, s in enumerate(es) if s.get("outcome") == "hive"]
-            hive_tp = sum(1 for i, j in m if i in made and j in hive)
-            ally = [(ls[i]["shooter_alliance"], es[j]["alliance"]) for i, j in m
-                    if ls[i].get("shooter_alliance") in ("red", "blue")]
-            r = {"match": f"{ev}/{lab}", "win": w, "lab": len(ls), "eng": len(es), "tp": len(m),
-                 "lab_made": len(made), "eng_hive": len(hive), "hive_tp": hive_tp,
-                 "ally_ok": sum(a == b for a, b in ally), "ally_n": len(ally)}
+        try:
+            match_rows = []
+            if label_cells and L.get("cells"):
+                cell_outcomes(rep["shots"], L["cells"])
+            for w in L["windows"]:
+                ls = [s for s in expand(L["shots"]) if w[0] <= s["t"] < w[1] and s.get("outcome") != "unclear"]
+                es = [s for s in rep["shots"] if w[0] <= s["t_start"] < w[1]]
+                m = match(ls, es)
+                made = [i for i, s in enumerate(ls) if s["outcome"] in ("red_cell", "blue_cell")]
+                hive = [j for j, s in enumerate(es) if s.get("outcome") == "hive"]
+                hive_tp = sum(1 for i, j in m if i in made and j in hive)
+                ally = [(ls[i]["shooter_alliance"], es[j]["alliance"]) for i, j in m
+                        if ls[i].get("shooter_alliance") in ("red", "blue")]
+                r = {"match": f"{ev}/{lab}", "win": w, "lab": len(ls), "eng": len(es), "tp": len(m),
+                     "lab_made": len(made), "eng_hive": len(hive), "hive_tp": hive_tp,
+                     "ally_ok": sum(a == b for a, b in ally), "ally_n": len(ally)}
+                match_rows.append(r)
+        except (KeyError, TypeError, ValueError) as exc:  # a label file that parses but is malformed
+            print("skip", ev, lab, type(exc).__name__, exc, flush=True)
+            continue
+        for r in match_rows:
             rows.append(r)
             for k in tot:
                 tot[k] += r[k]

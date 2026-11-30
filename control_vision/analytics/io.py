@@ -18,6 +18,31 @@ def load_or(path: str | Path | None, loader: Callable[[Any], Any], default: Any 
         return default
 
 
+def extract_tar_swap(data: bytes, dst: str | Path) -> None:
+    """Extract a tar stream beside `dst` and swap it in only when extraction succeeded. Raises on failure, leaving
+    the previous `dst` in place. A copy stranded at <dst>.old by an interrupted earlier swap is restored first."""
+    import shutil
+    import subprocess
+    dst = Path(dst)
+    new, old = dst.with_name(dst.name + ".new"), dst.with_name(dst.name + ".old")
+    if old.exists() and not dst.exists():
+        old.rename(dst)
+    shutil.rmtree(new, ignore_errors=True)
+    new.mkdir(parents=True)
+    x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=data)
+    if x.returncode != 0:
+        shutil.rmtree(new, ignore_errors=True)
+        raise OSError(f"tar exit {x.returncode}")
+    shutil.rmtree(old, ignore_errors=True)
+    if old.exists():
+        shutil.rmtree(new, ignore_errors=True)
+        raise OSError(f"cannot clear {old}")
+    if dst.exists():
+        dst.rename(old)
+    new.rename(dst)
+    shutil.rmtree(old, ignore_errors=True)
+
+
 def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w") -> None:
     """Call dump(file) on a temp file next to `path`, then rename it into place. A kill or a full disk mid-write
     leaves only the temp file, never a truncated `path`."""

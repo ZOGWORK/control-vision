@@ -428,7 +428,8 @@ def track_to_intake(tr: BallTrack, robots: RobotTracker) -> Intake | None:
     rest = (sp < 4.0) & np.array([r is None for r in tr.near_robot])
     if rest.sum() < 3:
         return None
-    r = max(set(who), key=who.count)
+    top = max(who.count(x) for x in who)
+    r = next(x for x in reversed(who) if who.count(x) == top)  # ties: the robot nearest the ball's last sighting
     t, x, y = tr.pts[-1][0], tr.pts[-1][1], tr.pts[-1][2]
     return Intake(r, "red" if r[0] == "R" else "blue", t, BALL_NAME[tr.cls], (round(x, 1), round(y, 1)))
 

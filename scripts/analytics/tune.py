@@ -19,7 +19,7 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
-from control_vision.analytics.io import load_or, write_atomic  # noqa: E402
+from control_vision.analytics.io import extract_tar_swap, load_or, write_atomic  # noqa: E402
 
 GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 0.12], "pts": [3, 4]}
 
@@ -29,7 +29,6 @@ def sync():
     for src in ("cv", "cv5"):
         for h, ip in HOSTS.items():
             dst = ROOT / "sync" / src / h
-            dst.mkdir(parents=True, exist_ok=True)
             try:
                 p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
                                     f"if [ -d ~/{src} ]; then cd ~/{src} && tar cf - $(ls -d dets overlay 2>/dev/null); fi"],
@@ -43,9 +42,10 @@ def sync():
                 continue
             if not p.stdout:
                 continue  # that host has no ~/{src}: nothing to sync
-            x = subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout)
-            if x.returncode != 0:
-                failed.append(f"{h}:{src} tar exit {x.returncode}")
+            try:
+                extract_tar_swap(p.stdout, dst)  # a truncated stream never mixes into the live cache
+            except OSError as exc:
+                failed.append(f"{h}:{src} {exc}")
     if failed:
         raise RuntimeError("sync failed, not tuning on stale data: " + ", ".join(failed))
 
@@ -130,10 +130,9 @@ def main_once():
         raise RuntimeError(f"no config correlates with tips (best r={rs[0]}, all tied={rs[0] == min(rs)}); "
                            "best_params.json and final/ left unchanged")
     best = res[0]["params"]
-    write_atomic(ROOT / "best_params.json", lambda f: json.dump(
-        {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
-         "objective": res[0]}, f, indent=1))
     # final per-match reports with the best params
+    import shutil
+    shutil.rmtree(ROOT / "final.new", ignore_errors=True)
     from control_vision.analytics import engine, report
     engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = best
     for cache, official, ovp in items:
@@ -144,9 +143,17 @@ def main_once():
         det = Path(cache).with_suffix("").with_suffix(".npz")
         ev, lab = det.parent.name, det.stem
         rep["match"] = manifest[(ev, lab)]
-        out = ROOT / "final" / ev / f"{lab}.json"
+        out = ROOT / "final.new" / ev / f"{lab}.json"  # staged: final/ and best_params.json change together
         out.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
+    shutil.rmtree(ROOT / "final.old", ignore_errors=True)
+    if (ROOT / "final").exists():
+        (ROOT / "final").rename(ROOT / "final.old")
+    (ROOT / "final.new").rename(ROOT / "final")
+    shutil.rmtree(ROOT / "final.old", ignore_errors=True)
+    write_atomic(ROOT / "best_params.json", lambda f: json.dump(
+        {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
+         "objective": res[0]}, f, indent=1))
     print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
 
 

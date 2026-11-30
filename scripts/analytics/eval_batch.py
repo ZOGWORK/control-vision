@@ -7,7 +7,7 @@ Metrics (no hand labels exist, so everything is checked against official per-all
 - overlay tips final == official tips (exact) and overlay score final == official total
 - engine alliance shots / hive shots vs official tips: correlation and shots-per-tip
 """
-import json, pickle, shutil, subprocess, sys
+import json, pickle, subprocess, sys
 from pathlib import Path
 
 import numpy as np
@@ -21,44 +21,27 @@ KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
 
 
 def sync():
+    from control_vision.analytics.io import extract_tar_swap
     for h, ip in HOSTS.items():
-        old = ROOT / "mac" / (h + ".old")
-        if old.exists() and not (ROOT / "mac" / h).exists():
-            old.rename(ROOT / "mac" / h)  # a previous swap was interrupted after moving the good copy aside
         dst = ROOT / "mac" / h
-        dst.mkdir(parents=True, exist_ok=True)
         try:
             p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
                                 "cd ~/cv5 && tar cf - $(ls -d reports dets overlay cells 2>/dev/null)"],
                                capture_output=True, timeout=900)
+            if p.returncode != 0 or not p.stdout:
+                raise OSError(f"ssh exit {p.returncode}")
+            extract_tar_swap(p.stdout, dst)  # a failed stream never touches the previous copy
         except (subprocess.TimeoutExpired, OSError) as exc:
-            print(h, "SYNC FAILED", type(exc).__name__)
+            print(h, "SYNC FAILED -", exc, "- keeping the previous copy")
             continue
-        if p.returncode != 0 or not p.stdout:
-            print(h, "SYNC FAILED (ssh exit", p.returncode, ") - keeping the previous copy")
-            continue
-        new = dst.with_name(h + ".new")  # extract beside the good copy and swap only when the stream was complete
-        shutil.rmtree(new, ignore_errors=True)
-        new.mkdir(parents=True)
-        x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=p.stdout)
-        if x.returncode != 0:
-            shutil.rmtree(new, ignore_errors=True)
-            print(h, "SYNC FAILED (tar exit", x.returncode, ") - keeping the previous copy")
-            continue
-        old = dst.with_name(h + ".old")
-        if old.exists() and dst.exists():
-            shutil.rmtree(old, ignore_errors=True)  # a finished earlier swap
-        if dst.exists():
-            dst.rename(old)
-        new.rename(dst)
-        shutil.rmtree(old, ignore_errors=True)
         print(h, "synced", len(list((dst / "reports").glob("*/*.json"))), "reports")
 
 
 def collect(reanalyze: bool):
     manifest = {(r["event"], r["label"]): r for r in json.load(open(ROOT / "data" / "manifest.json"))}
     rows = []
-    for rep_path in sorted((ROOT / "mac").glob("*/reports/*/*.json")):
+    reps = [p for h in HOSTS for p in (ROOT / "mac" / h).glob("reports/*/*.json")]  # not <host>.old / .new
+    for rep_path in sorted(reps):
         base = rep_path.parents[2]
         ev, lab = rep_path.parent.name, rep_path.stem
         m = manifest.get((ev, lab))

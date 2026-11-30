@@ -23,7 +23,18 @@ if len(sys.argv) > 5 and not cell_weights.exists():
     sys.exit(f"CELL weights not found: {cell_weights}")  # only the default path may be absent (learned-zone fallback)
 
 rows = json.load(open(HERE / "manifest.json"))
-skip = set(json.load(open(HERE / "skip.json"))) if (HERE / "skip.json").exists() else set()
+skip = load_or(HERE / "skip.json", lambda f: set(json.load(f)), None, "r")
+
+
+def parse_cells(raw):
+    """JSON CELL track -> [(t, [(colour, box, score), ...])]; raises on a wrong shape."""
+    return [(float(t), [(str(c), tuple(float(v) for v in b), float(sc)) for c, b, sc in cs]) for t, cs in raw]
+
+
+if skip is None:
+    if (HERE / "skip.json").exists():
+        print("skip.json unreadable: no matches excluded", flush=True)
+    skip = set()
 random.seed(11)
 by_ev = {}
 for r in rows:
@@ -98,11 +109,11 @@ for n, r in enumerate(mine):
         if cell_model is not None:
             cj = HERE / "cells" / ev / f"{lab}.json"
             cj.parent.mkdir(parents=True, exist_ok=True)
-            raw = load_or(cj, json.load, mode="r")
-            if raw is None:  # missing or unreadable: run the CELL model
+            cells = load_or(cj, lambda f: parse_cells(json.load(f)), mode="r")
+            if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
                 raw = detect_cells(cell_model, clip, every_s=1.0, device="mps")
                 write_atomic(cj, lambda f: json.dump(raw, f))
-            cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in raw]
+                cells = parse_cells(raw)
         t3 = time.time()
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
         ov.parent.mkdir(parents=True, exist_ok=True)
