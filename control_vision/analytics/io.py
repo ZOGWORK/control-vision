@@ -187,6 +187,9 @@ def _swap_dir(new: Path, dst: Path) -> None:
         restore_stranded(dst)  # the previous copy goes back before the error surfaces
         raise
     _clear(old)
+    if old.exists() or old.is_symlink():  # the swap itself succeeded; the next one retries and fails loudly if stuck
+        import sys
+        print(f"warning: {dst} swapped in, but {old} could not be removed", file=sys.stderr)
 
 
 def extract_tar_swap(data: bytes, dst: str | Path) -> None:

@@ -13,7 +13,8 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.hive import detect_cells, parse_cell_track
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.io import cache_tagged, file_digest, load_or, load_overlay, tag_cache, write_atomic
+from control_vision.analytics.io import (cache_tagged, file_digest, load_or, load_overlay, single_instance, tag_cache,
+                                         write_atomic)
 from analyze import analyze
 
 args = [a for a in sys.argv[1:]]
@@ -22,7 +23,13 @@ if "--out" in args:
     k = args.index("--out")
     out = Path(args[k + 1])
     del args[k:k + 2]
+if len(args) < 5:
+    sys.exit(__doc__)
 clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
+out.mkdir(parents=True, exist_ok=True)
+_lock = single_instance(out / ".verify.lock")  # two runs would unlink each other's caches and share one report path
+if _lock is None:
+    sys.exit(f"another mac_score_clip run is writing {out}; wait for it or use another --out")
 cell_weights = Path(args[5] if len(args) > 5 else Path.home() / "cv" / "cells-v1.pt")
 cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
 if not Path(weights).exists():  # before any cache is judged against it (a typo must not discard detections)

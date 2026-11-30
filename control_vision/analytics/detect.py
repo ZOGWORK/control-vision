@@ -182,6 +182,7 @@ def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, s
 def load_detections(path: str | Path) -> tuple[list[FrameDetections], float, tuple[int, int]]:
     z = np.load(path)
     arr, frames, fps = z["boxes"], z["frames"], float(z["fps"])
+    frames = frames[np.argsort(frames[:, 0], kind="stable")] if len(frames) else frames  # in time order, as saved or not
     out = []
     order = np.argsort(arr[:, 0], kind="stable")
     arr = arr[order]

@@ -135,17 +135,18 @@ def main_once():
     dets = found[src]
     with Pool(6) as pool:
         caches = pool.map(build_tracks, dets)
-    items, seen = [], set()
+    chosen = {}  # (ev, lab) -> item: the same match synced from two hosts counts once
     for det, cache in zip(dets, caches):
         ev, lab = det.parent.name, det.stem
-        if (ev, lab) in seen:  # the same match synced from two hosts counts once
-            continue
         m = manifest.get((ev, lab))
         if cache is None or not m or any((m.get(f"{a}_score") or {}).get("tips") is None for a in ("red", "blue")):
             continue
         ov = det.parents[2] / "overlay" / ev / f"{lab}.pkl"
-        items.append((cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov)))
-        seen.add((ev, lab))
+        prev = chosen.get((ev, lab))
+        if prev is not None and (Path(prev[2]).exists() or not ov.exists()):
+            continue  # keep the first copy unless only this one has the overlay (tip attribution needs it)
+        chosen[(ev, lab)] = (cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov))
+    items = list(chosen.values())
     if len(items) < MIN_TUNE_MATCHES:  # a correlation over a handful of alliances is noise (2 points give r = 1)
         raise RuntimeError(f"{len(items)} usable matches in sync/{src} (need {MIN_TUNE_MATCHES}); "
                            "previous tune_results.json and best_params.json kept")

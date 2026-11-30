@@ -140,7 +140,7 @@ image is too cluttered (people, camera motion) to label from.
   - `--zone-colour`: the automatic version, which colours the learned zones from a median frame.
   - `--grid`: threshold search.
   - `--build`: rebuild the track caches (`track_cache/cv5/<host>/dets/<EV>/<Q>.tracks_<TRACKER_VERSION>.pkl`,
-    currently `tracks_v5`; bumping `engine.TRACKER_VERSION` makes every reader rebuild).
+    currently `tracks_v6`; bumping `engine.TRACKER_VERSION` makes every reader rebuild).
 
 ### What the labels showed, and the fixes
 

@@ -4,9 +4,16 @@ _HERE = _P(__file__).resolve()
 for _p in (_HERE.parents[2] / "control-vision", _HERE.parents[2], _HERE.parent):  # analytics-v1 copy, repo, scripts
     sys.path.insert(0, str(_p))
 from control_vision.analytics.detect import iter_frames, load_detections
-dets, fps, size = load_detections(sys.argv[1]); t0, t1 = float(sys.argv[3]), float(sys.argv[4])
+USAGE = "python viz_dets.py DETS.npz CLIP.mp4 T0 T1 OUT.jpg"
+if len(sys.argv) != 6:
+    sys.exit(USAGE)
+try:
+    t0, t1 = float(sys.argv[3]), float(sys.argv[4])
+except ValueError:
+    sys.exit("T0 and T1 must be seconds; " + USAGE)
 if t1 <= t0:
     sys.exit("t1 must be after t0")
+dets, fps, size = load_detections(sys.argv[1])
 try:  # iter_frames lands on the frame at t0 (it decodes forward when a seek is refused or lands elsewhere)
     f = next(iter_frames(sys.argv[2], 1, t0, t1))[2]
 except (StopIteration, OSError) as exc:

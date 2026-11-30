@@ -57,8 +57,15 @@ def cell_track(ev, lab):
     from control_vision.analytics.hive import detect_cells
     if CELL_MODEL not in _MODEL:  # keyed by path: another --cell-model in this process loads its own weights
         from ultralytics import YOLO
-        _MODEL[CELL_MODEL] = YOLO(CELL_MODEL)
-    tr = detect_cells(_MODEL[CELL_MODEL], clip, every_s=1.0, device=0)
+        dig = file_digest(CELL_MODEL)
+        m = YOLO(CELL_MODEL)
+        if file_digest(CELL_MODEL) != dig:
+            raise RuntimeError(f"{CELL_MODEL} changed while loading")
+        _MODEL[CELL_MODEL] = (m, dig)
+    model, dig = _MODEL[CELL_MODEL]
+    if not tag.endswith(f" {dig}"):  # replaced since this process loaded it: the tag would name weights not used
+        raise RuntimeError(f"{CELL_MODEL} was replaced during this run; run again")
+    tr = detect_cells(model, clip, every_s=1.0, device=0)
     cache.parent.mkdir(parents=True, exist_ok=True)
     from control_vision.analytics.io import write_atomic
     _st = write_atomic(cache, lambda f: json.dump(tr, f))
@@ -339,16 +346,22 @@ if __name__ == "__main__":
         sys.exit(f"CELL weights not found: {CELL_MODEL}")
     if a.build:
         build_labeled()
+    def norm(p):
+        return (p[0], p[1], p[2], int(p[3])) + tuple(p[4:])
+
+    pf = ROOT / "final" / "best_params.json"  # swapped in with final/, so it matches those reports
+    pf = pf if pf.exists() else ROOT / "best_params.json"
+    if pf.exists():  # tune's params made final/: a match without a track cache is scored from its final/ report
+        b = json.load(open(pf))  # (also when --params names those same values)
+        FINAL_PARAMS = norm((b["MIN_SHOT_SPEED_FPS"], b["MIN_RISE_DIAM"], b["ZONE_RADIUS_FRAC"], b["MIN_FLIGHT_PTS"],
+                             b.get("MIN_LAUNCH_ANGLE_DEG", ENGINE_DEFAULTS[0]),
+                             int(b.get("REQUIRE_OWNER", ENGINE_DEFAULTS[1]))))
     if a.params:
-        p = tuple(float(v) for v in a.params.split(","))
-    else:  # the current weak-supervision best
-        pf = ROOT / "final" / "best_params.json"  # swapped in with final/, so it matches those reports
-        b = json.load(open(pf if pf.exists() else ROOT / "best_params.json"))
-        p = (b["MIN_SHOT_SPEED_FPS"], b["MIN_RISE_DIAM"], b["ZONE_RADIUS_FRAC"], b["MIN_FLIGHT_PTS"],
-             b.get("MIN_LAUNCH_ANGLE_DEG", ENGINE_DEFAULTS[0]), int(b.get("REQUIRE_OWNER", ENGINE_DEFAULTS[1])))
-    p = (p[0], p[1], p[2], int(p[3])) + tuple(p[4:])
-    if not a.params:
-        FINAL_PARAMS = p  # tune's params made final/: a match without a track cache is scored from its final/ report
+        p = norm(tuple(float(v) for v in a.params.split(",")))
+    elif FINAL_PARAMS is not None:  # the current weak-supervision best
+        p = FINAL_PARAMS
+    else:
+        sys.exit(f"no --params and no {pf}")
     if a.grid:
         import itertools
         res = []
