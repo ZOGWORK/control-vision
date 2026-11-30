@@ -19,9 +19,12 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
         t0 = time.time()
         if det.exists():
             try:
-                load_detections(det)
+                ok = load_detections(det)[0]
+                ok = bool(ok) and ok[0].colour is not None  # tune skips colourless (pre-colour) detections
             except Exception:
-                det.unlink()  # unreadable cache: detect again while the clip is here
+                ok = False
+            if not ok:
+                det.unlink()  # unreadable or colourless cache: detect again while the clip is here
         if ov.exists() and load_overlay(ov) is None:
             ov.unlink()  # unreadable or wrong-typed overlay: read it again
         if not det.exists():

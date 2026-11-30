@@ -57,6 +57,27 @@ for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half
 mine = [r for r in mine if load_or(HERE / "reports" / r["event"] / f'{r["label"]}.json', json.load, mode="r") is None]
 if not mine:
     sys.exit("shard complete: every match has a report")
+det_tag = f"{Path(weights).name} {imgsz}"
+cell_tag = cell_weights.name
+
+
+def tag(path: Path, model: str) -> None:
+    """Record which model made a cache (`<cache>.model`), so a rerun with other weights does not mix models."""
+    write_atomic(path.with_name(path.name + ".model"), lambda f: f.write(model))
+
+
+def cache_from(path: Path, model: str) -> bool:
+    """False when `path` exists and was made by a different model. Caches from before tagging were all made by
+    v050.pt @960 and cells-v1.pt (the only models the minis have run with this layout) and are tagged as such."""
+    if not path.exists():
+        return True
+    t = path.with_name(path.name + ".model")
+    if not t.exists():
+        legacy = "cells-v1.pt" if path.suffix == ".json" else "v050.pt 960"
+        tag(path, legacy)
+    return t.read_text().strip() == model
+
+
 from ultralytics import YOLO
 model = YOLO(weights)
 cell_model = YOLO(str(cell_weights)) if cell_weights.exists() else None
@@ -76,6 +97,7 @@ def fetch(r):
     return clip
 
 
+done_ok = 0
 pool = ThreadPoolExecutor(3)
 futs = [pool.submit(fetch, r) for r in mine[:3]]
 for n, r in enumerate(mine):
@@ -89,6 +111,8 @@ for n, r in enumerate(mine):
             futs.append(pool.submit(fetch, mine[n + 3]))
         det = HERE / "dets" / ev / f"{lab}.npz"
         det.parent.mkdir(parents=True, exist_ok=True)
+        if not cache_from(det, det_tag):
+            det.unlink()  # made by other detector weights: detect again
         if det.exists():
             try:
                 load_detections(det)
@@ -96,6 +120,8 @@ for n, r in enumerate(mine):
                 det.unlink()  # unreadable cache: detect again
         cj = HERE / "cells" / ev / f"{lab}.json"
         cj.parent.mkdir(parents=True, exist_ok=True)
+        if cell_model is not None and not cache_from(cj, cell_tag):
+            cj.unlink()  # made by other CELL weights: detect again
         cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") if cell_model is not None else None
         cells = cells or None  # [] cannot come from detect_cells (it raises instead): a damaged or old cache
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
@@ -113,11 +139,13 @@ for n, r in enumerate(mine):
             cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
             dets = list(iter_detections(model, clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
             save_detections(dets, det, video_fps(clip), size)
+            tag(det, det_tag)
         t2 = time.time()
         if cell_model is not None:
             if cells is None:  # missing, unreadable, wrong-shaped or empty: run the CELL model
                 raw = detect_cells(cell_model, clip, every_s=1.0, device="mps")
                 write_atomic(cj, lambda f: json.dump(raw, f))
+                tag(cj, cell_tag)
                 cells = parse_cell_track(raw)
         t3 = time.time()
         if overlay is None:  # missing, unreadable or the wrong type: read the overlay again
@@ -128,6 +156,7 @@ for n, r in enumerate(mine):
         rep_path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(rep_path, lambda f: json.dump(rep, f, indent=1, default=float))
         print(ev, lab, f"dl {t1-t0:.0f}s det {t2-t1:.0f}s cells {t3-t2:.0f}s total {time.time()-t0:.0f}s", flush=True)
+        done_ok += 1
     except Exception:
         print(ev, lab, "FAILED", traceback.format_exc()[-600:], flush=True)
     finally:
@@ -136,3 +165,5 @@ for n, r in enumerate(mine):
                 p.unlink()
             except OSError as exc:
                 print(ev, lab, "could not delete", p.name, exc, flush=True)
+if mine and done_ok == 0:  # every match failed: let launchd / the operator see it
+    sys.exit(f"all {len(mine)} matches failed")

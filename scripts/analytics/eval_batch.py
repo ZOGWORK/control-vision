@@ -106,6 +106,8 @@ if __name__ == "__main__":
     if "--sync" in sys.argv:
         sync()
     rows = collect("--reanalyze" in sys.argv)
+    if not rows:  # keep the last good eval_summary.json and say so
+        sys.exit("no usable reports collected; eval_summary.json left unchanged")
     s = summarize(rows)
     print(json.dumps(s, indent=1))
     from control_vision.analytics.io import write_atomic
