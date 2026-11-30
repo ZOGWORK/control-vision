@@ -478,10 +478,11 @@ class MatchAnalyzer:
         self.shots.sort(key=lambda s: s.t_start)
         self.intakes.sort(key=lambda s: s.t)
         # suppress intakes that are really the robot re-grabbing within 0.3 s of the same spot
-        dedup = []
+        dedup, last = [], {}
         for it in self.intakes:
-            if dedup and dedup[-1].robot == it.robot and it.t - dedup[-1].t < 0.3 and \
-                    math.dist(dedup[-1].at, it.at) < 25:
+            prev = last.get(it.robot)  # another robot's intake may sort in between
+            if prev is not None and it.t - prev.t < 0.3 and math.dist(prev.at, it.at) < 25:
                 continue
             dedup.append(it)
+            last[it.robot] = it
         self.intakes = dedup

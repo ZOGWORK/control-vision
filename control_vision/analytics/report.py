@@ -149,13 +149,14 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
             continue
         both = {c[0] for c in cells} == {"red", "blue"}
         tail = s.path[-4:]
-        hit, best, bd = None, None, 1e9
+        hit, hd, best, bd = None, 1e9, None, 1e9
         for colour, (x0, y0, x1, y1), _ in cells:
             px, py = CELL_PAD * (x1 - x0), CELL_PAD * (y1 - y0)
-            if hit is None and any(x0 - px <= p[1] <= x1 + px and y0 - py <= p[2] <= y1 + py for p in tail):
-                hit = colour
             size = max(x1 - x0, y1 - y0)
             d = min(math.hypot(p[1] - (x0 + x1) / 2, p[2] - (y0 + y1) / 2) for p in tail) / size
+            # padded boxes of side-by-side CELLs overlap: a tail in both counts for the nearer CELL
+            if d < hd and any(x0 - px <= p[1] <= x1 + px and y0 - py <= p[2] <= y1 + py for p in tail):
+                hit, hd = colour, d
             if d < bd:
                 best, bd = colour, d
         if not hit and not both:

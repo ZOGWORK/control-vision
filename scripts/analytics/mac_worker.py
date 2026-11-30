@@ -9,6 +9,7 @@ import json, pickle, random, subprocess, sys, time, traceback
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_vision sits next to this file
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
@@ -17,6 +18,16 @@ from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
 cell_weights = Path(sys.argv[5] if len(sys.argv) > 5 else Path.home() / "cv" / "cells-v1.pt")
+if len(sys.argv) > 5 and not cell_weights.exists():
+    sys.exit(f"CELL weights not found: {cell_weights}")  # only the default path may be absent (learned-zone fallback)
+
+
+def write_atomic(path: Path, dump, mode: str = "w") -> None:
+    """Write via a temp file and rename, so a kill mid-write never leaves a truncated cache that exists()."""
+    tmp = path.with_name(path.name + ".tmp")
+    with open(tmp, mode) as f:
+        dump(f)
+    tmp.replace(path)
 rows = json.load(open(HERE / "manifest.json"))
 skip = set(json.load(open(HERE / "skip.json"))) if (HERE / "skip.json").exists() else set()
 random.seed(11)
@@ -80,18 +91,20 @@ for n, r in enumerate(mine):
             cj = HERE / "cells" / ev / f"{lab}.json"
             cj.parent.mkdir(parents=True, exist_ok=True)
             if not cj.exists():
-                json.dump(detect_cells(cell_model, clip, every_s=1.0, device="mps"), open(cj, "w"))
+                track = detect_cells(cell_model, clip, every_s=1.0, device="mps")
+                write_atomic(cj, lambda f: json.dump(track, f))
             cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))]
         t3 = time.time()
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
         ov.parent.mkdir(parents=True, exist_ok=True)
         if not ov.exists():
-            pickle.dump(read_overlay(clip, every_s=1.0), open(ov, "wb"))
+            tl = read_overlay(clip, every_s=1.0)
+            write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
         overlay = pickle.load(open(ov, "rb"))
         rep = analyze(det, None, overlay, cells)
         rep["match"] = r
         rep_path.parent.mkdir(parents=True, exist_ok=True)
-        json.dump(rep, open(rep_path, "w"), indent=1, default=float)
+        write_atomic(rep_path, lambda f: json.dump(rep, f, indent=1, default=float))
         print(ev, lab, f"dl {t1-t0:.0f}s det {t2-t1:.0f}s cells {t3-t2:.0f}s total {time.time()-t0:.0f}s", flush=True)
     except Exception:
         print(ev, lab, "FAILED", traceback.format_exc()[-600:], flush=True)

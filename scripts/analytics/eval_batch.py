@@ -12,9 +12,10 @@ from pathlib import Path
 
 import numpy as np
 
-ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0, str(ROOT.parent / "control-vision"))
-sys.path.insert(0, str(ROOT / "scripts"))
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent if (HERE.parent / "data").exists() else HERE.parents[2] / "analytics-v1"  # analytics-v1 copy / repo
+for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
+    sys.path.insert(0, str(_p))
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
 
@@ -24,7 +25,7 @@ def sync():
         dst = ROOT / "mac" / h
         dst.mkdir(parents=True, exist_ok=True)
         p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                            "cd ~/cv && tar cf - reports dets overlay 2>/dev/null"], capture_output=True, timeout=900)
+                            "cd ~/cv5 && tar cf - reports dets overlay $(test -d cells && echo cells) 2>/dev/null"], capture_output=True, timeout=900)
         x = subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout) if p.stdout else None
         if p.returncode != 0 or x is None or x.returncode != 0:
             print(h, "SYNC FAILED (ssh", p.returncode, ", tar", x.returncode if x else "no data", ")")
@@ -45,7 +46,9 @@ def collect(reanalyze: bool):
             from analyze import analyze
             ov = base / "overlay" / ev / f"{lab}.pkl"
             overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
-            rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay)
+            cj = base / "cells" / ev / f"{lab}.json"
+            cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))] if cj.exists() else None
+            rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay, cells)
         else:
             rep = json.load(open(rep_path))
         for a in ("red", "blue"):

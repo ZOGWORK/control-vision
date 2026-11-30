@@ -142,13 +142,17 @@ class OverlayTimeline:
         return [s for s in self.steps(key)
                 if (end is None or s[0] <= end + grace_s) and (start is None or s[0] >= start - grace_s)]
 
-    def final(self, key: str) -> int | None:
+    def final(self, key: str, persist: int = 3) -> int | None:
         t, v = self.series(key)
         if len(v) == 0:
             return None
         tail = v[-min(len(v), 8):]
         vals, counts = np.unique(tail, return_counts=True)
-        return int(vals[np.argmax(counts)])
+        mode = int(vals[np.argmax(counts)])
+        last = v[-persist:]
+        if len(v) >= persist and np.all(last == last[0]) and int(last[0]) > mode:
+            return int(last[0])  # a tip in the final seconds, held to the end of the clip (same rule as steps())
+        return mode
 
 
 class OverlayReader:

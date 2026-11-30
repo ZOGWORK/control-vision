@@ -7,7 +7,8 @@ import json, random, subprocess, sys, os
 from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
-ROOT = Path(__file__).resolve().parents[1]
+HERE = Path(__file__).resolve().parent
+ROOT = HERE.parent if (HERE.parent / "data").exists() else HERE.parents[2] / "analytics-v1"  # analytics-v1 copy / repo
 WORK = ROOT.parent
 YTDLP = WORK / "control-vision" / "work" / "yt-dlp" / "bin" / "yt-dlp.exe"
 FFMPEG = WORK / "control-vision-packaging" / "dist" / "ControlVision" / "_internal" / "imageio_ffmpeg" / "binaries"
@@ -46,7 +47,9 @@ def get(r):
         p = subprocess.run(cmd, capture_output=True, text=True, timeout=1200, env=env)
     except subprocess.TimeoutExpired:
         return r, "fail timeout"
-    return r, "ok" if out.exists() else ("fail " + p.stderr[-300:])
+    if p.returncode == 0 and out.exists() and out.stat().st_size > 1e6:
+        return r, "ok"
+    return r, f"fail (exit {p.returncode}) " + p.stderr[-300:]
 
 
 done = []

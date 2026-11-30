@@ -20,11 +20,20 @@ CELL_ALLIANCE = False
 ZONE_COLOUR = False
 CELL_MODEL = None
 _MODEL = {}
+from control_vision.analytics import engine as _engine
+ENGINE_DEFAULTS = (_engine.MIN_LAUNCH_ANGLE_DEG, _engine.REQUIRE_OWNER)  # captured before any params override them
+
+
+def cell_cache_key(model: str) -> str:
+    """Ultralytics runs keep weights at <run>/weights/best.pt, so the run name identifies them; any other file by its
+    own name."""
+    p = Path(model)
+    return p.parent.parent.name if p.stem in ("best", "last") and p.parent.name == "weights" else p.stem
 
 
 def cell_track(ev, lab):
     """Detected CELLs about once a second for a labelled clip, cached under cells_det/<model>/."""
-    cache = ROOT / "cells_det" / Path(CELL_MODEL).parent.parent.name / ev / f"{lab}.json"
+    cache = ROOT / "cells_det" / cell_cache_key(CELL_MODEL) / ev / f"{lab}.json"
     if cache.exists():
         return [(t, [(c, tuple(b), sc) for c, b, sc in cells]) for t, cells in json.load(open(cache))]
     from control_vision.analytics.hive import detect_cells
@@ -95,8 +104,8 @@ def engine_report(ev, lab, params=None):
     from control_vision.analytics import engine, report
     if params:
         engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = params[:4]
-        engine.MIN_LAUNCH_ANGLE_DEG = params[4] if len(params) > 4 else -90.0
-        engine.REQUIRE_OWNER = bool(params[5]) if len(params) > 5 else True
+        engine.MIN_LAUNCH_ANGLE_DEG = params[4] if len(params) > 4 else ENGINE_DEFAULTS[0]
+        engine.REQUIRE_OWNER = bool(params[5]) if len(params) > 5 else ENGINE_DEFAULTS[1]
     if (ev, lab) not in _CACHE:
         _CACHE[(ev, lab)] = None
         for cache in ROOT.glob(f"sync/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl"):
@@ -206,7 +215,7 @@ if __name__ == "__main__":
     else:  # the current weak-supervision best
         b = json.load(open(ROOT / "best_params.json"))
         p = (b["MIN_SHOT_SPEED_FPS"], b["MIN_RISE_DIAM"], b["ZONE_RADIUS_FRAC"], b["MIN_FLIGHT_PTS"],
-             b.get("MIN_LAUNCH_ANGLE_DEG", -90.0), int(b.get("REQUIRE_OWNER", True)))
+             b.get("MIN_LAUNCH_ANGLE_DEG", ENGINE_DEFAULTS[0]), int(b.get("REQUIRE_OWNER", ENGINE_DEFAULTS[1])))
     p = (p[0], p[1], p[2], int(p[3])) + tuple(p[4:])
     if a.grid:
         import itertools

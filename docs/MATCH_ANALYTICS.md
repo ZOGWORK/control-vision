@@ -257,9 +257,10 @@ Check, on one shot-labelled match per mini (laptop clip copied over so label tim
 |---|---|---|---|---|---|---|
 | lexie | USMIKEQ Q18 | full: v0.5 detect + CELLs + overlay on MPS | 720/722, 0 colour flips | 0.81 / 0.79 | 0.60 / 0.60 | 1.00 (30/30) / 1.00 (29/29) |
 | amelia | USCALACAS4 Q7 | CELLs + report on MPS, laptop dets | 806/819, 0 colour flips | 0.72 / 0.72 | 0.44 / 0.44 | 0.69 (22/32) / same |
-| derek | USIADAIM2 Q17 | CELLs + report on MPS, laptop dets | 840/840, 0 colour flips | 0.73 / 0.73 | 0.56 / 0.56 | 0.90 (18/20) / same |
+| derek | USIADAIM2 Q17 | CELLs + report on MPS, laptop dets | 840/840, 0 colour flips | 0.73 / 0.73 | 0.56 / 0.56 | 0.95 (19/20) / same |
 
-- amelia and derek reproduce the laptop exactly.
+- amelia and derek reproduce the laptop exactly. Reports were re-made on the minis after the review fixes (the
+  nearer-CELL rule for tails inside two padded boxes moved one USIADAIM2 shot to the right alliance, 0.90 -> 0.95).
 - On lexie, the MPS ball detections differ slightly from CUDA, which gives one more matched shot. Outcome and
   alliance are unchanged.
 - Full v0.5 detection took 18 min on lexie: niced, sharing MPS with the batch worker, on a 60 fps clip.

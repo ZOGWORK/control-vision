@@ -2,7 +2,8 @@ import unittest
 
 import numpy as np
 
-from control_vision.analytics.engine import MatchAnalyzer, Shot, _nearest_robot_at
+from control_vision.analytics.engine import Intake, MatchAnalyzer, Shot, _nearest_robot_at
+from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
 from control_vision.analytics.report import attribute_tips, classify_by_cells
@@ -68,6 +69,34 @@ class NearestRobotTest(unittest.TestCase):
         r.path = [(i / 30.0, 500.0, 600.0) for i in range(30 * 240)]
         r.box = np.array([450.0, 500.0, 550.0, 600.0])
         self.assertEqual(_nearest_robot_at(an.robots, 60.0, 500.0, 560.0, 10.0, alliance="red", loose=True), "R1")
+
+
+class BoundaryHitTest(unittest.TestCase):
+    def test_tail_in_both_padded_boxes_counts_for_the_nearer_cell(self):
+        an = MatchAnalyzer(30.0)
+        s = shot(10.0, alliance="red", outcome="miss")
+        s.path = [(9.5, 210.0, 400.0), (10.0, 207.0, 150.0)]  # inside both padded boxes, nearer the right one
+        an.shots = [s]
+        red, blue = ("red", (100.0, 100.0, 200.0, 200.0), 0.9), ("blue", (205.0, 100.0, 305.0, 200.0), 0.9)
+        classify_by_cells(an, [(10.0, [red, blue])])
+        self.assertEqual((s.outcome, s.alliance), ("hive", "blue"))
+
+
+class IntakeDedupTest(unittest.TestCase):
+    def test_regrab_with_another_robot_in_between(self):
+        an = MatchAnalyzer(30.0)
+        an.intakes = [Intake("R1", "red", 10.0, "pollen", (100.0, 100.0)),
+                      Intake("B1", "blue", 10.1, "pollen", (600.0, 100.0)),
+                      Intake("R1", "red", 10.2, "pollen", (105.0, 100.0))]
+        an._post()
+        self.assertEqual([i.robot for i in an.intakes], ["R1", "B1"])
+
+
+class OverlayFinalTest(unittest.TestCase):
+    def test_tip_in_the_last_seconds_counts(self):
+        tl = OverlayTimeline(True, [OverlaySample(float(i), v, None, None, None, None)
+                                    for i, v in enumerate([2, 2, 2, 2, 2, 3, 3, 3])])
+        self.assertEqual(tl.final("red_tips"), 3)
 
 
 class TrailImageTest(unittest.TestCase):
