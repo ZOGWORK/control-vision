@@ -20,7 +20,8 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
 HOSTS = {"amelia": "100.102.119.75", "derek": "100.64.169.42", "lexie": "100.77.36.51"}
 KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
 from control_vision.analytics.io import (cache_tagged, extract_tar_swap, load_overlay,  # noqa: E402
-                                        load_track_cache, restore_stranded, swap_dir, tag_cache, write_atomic)
+                                        load_track_cache, restore_stranded, single_instance, swap_dir, tag_cache,
+                                        write_atomic)
 
 GRID = {"speed": [2.0, 3.0, 4.5, 6.0], "rise": [0.0, 1.5], "zone": [0.06, 0.09, 0.12], "pts": [3, 4]}
 
@@ -182,6 +183,10 @@ def main_once():
 
 
 if __name__ == "__main__":
+    # one tune per ROOT: sync swaps, track caches and final/ are shared, so an overlapping run would race this one
+    _lock = single_instance(ROOT / ".tune.lock")
+    if _lock is None:
+        sys.exit("another tune.py run is using this folder")
     while True:
         try:
             main_once()
