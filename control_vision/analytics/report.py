@@ -141,12 +141,13 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
     hive = the flight's last points fall inside a CELL box (padded); alliance = colour of the CELL the flight ends in
     or nearest (robots shoot at their own alliance's CELL, 95% of labelled made shots)."""
     from .engine import _nearest_robot_at
-    from .hive import cells_at
+    from .hive import cells_near
     for s in an.shots:
-        cells = [c for c in cells_at(cell_track, s.t_end) if c[0] in ("red", "blue")]
+        cells = cells_near(cell_track, s.t_end)
         if not cells:
             s.outcome = "unknown"
             continue
+        both = {c[0] for c in cells} == {"red", "blue"}
         tail = s.path[-4:]
         hit, best, bd = None, None, 1e9
         for colour, (x0, y0, x1, y1), _ in cells:
@@ -157,6 +158,8 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
             d = min(math.hypot(p[1] - (x0 + x1) / 2, p[2] - (y0 + y1) / 2) for p in tail) / size
             if d < bd:
                 best, bd = colour, d
+        if not hit and not both:
+            continue  # the other CELL was not seen: keep the zone outcome and the alliance rather than guess
         s.outcome = "hive" if hit else "miss"
         colour = hit or (best if bd <= CELL_ALLIANCE_DIST else None)
         if colour and colour != s.alliance:

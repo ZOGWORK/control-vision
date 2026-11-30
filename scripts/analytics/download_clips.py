@@ -42,7 +42,10 @@ def get(r):
            "--download-sections", f"*{max(0, r['t'] - 3)}-{end + 5}", "--ffmpeg-location", str(ffdir),
            "-o", str(out), f"https://www.youtube.com/watch?v={r['videoId']}"]
     env = dict(os.environ, PYTHONPATH=str(YTDLP.parents[1]))
-    p = subprocess.run(cmd, capture_output=True, text=True, timeout=1200, env=env)
+    try:
+        p = subprocess.run(cmd, capture_output=True, text=True, timeout=1200, env=env)
+    except subprocess.TimeoutExpired:
+        return r, "fail timeout"
     return r, "ok" if out.exists() else ("fail " + p.stderr[-300:])
 
 

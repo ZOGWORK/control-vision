@@ -232,8 +232,9 @@ Finds the red and blue CELLs every second. These detections replace the learned 
 
 ### Where it runs (2026-11-30)
 
-The CELL detector now runs in the Mac scoring path on all three DormLab minis (amelia, derek, lexie). Before
-this, only the laptop scoring script used it.
+The CELL detector is installed in the Mac scoring path on all three DormLab minis (amelia, derek, lexie) and runs
+in the batch worker on amelia and lexie; derek's worker is stopped, so derek scores only when started. Before this,
+only the laptop scoring script used it.
 
 - **Weights:** `~/cv/cells-v1.pt` on each mini, copied by scp like `v040.pt` and `v050.pt` (md5 `e894fe26…`).
 - **Code:** `~/cv5/control_vision/analytics/` is synced from the repo. It had been the pre-tuning copy from

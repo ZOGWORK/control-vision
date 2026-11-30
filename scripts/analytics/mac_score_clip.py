@@ -8,6 +8,7 @@ import json, pickle, sys, time
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_vision sits next to this file
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
 from control_vision.analytics.hive import detect_cells

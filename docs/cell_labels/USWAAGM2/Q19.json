@@ -98,6 +98,19 @@
      ],
      "occluded": true,
      "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      660,
+      200,
+      813,
+      327
+     ],
+     "occluded": true,
+     "unsure": true,
+     "note": "behind a referee; box from the neighbouring frames so it is greyed, not taught as empty"
     }
    ]
   },
@@ -179,7 +192,8 @@
       343
      ],
      "occluded": false,
-     "unsure": false
+     "unsure": true,
+     "note": "overlaps about 48% of the unsure blue lower box, which is greyed out in training images"
     },
     {
      "colour": "blue",
@@ -208,5 +222,5 @@
    ]
   }
  ],
- "notes": "Low side-on camera, 1280x720. The HIVE is seen at an angle, so the CELLs look like tilted 3D boxes and overlap each other, and referees in the foreground often block them. At t=90 the blue lower CELL could not be found (probably behind the foreground referee), so it is not boxed. The boxes marked occluded and unsure are rough estimates."
+ "notes": "Low side-on camera, 1280x720. The HIVE is seen at an angle, so the CELLs look like tilted 3D boxes and overlap each other, and referees in the foreground often block them. At t=90 the blue lower CELL could not be found (probably behind the foreground referee); it is boxed as unsure from its position in the neighbouring frames, so training greys it. The boxes marked occluded and unsure are rough estimates."
 }

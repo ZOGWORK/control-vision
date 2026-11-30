@@ -49,7 +49,9 @@ def collect(reanalyze: bool):
         else:
             rep = json.load(open(rep_path))
         for a in ("red", "blue"):
-            off = m[f"{a}_score"]
+            off = m.get(f"{a}_score")
+            if not off:
+                continue
             al = rep["alliances"][a]
             rows.append({"match": f"{ev}/{lab}", "alliance": a, "tips": off.get("tips"), "total": off.get("total"),
                          "ov_tips": al.get("tips_overlay"), "ov_score": al.get("score_overlay"),

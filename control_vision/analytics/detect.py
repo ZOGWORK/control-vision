@@ -43,7 +43,7 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
     if start_s:
         cap.set(cv2.CAP_PROP_POS_MSEC, start_s * 1000)
     idx = int(round(start_s * fps))
-    if stride >= 300 and not str(video).isdigit():
+    if stride >= 300 and not str(video).isdigit() and int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) > 0:
         # sparse sampling: seeking beats decoding every frame
         n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
         while idx < n:

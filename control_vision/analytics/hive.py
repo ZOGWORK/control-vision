@@ -172,6 +172,22 @@ def detect_cells(model, video, every_s: float = 1.0, imgsz: int = 960, conf: flo
     return out
 
 
+def cells_near(track, t: float, max_dt: float = 2.5, fill_dt: float = 1.1):
+    """CELLs from the nearest sample (within max_dt), with a colour that sample lacks taken from the nearest sample
+    within fill_dt (the neighbouring second at 1 fps). A CELL the detector missed once (recall is about 0.95) is then
+    still there, but a CELL seen only further away (it may have moved or tipped since) is not borrowed."""
+    out = [c for c in cells_at(track, t, max_dt) if c[0] in ("red", "blue")]
+    for colour in {"red", "blue"} - {c[0] for c in out}:
+        best = None
+        for ts, cells in track or []:
+            have = [c for c in cells if c[0] == colour]
+            if have and abs(ts - t) <= fill_dt and (best is None or abs(ts - t) < best[0]):
+                best = (abs(ts - t), have)
+        if best:
+            out += best[1]
+    return out
+
+
 def cells_at(track, t: float, max_dt: float = 2.5):
     """CELLs from the sample nearest t (within max_dt), else []."""
     if not track:

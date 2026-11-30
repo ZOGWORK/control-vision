@@ -3,6 +3,8 @@ sys.path.insert(0, '../control-vision')
 from control_vision.analytics.detect import load_detections
 dets, fps, size = load_detections(sys.argv[1]); t0, t1 = float(sys.argv[3]), float(sys.argv[4])
 c = cv2.VideoCapture(sys.argv[2]); c.set(cv2.CAP_PROP_POS_MSEC, t0 * 1000); ok, f = c.read()
+if not ok or f is None or t1 <= t0:
+    sys.exit(f"cannot read a frame at t={t0} from {sys.argv[2]}, or t1 <= t0")
 for d in dets:
     if not (t0 <= d.t <= t1): continue
     hue = int(170 * (d.t - t0) / (t1 - t0))

@@ -2,10 +2,10 @@ import unittest
 
 import numpy as np
 
-from control_vision.analytics.engine import Shot
+from control_vision.analytics.engine import MatchAnalyzer, Shot, _nearest_robot_at
 from control_vision.analytics.frames import trail_image
-from control_vision.analytics.hive import fill_fraction
-from control_vision.analytics.report import attribute_tips
+from control_vision.analytics.hive import cells_near, fill_fraction
+from control_vision.analytics.report import attribute_tips, classify_by_cells
 
 
 def shot(t_end, robot="R1", outcome="hive", alliance="red"):
@@ -37,6 +37,37 @@ class FillFractionTest(unittest.TestCase):
         self.assertGreater(fill_fraction(frame, box, "red"), 0.9)
         self.assertLess(fill_fraction(frame, box, "blue"), 0.1)  # own colour: indistinguishable from the frame
         self.assertLess(fill_fraction(frame, box), 0.1)  # colour unknown: POLLEN only
+
+
+RED = ("red", (100.0, 100.0, 200.0, 200.0), 0.9)
+BLUE = ("blue", (300.0, 100.0, 400.0, 200.0), 0.9)
+
+
+class CellTrackTest(unittest.TestCase):
+    def test_cell_missed_once_is_taken_from_the_next_second(self):
+        track = [(9.0, [RED, BLUE]), (10.0, [RED]), (11.0, [RED, BLUE])]
+        self.assertEqual({c[0] for c in cells_near(track, 10.0)}, {"red", "blue"})
+
+    def test_cell_seen_only_far_away_is_not_borrowed(self):
+        track = [(8.0, [RED, BLUE]), (10.0, [RED]), (12.0, [RED])]
+        self.assertEqual({c[0] for c in cells_near(track, 10.0)}, {"red"})
+
+    def test_missing_target_cell_keeps_alliance(self):
+        an = MatchAnalyzer(30.0)
+        s = shot(10.0, alliance="blue", outcome="miss")
+        s.path = [(9.5, 350.0, 400.0), (10.0, 350.0, 150.0)]  # ends where the blue CELL normally is
+        an.shots = [s]
+        classify_by_cells(an, [(10.0, [RED])])  # blue CELL not detected in any nearby second
+        self.assertEqual(s.alliance, "blue")
+
+
+class NearestRobotTest(unittest.TestCase):
+    def test_finds_robot_early_in_a_long_path(self):
+        an = MatchAnalyzer(30.0)
+        r = an.robots.slots["R1"]
+        r.path = [(i / 30.0, 500.0, 600.0) for i in range(30 * 240)]
+        r.box = np.array([450.0, 500.0, 550.0, 600.0])
+        self.assertEqual(_nearest_robot_at(an.robots, 60.0, 500.0, 560.0, 10.0, alliance="red", loose=True), "R1")
 
 
 class TrailImageTest(unittest.TestCase):

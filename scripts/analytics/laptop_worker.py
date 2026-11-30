@@ -3,6 +3,7 @@ import pickle, sys, time
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT.parent / "control-vision"))
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))  # repo checkout
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
 from ultralytics import YOLO

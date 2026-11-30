@@ -88,7 +88,7 @@ def main_once():
     for det, cache in zip(dets, caches):
         ev, lab = det.parent.name, det.stem
         m = manifest.get((ev, lab))
-        if cache is None or not m or m["red_score"].get("tips") is None:
+        if cache is None or not m or any((m.get(f"{a}_score") or {}).get("tips") is None for a in ("red", "blue")):
             continue
         ov = det.parents[2] / "overlay" / ev / f"{lab}.pkl"
         items.append((cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov)))

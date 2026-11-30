@@ -1,7 +1,9 @@
 """Analyze one clip from stored detections (+ overlay timeline when available) -> reports/<EVENT>/<label>.json"""
 import sys, json, pickle
 from pathlib import Path
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "control-vision")); sys.path.insert(0, str(Path(__file__).resolve().parent))
+_HERE = Path(__file__).resolve()
+for _p in (_HERE.parents[2] / "control-vision", _HERE.parents[2], _HERE.parent):  # analytics-v1 copy, repo, Mac
+    sys.path.insert(0, str(_p))
 from control_vision.analytics.detect import load_detections, iter_frames, save_detections, ROBOT
 from control_vision.analytics.engine import alliance_of
 import numpy as np

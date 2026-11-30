@@ -18,6 +18,7 @@ speeds: correct for motion across the image, an underestimate for motion along t
 from __future__ import annotations
 
 from dataclasses import dataclass, field
+import bisect
 import math
 
 import numpy as np
@@ -398,8 +399,10 @@ def _nearest_robot_at(robots: RobotTracker, t: float, x: float, y: float, s: flo
     for r in robots.slots.values():
         if not r.path or (alliance is not None and r.alliance != alliance):
             continue
-        # robot position near time t
-        pp = [p for p in r.path[-90:] if abs(p[0] - t) < 0.5]
+        # robot position near time t; the path is in time order, so search it by time (live calls are near its end,
+        # report-time re-crediting can be anywhere in the match)
+        k = bisect.bisect_left(r.path, t - 0.5, key=lambda q: q[0])
+        pp = [p for p in r.path[k:k + 120] if abs(p[0] - t) < 0.5]
         if not pp:
             continue
         p = min(pp, key=lambda q: abs(q[0] - t))
