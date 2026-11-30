@@ -100,8 +100,9 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
         idx += 1
     total = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) if not camera else 0
     cap.release()
-    if n == 0 and not camera and not start_s:  # opened but nothing decodes (codec missing, broken file)
-        raise OSError(f"no frames decoded from {video}")
+    # opened but nothing decodes (codec missing, broken file), or nothing from a start inside the clip
+    if n == 0 and not camera and (not start_s or not total or first < total):
+        raise OSError(f"no frames decoded from {video}" + (f" from {start_s}s" if start_s else ""))
     # a full read that stops well short of the container's frame count is a truncated/corrupt file; complete clips
     # decode 97.8-100% of the reported count (54 local clips)
     if total and end_s is None and not camera and idx < 0.9 * total:

@@ -133,7 +133,7 @@ class RobotTracker:
                     c_new = np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
                     s.vel = 0.7 * s.vel + 0.3 * (c_new - s.center) / dt
                 s.box, s.last_t = b, d.t
-                s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3])))
+                s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3]), float(b[2] - b[0]), float(b[3] - b[1])))
                 out[i] = s.name
         # Robots whose bumper colour is unreadable this frame (turned away, occluded, dark bumpers) continue the
         # nearest recently seen slot of either alliance by motion; they never start a slot.
@@ -153,7 +153,7 @@ class RobotTracker:
                 s, i = free[si], rest[ci]
                 b = d.boxes[i].astype(np.float64)
                 s.box, s.last_t = b, d.t
-                s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3])))
+                s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3]), float(b[2] - b[0]), float(b[3] - b[1])))
                 out[i] = s.name
         return out
 
@@ -406,10 +406,13 @@ def _nearest_robot_at(robots: RobotTracker, t: float, x: float, y: float, s: flo
         if not pp:
             continue
         p = min(pp, key=lambda q: abs(q[0] - t))
-        if r.box is None:
+        if len(p) >= 5:  # (t, cx, bottom, w, h): the robot's size at that time
+            w, h = p[3], p[4]
+        elif r.box is not None:  # older caches kept no size: last-seen box
+            w, h = r.box[2] - r.box[0], r.box[3] - r.box[1]
+        else:
             continue
-        w = r.box[2] - r.box[0]
-        dd = math.hypot(x - p[1], y - (p[2] - 0.5 * (r.box[3] - r.box[1])))
+        dd = math.hypot(x - p[1], y - (p[2] - 0.5 * h))
         if (loose or dd < max(1.2 * w, 6 * s)) and dd < bd:
             best, bd = r.name, dd
     return best

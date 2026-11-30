@@ -8,11 +8,18 @@ from pathlib import Path
 from concurrent.futures import ThreadPoolExecutor
 
 HERE = Path(__file__).resolve().parent
+for _p in (HERE.parents[1] / "control-vision", HERE.parents[1], HERE.parent):  # analytics-v1 copy, repo
+    sys.path.insert(0, str(_p))
+from control_vision.analytics.io import load_or, single_instance, write_atomic  # noqa: E402
 ROOT = HERE.parent if (HERE.parent / "data").exists() else HERE.parents[2] / "analytics-v1"  # analytics-v1 copy / repo
 WORK = ROOT.parent
 YTDLP = WORK / "control-vision" / "work" / "yt-dlp" / "bin" / "yt-dlp.exe"
 FFMPEG = WORK / "control-vision-packaging" / "dist" / "ControlVision" / "_internal" / "imageio_ffmpeg" / "binaries"
 n_per, max_total = int(sys.argv[1]), int(sys.argv[2])
+(ROOT / "clips").mkdir(exist_ok=True)
+_lock = single_instance(ROOT / "clips" / ".download.lock")
+if _lock is None:
+    sys.exit("another download_clips run is active on this folder")
 rows = json.load(open(ROOT / "data" / "manifest.json"))
 random.seed(7)
 by_ev = {}
@@ -65,11 +72,14 @@ def get(r):
         return r, f"fail {type(exc).__name__}: {exc}"
 
 
-done = []
+# earlier runs' records stay while their clip is still on disk
+done = {(r["event"], r["label"]): r for r in load_or(ROOT / "data" / "clips.json", json.load, [], "r")
+        if isinstance(r, dict) and (ROOT / "clips" / str(r.get("event")) / f'{r.get("label")}.mp4').exists()}
 with ThreadPoolExecutor(8) as ex:
     for r, st in ex.map(get, pick):
         print(r["event"], r["label"], st, flush=True)
         if st in ("ok", "have"):
-            done.append(r)
-            json.dump(done, open(ROOT / "data" / "clips.json", "w"))
+            done[(r["event"], r["label"])] = r
+            recs = list(done.values())
+            write_atomic(ROOT / "data" / "clips.json", lambda f: json.dump(recs, f))
 print("done", len(done))

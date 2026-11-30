@@ -62,6 +62,24 @@ def cache_tagged(path: str | Path, tag: str, legacy: str | None = None) -> bool:
         return False
 
 
+def single_instance(path: str | Path):
+    """Hold an exclusive lock on `path` for the life of the process (keep the returned handle); None when another
+    live process holds it. The OS drops the lock when the holder exits, so a killed run never leaves it stale."""
+    f = open(path, "a+")
+    try:
+        if os.name == "nt":
+            import msvcrt
+            f.seek(0)
+            msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+        else:
+            import fcntl
+            fcntl.flock(f.fileno(), fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError:
+        f.close()
+        return None
+    return f
+
+
 def restore_stranded(dst: str | Path) -> None:
     """If a swap was interrupted after moving `dst` aside to <dst>.old, put it back."""
     dst = Path(dst)

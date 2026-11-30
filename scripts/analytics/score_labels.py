@@ -65,14 +65,17 @@ def median_frame(ev, lab):
         import numpy as np
         cap = cv2.VideoCapture(str(ROOT / "clips" / ev / f"{lab}.mp4"))
         fr = []
-        for t in (45, 75, 105, 135, 165):
-            cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
-            ok, f = cap.read()
-            if ok:
-                fr.append(f)
+        try:
+            for t in (45, 75, 105, 135, 165):
+                cap.set(cv2.CAP_PROP_POS_MSEC, t * 1000)
+                ok, f = cap.read()
+                if ok:
+                    fr.append(f)
+        finally:
+            cap.release()
         _FRAMES[(ev, lab)] = np.median(np.stack(fr), 0).astype(np.uint8) if fr else None
     return _FRAMES[(ev, lab)]
-TRACKS = "tracks_v2"  # bump when the tracker (not just shot thresholds) changes; rebuild with --build
+TRACKS = "tracks_v3"  # bump when the tracker (not just shot thresholds) changes; rebuild with --build
 
 
 def build(det):

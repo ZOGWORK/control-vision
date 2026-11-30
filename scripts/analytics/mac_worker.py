@@ -14,7 +14,7 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.io import cache_tagged, load_or, load_overlay, tag_cache, write_atomic
+from control_vision.analytics.io import cache_tagged, load_or, load_overlay, single_instance, tag_cache, write_atomic
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
@@ -48,6 +48,10 @@ mine = order[shard::nshards]
 
 from concurrent.futures import ThreadPoolExecutor
 (HERE / "clips").mkdir(exist_ok=True)
+# one worker per folder: clips, caches and temp files are shared, so a second instance would race the first
+_lock = single_instance(HERE / "worker.lock")
+if _lock is None:
+    sys.exit("another mac_worker is running in this folder")
 for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half-written
     try:
         p.unlink()
@@ -58,11 +62,15 @@ mine = [r for r in mine if load_or(HERE / "reports" / r["event"] / f'{r["label"]
 if not mine:
     print("shard complete: every match has a report", flush=True)
     sys.exit(0)
-det_tag = f"{Path(weights).name} {imgsz}"
-cell_tag = cell_weights.name
+det_model = f"{Path(weights).name} {imgsz}"
 # caches from before tagging were all made by v050.pt @960 and cells-v1.pt (the only models the minis have run
-# with this layout)
+# with this layout) from the manifest row then current
 DET_LEGACY, CELL_LEGACY = "v050.pt 960", "cells-v1.pt"
+
+
+def source(r) -> str:
+    """The footage a cache came from: a corrected manifest row (other video or window) must not reuse it."""
+    return " ".join(str(r[k]) for k in ("videoId", "t", "end"))
 
 
 from ultralytics import YOLO
@@ -91,14 +99,16 @@ for n, r in enumerate(mine):
     ev, lab = r["event"], r["label"]
     rep_path = HERE / "reports" / ev / f"{lab}.json"
     clip = HERE / "clips" / f"{ev}_{lab}.mp4"
+    fut = futs[n]
+    if n + 3 < len(mine):
+        futs.append(pool.submit(fetch, mine[n + 3]))
+    src = source(r)
+    det_tag, cell_tag = f"{det_model} {src}", f"{cell_weights.name} {src}"
     try:
         t0 = time.time()
-        fut = futs[n]
-        if n + 3 < len(mine):
-            futs.append(pool.submit(fetch, mine[n + 3]))
-        det = HERE / "dets" / ev / f"{lab}.npz"
+        det =HERE / "dets" / ev / f"{lab}.npz"
         det.parent.mkdir(parents=True, exist_ok=True)
-        if not cache_tagged(det, det_tag, DET_LEGACY):
+        if not cache_tagged(det, det_tag, f"{DET_LEGACY} {src}"):
             det.unlink()  # made by other detector weights: detect again
         if det.exists():
             try:
@@ -110,12 +120,14 @@ for n, r in enumerate(mine):
                 det.unlink()  # unreadable or colourless cache: detect again
         cj = HERE / "cells" / ev / f"{lab}.json"
         cj.parent.mkdir(parents=True, exist_ok=True)
-        if cell_model is not None and not cache_tagged(cj, cell_tag, CELL_LEGACY):
+        if cell_model is not None and not cache_tagged(cj, cell_tag, f"{CELL_LEGACY} {src}"):
             cj.unlink()  # made by other CELL weights: detect again
         cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") if cell_model is not None else None
         cells = cells or None  # [] cannot come from detect_cells (it raises instead): a damaged or old cache
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
         ov.parent.mkdir(parents=True, exist_ok=True)
+        if not cache_tagged(ov, src, src):
+            ov.unlink()  # read from other footage: read it again
         overlay = load_overlay(ov)  # None if unreadable or not an overlay timeline: read it again below
         try:
             fut.result()
@@ -141,6 +153,7 @@ for n, r in enumerate(mine):
         if overlay is None:  # missing, unreadable or the wrong type: read the overlay again
             overlay = read_overlay(clip, every_s=1.0)
             write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
+            tag_cache(ov, src)
         rep = analyze(det, None, overlay, cells)
         rep["match"] = r
         rep_path.parent.mkdir(parents=True, exist_ok=True)
@@ -150,6 +163,10 @@ for n, r in enumerate(mine):
     except Exception:
         print(ev, lab, "FAILED", traceback.format_exc()[-600:], flush=True)
     finally:
+        try:
+            fut.result()  # a failure before the wait: let the download finish so it cannot recreate the clip later
+        except Exception:
+            pass
         for p in [*clip.parent.glob(f"{ev}_{lab}.mp4*"), *clip.parent.glob(f"{ev}_{lab}.dl.mp4*")]:
             try:
                 p.unlink()

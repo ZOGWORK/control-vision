@@ -8,7 +8,7 @@ from control_vision.analytics.overlay import OverlaySample, OverlayTimeline
 from control_vision.analytics.frames import trail_image
 from control_vision.analytics.hive import cells_near, fill_fraction
 from control_vision.analytics.io import (cache_tagged, extract_tar_swap, load_or, load_overlay, load_track_cache,
-                                        restore_stranded, swap_dir, tag_cache, write_atomic)
+                                        restore_stranded, single_instance, swap_dir, tag_cache, write_atomic)
 from control_vision.analytics.report import attribute_tips, build_report, classify_by_cells, learn_target_zones
 
 
@@ -114,6 +114,29 @@ class NearestRobotTest(unittest.TestCase):
         r.path = [(i / 30.0, 500.0, 600.0) for i in range(30 * 240)]
         r.box = np.array([450.0, 500.0, 550.0, 600.0])
         self.assertEqual(_nearest_robot_at(an.robots, 60.0, 500.0, 560.0, 10.0, alliance="red", loose=True), "R1")
+
+    def test_uses_robot_size_at_that_time(self):
+        an = MatchAnalyzer(30.0)
+        r = an.robots.slots["R1"]
+        # 100 px wide at t=10, the camera later zooms out to a 20 px box
+        r.path = [(10.0, 500.0, 600.0, 100.0, 100.0)]
+        r.box = np.array([490.0, 580.0, 510.0, 600.0])
+        # 80 px from the centre then: inside 1.2 x 100, outside 1.2 x 20 and 6 x s
+        self.assertEqual(_nearest_robot_at(an.robots, 10.0, 580.0, 550.0, 5.0), "R1")
+
+
+class SingleInstanceTest(unittest.TestCase):
+    def test_second_holder_refused_until_release(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            lock = Path(d) / "w.lock"
+            a = single_instance(lock)
+            self.assertIsNotNone(a)
+            self.assertIsNone(single_instance(lock))
+            a.close()
+            b = single_instance(lock)
+            self.assertIsNotNone(b)
+            b.close()
 
 
 class BoundaryHitTest(unittest.TestCase):
