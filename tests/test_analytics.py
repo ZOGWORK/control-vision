@@ -121,6 +121,15 @@ class MatchEndTest(unittest.TestCase):
         tl = OverlayTimeline(True, [OverlaySample(float(i), None, None, None, None, x) for i, x in enumerate(timers)])
         self.assertEqual(tl.match_end(), 4.0)
 
+    def test_misread_first_reading_is_not_the_baseline(self):
+        timers = ["2:29", "2:30", "2:30", "2:30", "2:29", "2:28"]
+        tl = OverlayTimeline(True, [OverlaySample(float(i), None, None, None, None, x) for i, x in enumerate(timers)])
+        self.assertEqual(tl.match_start(), 4.0)
+
+    def test_malformed_colon_forms_are_unreadable(self):
+        from control_vision.analytics.overlay import canon_timer
+        self.assertEqual([canon_timer(x) for x in ("2:300", "10:5", "12:30")], [None, None, "12:30"])
+
     def test_single_misread_before_the_start_is_ignored(self):
         timers = ["2:30", "2:29", "2:30", "2:30", "2:29", "2:28"]
         tl = OverlayTimeline(True, [OverlaySample(float(i), None, None, None, None, x) for i, x in enumerate(timers)])

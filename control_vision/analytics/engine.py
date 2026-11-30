@@ -326,11 +326,11 @@ def _speed_series(pts) -> np.ndarray:
     # Measure over >= SPEED_SPAN_S, not frame to frame: many 60 fps streams repeat frames (30 or 20 fps
     # content), so consecutive detections sit at the same spot and per-frame speed reads 0, 0, 30, 0, 0, 30...
     t = a[:, 0]
-    j = np.searchsorted(t, t - SPEED_SPAN_S, side="right") - 1  # last point at least SPAN earlier
+    j = np.searchsorted(t, t - SPEED_SPAN_S, side="right") - 1  # last point at least SPAN earlier (-1: none)
+    back = j >= 0  # early points of a young track have no full span behind them: measure forward instead
     j = np.clip(j, 0, len(t) - 1)
     k = np.searchsorted(t, t + SPEED_SPAN_S, side="left")       # first point at least SPAN later
     k = np.clip(k, 0, len(t) - 1)
-    back = j < np.arange(len(t))
     lo = np.where(back, j, np.arange(len(t)))
     hi = np.where(back, np.arange(len(t)), k)
     dt = np.maximum(t[hi] - t[lo], 1e-3)

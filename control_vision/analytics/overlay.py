@@ -69,8 +69,10 @@ def canon_timer(tm: str | None) -> str | None:
     """OCR timer text as m:ss: "230", "02:30" and "2:30" are one reading; anything else unreadable (None)."""
     if not tm:
         return None
+    if ":" in tm and not re.fullmatch(r"\d{1,2}:\d{2}", tm):
+        return None  # "2:300" or "10:5" is a misread, not another time
     digits = tm.replace(":", "")
-    if not digits.isdigit() or not 3 <= len(digits) <= 4 or tm.count(":") > 1:
+    if not digits.isdigit() or not 3 <= len(digits) <= 4:
         return None
     m, ss = int(digits[:-2]), digits[-2:]
     return f"{m}:{ss}" if int(ss) < 60 else None
@@ -159,8 +161,13 @@ class OverlayTimeline:
         timed = [(t, tm) for t, tm in timed if tm]
         if not timed:
             return None
-        first = timed[0][1]
-        for i, (t, tm) in enumerate(timed):
+        # the pre-match value is the first reading, unless that one disagrees with the next two, which agree (a misread
+        # first sample). Not "the first value read twice": a clip that starts with the clock already running never
+        # reads one value twice, and waiting for one dropped real tips (live tips 728 -> 716 of 786)
+        i0 = 1 if len(timed) >= 3 and timed[0][1] != timed[1][1] == timed[2][1] else 0
+        first = timed[i0][1]
+        for i in range(i0 + 1, len(timed)):
+            t, tm = timed[i]
             if tm != first and (i + 1 == len(timed) or timed[i + 1][1] != first):
                 return t
         return None

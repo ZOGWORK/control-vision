@@ -15,6 +15,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[3] / "analytics-v1"
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
 MATCH_S = 0.8
+LABEL_CELL_MAX_DT = float("inf")  # labelled boxes hold until the framing changes (the next label)
 _CACHE = {}
 CELL_ALLIANCE = False
 ZONE_COLOUR = False
@@ -54,10 +55,10 @@ def cell_track(ev, lab):
             except OSError:
                 pass  # e.g. a directory in the way; the write below then fails loudly
     from control_vision.analytics.hive import detect_cells
-    if "m" not in _MODEL:
+    if CELL_MODEL not in _MODEL:  # keyed by path: another --cell-model in this process loads its own weights
         from ultralytics import YOLO
-        _MODEL["m"] = YOLO(CELL_MODEL)
-    tr = detect_cells(_MODEL["m"], clip, every_s=1.0, device=0)
+        _MODEL[CELL_MODEL] = YOLO(CELL_MODEL)
+    tr = detect_cells(_MODEL[CELL_MODEL], clip, every_s=1.0, device=0)
     cache.parent.mkdir(parents=True, exist_ok=True)
     from control_vision.analytics.io import write_atomic
     write_atomic(cache, lambda f: json.dump(tr, f))
@@ -182,21 +183,25 @@ def engine_report(ev, lab, params=None):
     return json.load(open(ROOT / "final" / ev / f"{lab}.json"))
 
 
-def cell_outcomes(eng_shots, cells, pad=0.15):
+def cell_outcomes(eng_shots, cells, pad=0.15, max_dt=LABEL_CELL_MAX_DT):
     """Re-classify engine shots with the labelled CELL boxes (tests outcome logic apart from zone learning). The camera
     pans and zooms, so labels give boxes at several times: each shot uses, per colour, the boxes labelled nearest its
-    end."""
+    end (within `max_dt`; by default any distance: boxes are labelled at the few times the framing changed and hold
+    until the next label, and a 15 s limit dropped alliance accuracy 0.84 -> 0.60 by leaving shots unjudged)."""
     def near(t):
         out = []
         for colour in {c["colour"] for c in cells}:
             mine = [c for c in cells if c["colour"] == colour]
             tn = min((c.get("t", 0.0) for c in mine), key=lambda x: abs(x - t))
-            out += [c for c in mine if c.get("t", 0.0) == tn]
+            if abs(tn - t) <= max_dt:
+                out += [c for c in mine if c.get("t", 0.0) == tn]
         return out
 
     for s in eng_shots:
         tail = s["path"][-4:] or [(s["t_end"], *s["end"][:2])]
         now = near(s["t_end"])
+        if not now:
+            continue  # no labelled boxes for this part of the match
         boxes = []
         for c in now:
             x0, y0, x1, y1 = c["box"]
@@ -213,19 +218,36 @@ def cell_outcomes(eng_shots, cells, pad=0.15):
 
 
 def match(lab_shots, eng_shots):
-    pairs = []
-    for i, l in enumerate(lab_shots):
-        for j, e in enumerate(eng_shots):
-            d = abs(e["t_start"] - l["t"])
+    """One-to-one pairs within MATCH_S: as many as possible, and among those the smallest total time difference.
+    Closest-first greedy is not maximal (in a volley it can pair two middle shots and leave both ends unmatched);
+    earliest-first is maximal but pairs shots further apart than needed. On a time line an optimal matching never
+    crosses, so a DP over both lists in time order finds it."""
+    li = sorted(range(len(lab_shots)), key=lambda i: lab_shots[i]["t"])
+    ej = sorted(range(len(eng_shots)), key=lambda j: eng_shots[j]["t_start"])
+    tl = [lab_shots[i]["t"] for i in li]
+    te = [eng_shots[j]["t_start"] for j in ej]
+    n, m = len(li), len(ej)
+    # best[i][j] = (pairs, -total |dt|) using the first i labelled and first j engine shots
+    best = [[(0, 0.0)] * (m + 1) for _ in range(n + 1)]
+    for i in range(1, n + 1):
+        for j in range(1, m + 1):
+            cand = max(best[i - 1][j], best[i][j - 1])
+            d = abs(te[j - 1] - tl[i - 1])
             if d <= MATCH_S:
-                pairs.append((d, i, j))
-    pairs.sort()
-    used_l, used_e, m = set(), set(), []
-    for d, i, j in pairs:
-        if i in used_l or j in used_e:
-            continue
-        used_l.add(i); used_e.add(j); m.append((i, j))
-    return m
+                c, cost = best[i - 1][j - 1]
+                cand = max(cand, (c + 1, cost - d))
+            best[i][j] = cand
+    out, i, j = [], n, m
+    while i > 0 and j > 0:
+        d = abs(te[j - 1] - tl[i - 1])
+        c, cost = best[i - 1][j - 1]
+        if d <= MATCH_S and best[i][j] == (c + 1, cost - d):
+            out.append((li[i - 1], ej[j - 1])); i -= 1; j -= 1
+        elif best[i][j] == best[i - 1][j]:
+            i -= 1
+        else:
+            j -= 1
+    return out[::-1]
 
 
 def score(params=None, verbose=False, label_cells=False):
@@ -262,7 +284,7 @@ def score(params=None, verbose=False, label_cells=False):
                      "lab_made": len(made), "eng_hive": len(hive), "hive_tp": hive_tp,
                      "ally_ok": sum(a == b for a, b in ally), "ally_n": len(ally)}
                 match_rows.append(r)
-        except (KeyError, TypeError, ValueError) as exc:  # a label file that parses but is malformed
+        except Exception as exc:  # a label file that parses but is malformed (wrong types, non-dict shots, ...)
             print("skip", ev, lab, type(exc).__name__, exc, flush=True)
             continue
         for r in match_rows:

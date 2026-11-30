@@ -172,10 +172,16 @@ image is too cluttered (people, camera motion) to label from.
 | Setting | Shot recall | Shot precision | Made recall | Hive precision | Alliance acc. |
 |---|---|---|---|---|---|
 | Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
-| Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes (`--label-cells --cell-alliance`; each shot uses the boxes labelled nearest its time) | **0.64** | **0.64** | 0.54 | 0.55 | **0.84** |
-| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.64 | 0.64 | 0.55 | 0.49 | 0.59 |
-| Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.64 | 0.64 | 0.56 | **0.57** | **0.82** |
+| Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes (`--label-cells --cell-alliance`; each shot uses the boxes labelled nearest its time) | **0.66** | **0.65** | 0.56 | 0.57 | **0.84** |
+| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.66 | 0.65 | 0.57 | 0.50 | 0.53 |
+| Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.66 | 0.65 | 0.58 | **0.58** | **0.82** |
 
+- **11-30: speed over a full span; maximum matching.** A young track's first points measured speed over one frame
+  (a jittered detection could fake a launch); they now measure forward until a full 0.06 s span exists behind them.
+  On detected CELLs: recall 0.637 -> 0.650, made recall 0.555 -> 0.569, alliance 0.824 -> 0.834; on learned zones
+  alliance 0.588 -> 0.535 (made recall 0.547 -> 0.569). Scoring now pairs labelled and engine shots with a maximum
+  one-to-one matching (fewest unmatched, then closest; closest-first greedy left volley shots unmatched): recall
+  0.650 -> 0.656 and alliance 0.834 -> 0.820 on detected CELLs, as the extra pairs are harder ones. Rows above use both.
 - **11-30: labelled CELL boxes per time.** The labelled-box row used every labelled box for every shot; boxes
   are labelled at several times because the camera pans and zooms, so each shot now uses the ones nearest it
   (made recall 0.57 -> 0.54, hive precision 0.53 -> 0.55, alliance 0.85 -> 0.84).
