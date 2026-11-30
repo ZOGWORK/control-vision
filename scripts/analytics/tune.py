@@ -7,7 +7,7 @@ thresholds, so tracks are computed once per match (cached) and only the cheap ev
 
 python tune.py [--loop]   (writes tune_results.json, best_params.json and final reports to final/<src>/...)
 """
-import itertools, json, pickle, subprocess, sys, time
+import itertools, json, pickle, shutil, subprocess, sys, time
 from multiprocessing import Pool
 from pathlib import Path
 
@@ -43,8 +43,10 @@ def sync():
             if p.returncode != 0:
                 failed.append(f"{h}:{src} ssh exit {p.returncode}")
                 continue
-            if not p.stdout:
-                continue  # that host has no ~/{src}: nothing to sync
+            if not p.stdout:  # that host has no ~/{src} (or nothing in it): drop any old local copy
+                if dst.exists():
+                    shutil.rmtree(dst)
+                continue
             try:
                 extract_tar_swap(p.stdout, dst)  # a truncated stream never mixes into the live cache
             except OSError as exc:
@@ -183,10 +185,20 @@ def main_once():
     write_atomic(ROOT / "final.new" / "best_params.json", lambda f: json.dump(
         {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
          "objective": res[0]}, f, indent=1))
-    swap_dir(ROOT / "final.new", ROOT / "final")
-    # top-level copy for older readers; final/best_params.json is the one that always matches final/
-    params = (ROOT / "final" / "best_params.json").read_bytes()
-    write_atomic(ROOT / "best_params.json", lambda f: f.write(params), "wb")
+    # top-level copy for older readers (final/best_params.json is the one that always matches final/): written first,
+    # and restored if the swap fails, so a failure at either step leaves both at the previous params
+    top = ROOT / "best_params.json"
+    old_top = top.read_bytes() if top.exists() else None
+    params = (ROOT / "final.new" / "best_params.json").read_bytes()
+    write_atomic(top, lambda f: f.write(params), "wb")
+    try:
+        swap_dir(ROOT / "final.new", ROOT / "final")
+    except OSError:
+        if old_top is None:
+            top.unlink()
+        else:
+            write_atomic(top, lambda f: f.write(old_top), "wb")
+        raise
     print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
 
 

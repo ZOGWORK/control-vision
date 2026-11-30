@@ -464,6 +464,8 @@ def merge_split_flights(shots: list[Shot], max_gap_s: float = 0.5, tol_px: float
             gap = s.t_start - p.t_end
             if p.track_id == s.track_id or p.ball != s.ball or not 0 <= gap <= max_gap_s or len(p.path) < 2:
                 continue
+            if s.robot is not None and s.robot != p.robot:  # another robot's launch, not this flight coming back
+                continue
             (t0, x0, y0), (t1, x1, y1) = p.path[-2], p.path[-1]
             dt = max(1e-3, t1 - t0)
             px, py = x1 + (x1 - x0) / dt * gap, y1 + (y1 - y0) / dt * gap
@@ -530,8 +532,8 @@ class MatchAnalyzer:
         dedup, last = [], {}
         for it in self.intakes:
             prev = last.get(it.robot)  # another robot's intake may sort in between
+            last[it.robot] = it  # a chain of re-grabs 0.2 s apart is one intake, however long
             if prev is not None and it.t - prev.t < 0.3 and math.dist(prev.at, it.at) < 25:
                 continue
             dedup.append(it)
-            last[it.robot] = it
         self.intakes = dedup

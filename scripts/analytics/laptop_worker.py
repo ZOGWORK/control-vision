@@ -56,5 +56,7 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
         continue
     print(ev, lab, f"{time.time()-t0:.0f}s", flush=True)
     done_ok += 1
-if n_clips and done_ok == 0:
+if n_clips == 0:
+    sys.exit(f"no clips found under {ROOT / 'clips'}")
+if done_ok == 0:
     sys.exit(f"all {n_clips} clips failed")

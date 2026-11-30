@@ -343,7 +343,10 @@ class TarSwapTest(unittest.TestCase):
             self.assertTrue(cache_tagged(p, "v050.pt 960"))  # nothing cached yet
             p.write_bytes(b"x")
             self.assertFalse(cache_tagged(p, "v050.pt 960"))  # untagged, no legacy: unknown
-            self.assertTrue(cache_tagged(p, "v050.pt 960", legacy="v050.pt 960"))  # legacy, now tagged
+            # untagged with a legacy tag: stamped as the legacy model, so a different current model rejects it
+            self.assertFalse(cache_tagged(p, "v060.pt 960", legacy="v050.pt 960"))
+            self.assertEqual(Path(str(p) + ".tag").read_text(), "v050.pt 960")
+            self.assertTrue(cache_tagged(p, "v050.pt 960", legacy="v060.pt 960"))  # tagged now: legacy ignored
             self.assertFalse(cache_tagged(p, "v060.pt 960"))  # other weights
             tag_cache(p, "v060.pt 960")
             self.assertTrue(cache_tagged(p, "v060.pt 960"))

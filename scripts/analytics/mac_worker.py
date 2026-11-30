@@ -53,7 +53,9 @@ from concurrent.futures import ThreadPoolExecutor
 _lock = single_instance(HERE / "worker.lock")
 if _lock is None:
     sys.exit("another mac_worker is running in this folder")
-for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half-written
+# clips are deleted after each match, so anything here is left over: half downloads from a killed run, or a clip
+# whose delete failed (its match may already be done and never come back to remove it); the lock means none is in use
+for p in (HERE / "clips").glob("*.mp4*"):
     try:
         p.unlink()
     except OSError as exc:

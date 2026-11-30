@@ -151,7 +151,15 @@ def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w")
     try:
         with os.fdopen(fd, mode) as f:
             dump(f)
+            f.flush()
+            os.fsync(f.fileno())  # a power cut after the rename must not publish an empty file
         os.replace(tmp, path)
+        if os.name != "nt":  # make the rename itself durable
+            dfd = os.open(path.parent, os.O_RDONLY)
+            try:
+                os.fsync(dfd)
+            finally:
+                os.close(dfd)
     finally:
         if tmp.exists():
             tmp.unlink()
