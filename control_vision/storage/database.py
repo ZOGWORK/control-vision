@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import json
+import math
 import sqlite3
-from collections.abc import Sequence
+from collections.abc import Iterable, Sequence
 from pathlib import Path
 from typing import Any
 
@@ -12,12 +13,13 @@ PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS projects (id INTEGER PRIMARY KEY, name TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
 CREATE TABLE IF NOT EXISTS videos (id INTEGER PRIMARY KEY, project_id INTEGER NOT NULL REFERENCES projects(id), path TEXT NOT NULL, duration_s REAL, fps REAL, width INTEGER, height INTEGER, event_code TEXT, match_number TEXT, official_red INTEGER, official_blue INTEGER, red_disqualified INTEGER NOT NULL DEFAULT 0, blue_disqualified INTEGER NOT NULL DEFAULT 0, swarm_threshold INTEGER NOT NULL DEFAULT 16, pollinator_1_threshold INTEGER NOT NULL DEFAULT 4, pollinator_2_threshold INTEGER NOT NULL DEFAULT 7, scoreboard_ocr_json TEXT, tracking_mode TEXT NOT NULL DEFAULT 'yolo', analysis_status TEXT NOT NULL DEFAULT 'unprocessed');
 CREATE TABLE IF NOT EXISTS calibrations (video_id INTEGER PRIMARY KEY REFERENCES videos(id) ON DELETE CASCADE, corners_json TEXT NOT NULL, zones_json TEXT NOT NULL DEFAULT '{}', created_at TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP);
-CREATE TABLE IF NOT EXISTS robots (id INTEGER PRIMARY KEY, video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE, team_number INTEGER NOT NULL, alliance TEXT NOT NULL CHECK(alliance IN ('red','blue')), color_hint TEXT, seed_x INTEGER, seed_y INTEGER);
+CREATE TABLE IF NOT EXISTS robots (id INTEGER PRIMARY KEY, video_id INTEGER NOT NULL REFERENCES videos(id) ON DELETE CASCADE, team_number INTEGER NOT NULL, alliance TEXT NOT NULL CHECK(alliance IN ('red','blue')), color_hint TEXT, seed_x INTEGER, seed_y INTEGER, qualification_disqualified INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS tracks (id INTEGER PRIMARY KEY, robot_id INTEGER NOT NULL REFERENCES robots(id) ON DELETE CASCADE, frame INTEGER NOT NULL, t_s REAL NOT NULL, x_ft REAL NOT NULL, y_ft REAL NOT NULL, conf REAL NOT NULL, UNIQUE(robot_id, frame));
 CREATE TABLE IF NOT EXISTS cycles (id INTEGER PRIMARY KEY, robot_id INTEGER NOT NULL REFERENCES robots(id) ON DELETE CASCADE, start_t_s REAL NOT NULL, end_t_s REAL NOT NULL, pickup_zone TEXT, scoring_zone TEXT);
 CREATE TABLE IF NOT EXISTS scoring_events (id INTEGER PRIMARY KEY, robot_id INTEGER REFERENCES robots(id) ON DELETE SET NULL, video_id INTEGER REFERENCES videos(id) ON DELETE CASCADE, origin_robot_id INTEGER, t_s REAL NOT NULL, points INTEGER NOT NULL DEFAULT 0, confidence TEXT NOT NULL DEFAULT 'low', status TEXT NOT NULL DEFAULT 'flagged', source TEXT NOT NULL DEFAULT 'zone_crossing', event_type TEXT NOT NULL DEFAULT 'unclassified', scoring_alliance TEXT CHECK(scoring_alliance IN ('red','blue')));
 CREATE TABLE IF NOT EXISTS clips (id INTEGER PRIMARY KEY, scoring_event_id INTEGER REFERENCES scoring_events(id) ON DELETE CASCADE, path TEXT NOT NULL, start_t_s REAL NOT NULL, end_t_s REAL NOT NULL);
 CREATE TABLE IF NOT EXISTS photos (id INTEGER PRIMARY KEY, robot_id INTEGER NOT NULL REFERENCES robots(id) ON DELETE CASCADE, path TEXT NOT NULL, t_s REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS robot_reseeds (id INTEGER PRIMARY KEY, robot_id INTEGER NOT NULL REFERENCES robots(id) ON DELETE CASCADE, t_s REAL NOT NULL, x_px REAL NOT NULL, y_px REAL NOT NULL);
 """
 
 _UNCHANGED: Any = object()
@@ -25,6 +27,13 @@ GENERATED_SOURCES = frozenset({"zone_crossing", "goal_roi"})
 EVENT_STATUSES = frozenset({"confirmed", "flagged", "rejected"})
 CONFIDENCES = frozenset({"high", "medium", "low"})
 ALLIANCES = frozenset({"red", "blue"})
+# Events proposed from the live score overlay (control_vision.pipeline.live_score).
+LIVE_OVERLAY_SOURCE = "live_overlay"
+# A re-read proposal this close to a kept live-overlay event is the same event.
+LIVE_OVERLAY_MATCH_S = 1.0
+MATCH_TYPES = frozenset({"qualification", "playoff"})
+# Confirmed events of these types count toward Ranking Points even at 0 points.
+RANKING_COUNT_EVENT_TYPES = frozenset({"hive_tip_auto", "hive_tip_teleop"})
 
 
 def _inserted_id(cursor: sqlite3.Cursor) -> int:
@@ -115,10 +124,27 @@ class ProjectDatabase:
                 else:
                     default = " NOT NULL DEFAULT 0" if column.endswith("disqualified") else " NOT NULL DEFAULT 16" if column == "swarm_threshold" else " NOT NULL DEFAULT 4" if column == "pollinator_1_threshold" else " NOT NULL DEFAULT 7" if column == "pollinator_2_threshold" else ""
                     self.connection.execute(f"ALTER TABLE videos ADD COLUMN {column} INTEGER{default}")
+        video_columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(videos)")}
+        added_match_type = "match_type" not in video_columns
+        for column, definition in (("match_type", "TEXT NOT NULL DEFAULT 'qualification'"),
+                                   ("playoff_first_disqualified", "TEXT"),
+                                   ("playoff_simultaneous_dq", "INTEGER NOT NULL DEFAULT 0"),
+                                   ("playoff_match_final", "INTEGER NOT NULL DEFAULT 0")):
+            if column not in video_columns:
+                self.connection.execute(f"ALTER TABLE videos ADD COLUMN {column} {definition}")
+        if added_match_type:
+            # The legacy alliance-DQ checkboxes were labelled playoff-only.
+            # Keep a saved alliance DQ meaningful as a playoff ruling instead
+            # of silently applying it to a qualification match.
+            self.connection.execute(
+                "UPDATE videos SET match_type='playoff' WHERE red_disqualified<>0 OR blue_disqualified<>0")
         robot_columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(robots)")}
         for column in ("seed_x", "seed_y"):
             if column not in robot_columns:
                 self.connection.execute(f"ALTER TABLE robots ADD COLUMN {column} INTEGER")
+        if "qualification_disqualified" not in robot_columns:
+            self.connection.execute(
+                "ALTER TABLE robots ADD COLUMN qualification_disqualified INTEGER NOT NULL DEFAULT 0")
         cycle_columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(cycles)")}
         if "confidence" not in cycle_columns:
             self.connection.execute("ALTER TABLE cycles ADD COLUMN confidence TEXT NOT NULL DEFAULT 'medium'")
@@ -138,6 +164,7 @@ class ProjectDatabase:
             "(SELECT 1 FROM robots r JOIN videos v ON v.id=r.video_id WHERE r.id=scoring_events.robot_id)")
         if "origin_robot_id" not in event_columns:
             self.connection.execute("ALTER TABLE scoring_events ADD COLUMN origin_robot_id INTEGER")
+        self._migrate_details()
         if added_analysis_status:
             # Old projects have no processing marker. Preserve access to videos
             # with saved evidence while leaving empty imports unprocessed.
@@ -147,6 +174,67 @@ class ProjectDatabase:
                 "OR EXISTS (SELECT 1 FROM cycles c JOIN robots r ON r.id=c.robot_id WHERE r.video_id=videos.id) "
                 "OR EXISTS (SELECT 1 FROM scoring_events e WHERE e.video_id=videos.id)"
             )
+
+    # Project and video fields used by the project library, Home and the New
+    # Project wizard. They describe the project; they never change analysis.
+    PROJECT_DETAIL_COLUMNS = {
+        "event_name": "TEXT", "event_code": "TEXT", "event_date": "TEXT",
+        "season": "TEXT NOT NULL DEFAULT 'BIOBUZZ 2026-27'", "notes": "TEXT", "last_opened": "TEXT",
+        "model_name": "TEXT", "model_path": "TEXT", "archived": "INTEGER NOT NULL DEFAULT 0",
+        "last_exported": "TEXT",
+    }
+    VIDEO_DETAIL_COLUMNS = {
+        "is_holdout": "INTEGER NOT NULL DEFAULT 0", "camera_view": "TEXT NOT NULL DEFAULT 'unknown'",
+        "file_size": "INTEGER",
+    }
+    # A robot marked absent has no seed click; processing only follows seeded robots.
+    ROBOT_DETAIL_COLUMNS = {
+        "start_position": "TEXT",
+        "absent": "INTEGER NOT NULL DEFAULT 0",
+    }
+    START_POSITIONS = ("left", "right")
+
+    def _migrate_details(self) -> None:
+        for table, columns in (("projects", self.PROJECT_DETAIL_COLUMNS), ("videos", self.VIDEO_DETAIL_COLUMNS),
+                               ("robots", self.ROBOT_DETAIL_COLUMNS)):
+            existing = {row["name"] for row in self.connection.execute(f"PRAGMA table_info({table})")}
+            for column, definition in columns.items():
+                if column not in existing:
+                    self.connection.execute(f"ALTER TABLE {table} ADD COLUMN {column} {definition}")
+
+    def project_details(self, project_id: int) -> dict[str, Any] | None:
+        row = self.connection.execute("SELECT * FROM projects WHERE id=?", (project_id,)).fetchone()
+        return dict(row) if row else None
+
+    def set_project_details(self, project_id: int, **fields: Any) -> None:
+        """Update descriptive project fields; unknown field names are refused."""
+        unknown = set(fields) - set(self.PROJECT_DETAIL_COLUMNS) - {"name"}
+        if unknown:
+            raise ValueError("Unknown project field(s): " + ", ".join(sorted(unknown)))
+        if "event_code" in fields and fields["event_code"] is not None:
+            fields["event_code"] = normalise_event_code(fields["event_code"])
+        if not fields:
+            return
+        assignments = ",".join(f"{column}=?" for column in fields)
+        with self.connection:
+            self.connection.execute(f"UPDATE projects SET {assignments} WHERE id=?", (*fields.values(), project_id))
+
+    def touch_project(self, project_id: int, when: str) -> None:
+        """Record when the project was last opened (an ISO timestamp)."""
+        with self.connection:
+            self.connection.execute("UPDATE projects SET last_opened=? WHERE id=?", (when, project_id))
+
+    def set_video_details(self, video_id: int, *, is_holdout: bool | None = None, camera_view: str | None = None,
+                          file_size: int | None = None) -> None:
+        if camera_view is not None and camera_view not in {"wide", "close", "unknown"}:
+            raise ValueError(f"Unknown camera view: {camera_view}")
+        fields = {key: value for key, value in (("is_holdout", None if is_holdout is None else int(bool(is_holdout))),
+                                                ("camera_view", camera_view), ("file_size", file_size)) if value is not None}
+        if not fields:
+            return
+        assignments = ",".join(f"{column}=?" for column in fields)
+        with self.connection:
+            self.connection.execute(f"UPDATE videos SET {assignments} WHERE id=?", (*fields.values(), video_id))
 
     def add_project(self, name: str) -> int:
         cursor = self.connection.execute("INSERT INTO projects(name) VALUES (?)", (name,))
@@ -176,6 +264,31 @@ class ProjectDatabase:
         self.connection.commit()
         return _inserted_id(cursor)
 
+    def add_reseed(self, video_id: int, robot_id: int, t_s: float, x_px: float, y_px: float) -> int:
+        """Store a reviewer's mid-match click: robot ``robot_id`` is at (x_px, y_px) in source pixels at ``t_s``.
+
+        Applied on the next analysis run (``track_video(reseeds=...)``)."""
+        values = (float(t_s), float(x_px), float(y_px))
+        if not all(math.isfinite(value) for value in values) or values[0] < 0:
+            raise ValueError("A re-seed needs a finite, non-negative time and a finite position")
+        robot = self.connection.execute("SELECT 1 FROM robots WHERE id=? AND video_id=?", (robot_id, video_id)).fetchone()
+        if robot is None:
+            raise ValueError(f"Robot {robot_id} does not belong to video {video_id}")
+        cursor = self.connection.execute("INSERT INTO robot_reseeds(robot_id,t_s,x_px,y_px) VALUES (?,?,?,?)",
+                                         (robot_id, *values))
+        self.connection.commit()
+        return _inserted_id(cursor)
+
+    def delete_reseed(self, reseed_id: int) -> None:
+        with self.connection:
+            self.connection.execute("DELETE FROM robot_reseeds WHERE id=?", (reseed_id,))
+
+    def reseeds_for_video(self, video_id: int):
+        """Rows (id, robot_id, t_s, x_px, y_px) in time order."""
+        return self.connection.execute(
+            "SELECT s.id,s.robot_id,s.t_s,s.x_px,s.y_px FROM robot_reseeds s JOIN robots r ON r.id=s.robot_id "
+            "WHERE r.video_id=? ORDER BY s.t_s,s.id", (video_id,)).fetchall()
+
     def replace_tracks(self, rows: list[tuple[int, int, float, float, float, float]], clear_robot_ids: list[int] | None = None) -> None:
         with self.connection:
             robot_ids = sorted(set(clear_robot_ids or ()) | {row[0] for row in rows})
@@ -188,6 +301,62 @@ class ProjectDatabase:
 
     def robots_for_video(self, video_id: int):
         return self.connection.execute("SELECT * FROM robots WHERE video_id=? ORDER BY id", (video_id,)).fetchall()
+
+    def calibration_for(self, video_id: int) -> tuple[list[list[float]], dict[str, Any]] | None:
+        """Saved corners (video pixels) and zones for a video, or None."""
+        row = self.connection.execute("SELECT corners_json,zones_json FROM calibrations WHERE video_id=?",
+                                      (video_id,)).fetchone()
+        if row is None:
+            return None
+        return json.loads(row["corners_json"]), json.loads(row["zones_json"] or "{}")
+
+    def save_identity(self, video_id: int, entries: list[dict[str, Any]], mark_unprocessed: bool = False) -> list[int]:
+        """Save a match's robot identities in one transaction; returns the robot ids in entry order.
+
+        Each entry has team_number, alliance, start_position (or None), absent,
+        seed_x / seed_y (None when absent) and, for a robot already saved, its
+        id. Existing robots are updated in place so tracks, cycles and events
+        that point at them keep pointing at the right robot. Robots of this
+        video that are not in ``entries`` are deleted with their results.
+        With ``mark_unprocessed`` the video's results are marked out of date in
+        the same transaction, so robots and status can never disagree.
+        """
+        teams = [int(entry["team_number"]) for entry in entries]
+        if len(teams) != len(set(teams)):
+            raise ValueError("A team is assigned twice in this match.")
+        existing = {int(row["id"]) for row in self.robots_for_video(video_id)}
+        ids = []
+        with self.connection:
+            for entry in entries:
+                alliance = entry["alliance"]
+                if alliance not in ("red", "blue"):
+                    raise ValueError(f"Unknown alliance: {alliance}")
+                position = entry.get("start_position")
+                if position is not None and position not in self.START_POSITIONS:
+                    raise ValueError(f"Unknown starting position: {position}")
+                absent = bool(entry.get("absent"))
+                seed_x = None if absent else entry.get("seed_x")
+                seed_y = None if absent else entry.get("seed_y")
+                if not absent and (seed_x is None or seed_y is None):
+                    raise ValueError(f"Team {entry['team_number']} needs a click on the robot, or mark it not visible.")
+                values = (int(entry["team_number"]), alliance, None if seed_x is None else int(seed_x),
+                          None if seed_y is None else int(seed_y), position, int(absent))
+                robot_id = entry.get("id")
+                if robot_id is not None and int(robot_id) in existing:
+                    self.connection.execute(
+                        "UPDATE robots SET team_number=?,alliance=?,seed_x=?,seed_y=?,start_position=?,absent=? WHERE id=?",
+                        (*values, int(robot_id)))
+                    ids.append(int(robot_id))
+                else:
+                    cursor = self.connection.execute(
+                        "INSERT INTO robots(video_id,team_number,alliance,seed_x,seed_y,start_position,absent) "
+                        "VALUES (?,?,?,?,?,?,?)", (video_id, *values))
+                    ids.append(_inserted_id(cursor))
+            for robot_id in existing - set(ids):
+                self.connection.execute("DELETE FROM robots WHERE id=?", (robot_id,))
+            if mark_unprocessed:
+                self.connection.execute("UPDATE videos SET analysis_status='unprocessed' WHERE id=?", (video_id,))
+        return ids
 
     def tracks_for_video(self, video_id: int):
         return self.connection.execute(
@@ -340,6 +509,15 @@ class ProjectDatabase:
                 confidence = event["confidence"]
             if scoring_alliance is _UNCHANGED:
                 scoring_alliance = event["scoring_alliance"]
+            counts = points != 0 or event_type in RANKING_COUNT_EVENT_TYPES
+            if status == "confirmed" and counts and robot_id is None and scoring_alliance is None:
+                # The scoreboard credits an alliance from the recipient or the
+                # attributed robot. With neither, confirmed points (or a HIVE
+                # TIP, which counts toward POLLINATOR Ranking Points whatever
+                # its points) would count for no one, so refuse instead of
+                # losing them silently.
+                raise ValueError("Choose the attributed robot or the alliance that receives these points "
+                                 "before confirming them.")
             if robot_id is not None:
                 robot = self.connection.execute("SELECT video_id FROM robots WHERE id=?", (robot_id,)).fetchone()
                 if robot is None:
@@ -356,10 +534,182 @@ class ProjectDatabase:
     def set_official_scores(self, video_id: int, red: int | None, blue: int | None,
                             disqualified: set[str] | None = None, swarm_threshold: int = 16,
                             pollinator_1_threshold: int = 4, pollinator_2_threshold: int = 7) -> None:
-        disqualified = disqualified or set()
-        self.connection.execute("UPDATE videos SET official_red=?,official_blue=?,red_disqualified=?,blue_disqualified=?,swarm_threshold=?,pollinator_1_threshold=?,pollinator_2_threshold=? WHERE id=?",
-                                (red, blue, int("red" in disqualified), int("blue" in disqualified), swarm_threshold, pollinator_1_threshold, pollinator_2_threshold, video_id))
-        self.connection.commit()
+        """Save official totals and RP thresholds.
+
+        ``disqualified`` left as None keeps the stored match ruling. A set is
+        a playoff alliance DQ and is validated like ``set_match_ruling``.
+        """
+        with self.connection:
+            if disqualified is not None:
+                ruling = self.match_ruling(video_id)
+                both = set(disqualified) == {"red", "blue"}
+                self._write_match_ruling(
+                    video_id, ruling["match_type"],
+                    qualification_disqualified_robot_ids=ruling["qualification_disqualified_robot_ids"],
+                    playoff_disqualified=set(disqualified),
+                    first_disqualified=ruling["first_disqualified"] if both else None,
+                    simultaneous_disqualification=ruling["simultaneous_disqualification"] and both,
+                    match_final=ruling["match_final"])
+            self.connection.execute("UPDATE videos SET official_red=?,official_blue=?,swarm_threshold=?,pollinator_1_threshold=?,pollinator_2_threshold=? WHERE id=?",
+                                    (red, blue, swarm_threshold, pollinator_1_threshold, pollinator_2_threshold, video_id))
+
+    def match_ruling(self, video_id: int) -> dict[str, Any]:
+        """The stored match type and referee ruling for one video."""
+        video = self.connection.execute(
+            "SELECT match_type,red_disqualified,blue_disqualified,playoff_first_disqualified,"
+            "playoff_simultaneous_dq,playoff_match_final FROM videos WHERE id=?", (video_id,)).fetchone()
+        if video is None:
+            raise ValueError(f"Unknown video {video_id}")
+        team_ids = {int(row["id"]) for row in self.connection.execute(
+            "SELECT id FROM robots WHERE video_id=? AND qualification_disqualified<>0", (video_id,))}
+        return {"match_type": video["match_type"],
+                "qualification_disqualified_robot_ids": team_ids,
+                "playoff_disqualified": {alliance for alliance in ("red", "blue")
+                                         if video[f"{alliance}_disqualified"]},
+                "first_disqualified": video["playoff_first_disqualified"],
+                "simultaneous_disqualification": bool(video["playoff_simultaneous_dq"]),
+                "match_final": bool(video["playoff_match_final"])}
+
+    def set_match_ruling(self, video_id: int, match_type: str, *,
+                         qualification_disqualified_robot_ids: Iterable[int] = (),
+                         playoff_disqualified: Iterable[str] = (),
+                         first_disqualified: str | None = None,
+                         simultaneous_disqualification: bool = False,
+                         match_final: bool = False) -> None:
+        """Save the match type and the reviewer-entered referee ruling atomically.
+
+        Qualification DQ is per team (T601); playoff DQ is per alliance, with
+        the Head Referee's chronology or simultaneous ruling for a double DQ
+        (T705). Rulings for the other match type are refused, never stored.
+        """
+        with self.connection:
+            self._write_match_ruling(
+                video_id, match_type,
+                qualification_disqualified_robot_ids=qualification_disqualified_robot_ids,
+                playoff_disqualified=playoff_disqualified, first_disqualified=first_disqualified,
+                simultaneous_disqualification=simultaneous_disqualification, match_final=match_final)
+
+    def set_match_type(self, video_id: int, match_type: str, *, clear_inapplicable: bool = False) -> None:
+        """Change the match type.
+
+        Rulings that only apply to the old type are refused with a plain
+        message unless ``clear_inapplicable`` is set, which removes them in
+        the same transaction.
+        """
+        if match_type not in MATCH_TYPES:
+            raise ValueError("Match type must be qualification or playoff")
+        with self.connection:
+            ruling = self.match_ruling(video_id)
+            playoff_ruling = bool(ruling["playoff_disqualified"] or ruling["first_disqualified"]
+                                  or ruling["simultaneous_disqualification"] or ruling["match_final"])
+            team_ruling = bool(ruling["qualification_disqualified_robot_ids"])
+            inapplicable = playoff_ruling if match_type == "qualification" else team_ruling
+            if match_type == ruling["match_type"]:
+                return
+            if inapplicable and not clear_inapplicable:
+                if match_type == "qualification":
+                    raise ValueError("This match has a playoff alliance DQ or ruling. Clear it before "
+                                     "marking the match as a qualification.")
+                raise ValueError("This match has a qualification team DQ. Clear it before marking "
+                                 "the match as a playoff.")
+            self._write_match_ruling(
+                video_id, match_type,
+                qualification_disqualified_robot_ids=(ruling["qualification_disqualified_robot_ids"]
+                                                      if match_type == "qualification" else ()),
+                playoff_disqualified=ruling["playoff_disqualified"] if match_type == "playoff" else (),
+                first_disqualified=ruling["first_disqualified"] if match_type == "playoff" else None,
+                simultaneous_disqualification=(ruling["simultaneous_disqualification"]
+                                               if match_type == "playoff" else False),
+                match_final=ruling["match_final"] if match_type == "playoff" else False)
+
+    def _write_match_ruling(self, video_id: int, match_type: str, *,
+                            qualification_disqualified_robot_ids: Iterable[int],
+                            playoff_disqualified: Iterable[str], first_disqualified: str | None,
+                            simultaneous_disqualification: bool, match_final: bool) -> None:
+        """Validate and write a ruling; the caller owns the transaction."""
+        if match_type not in MATCH_TYPES:
+            raise ValueError("Match type must be qualification or playoff")
+        raw_ids = list(qualification_disqualified_robot_ids)
+        if any(isinstance(robot_id, bool) or not isinstance(robot_id, int) for robot_id in raw_ids):
+            raise ValueError("Qualification DQ robot IDs must be integers")
+        team_ids = set(raw_ids)
+        alliances = set(playoff_disqualified)
+        if alliances - ALLIANCES:
+            raise ValueError(f"Unknown playoff DQ alliance: {sorted(alliances - ALLIANCES)}")
+        if first_disqualified is not None and first_disqualified not in ALLIANCES:
+            raise ValueError(f"Unknown first disqualified alliance: {first_disqualified}")
+        if first_disqualified is not None and alliances != ALLIANCES:
+            raise ValueError("A first-DQ ruling needs both playoff alliances disqualified")
+        if simultaneous_disqualification and (alliances != ALLIANCES or first_disqualified is not None):
+            raise ValueError("A simultaneous DQ ruling needs both alliances disqualified and no first DQ")
+        if team_ids and alliances:
+            raise ValueError("A qualification team DQ cannot be combined with a playoff alliance DQ")
+        if match_type == "qualification" and (alliances or first_disqualified is not None
+                                              or simultaneous_disqualification or match_final):
+            raise ValueError("Alliance DQ, referee DQ rulings and match final apply to playoff matches only")
+        if match_type == "playoff" and team_ids:
+            raise ValueError("A playoff DQ applies to the whole alliance; team DQ is for qualification matches")
+        if self.connection.execute("SELECT 1 FROM videos WHERE id=?", (video_id,)).fetchone() is None:
+            raise ValueError(f"Unknown video {video_id}")
+        video_robot_ids = {int(row["id"]) for row in self.connection.execute(
+            "SELECT id FROM robots WHERE video_id=?", (video_id,))}
+        if team_ids - video_robot_ids:
+            raise ValueError(f"Qualification DQ robots are not in this video: {sorted(team_ids - video_robot_ids)}")
+        self.connection.execute(
+            "UPDATE videos SET match_type=?,red_disqualified=?,blue_disqualified=?,playoff_first_disqualified=?,"
+            "playoff_simultaneous_dq=?,playoff_match_final=? WHERE id=?",
+            (match_type, int("red" in alliances), int("blue" in alliances), first_disqualified,
+             int(bool(simultaneous_disqualification)), int(bool(match_final)), video_id))
+        self.connection.execute("UPDATE robots SET qualification_disqualified=0 WHERE video_id=?", (video_id,))
+        self.connection.executemany("UPDATE robots SET qualification_disqualified=1 WHERE video_id=? AND id=?",
+                                    [(video_id, robot_id) for robot_id in sorted(team_ids)])
+
+    def replace_live_overlay_events(self, video_id: int, events: list[dict],
+                                    read_until_s: float | None = None) -> dict[str, int]:
+        """Store live-overlay proposals for a video, replacing earlier unreviewed ones.
+
+        Flagged live-overlay events without a clip are removed; for a read
+        that stopped early (``read_until_s`` given) only those up to that time,
+        so proposals from an earlier, longer read survive. Events a
+        reviewer confirmed or rejected, or that have a clip, are kept, and a
+        new proposal for the same alliance within LIVE_OVERLAY_MATCH_S of a
+        kept one (each kept event matching once) is not added again, so reading the
+        overlay twice neither duplicates nor undoes a review. New events are
+        alliance-scoped (no robot) and flagged.
+        """
+        for event in events:
+            if event.get("scoring_alliance") not in ALLIANCES:
+                raise ValueError("A live-overlay event needs a red or blue scoring alliance")
+            if event.get("confidence", "low") not in CONFIDENCES:
+                raise ValueError(f"Unsupported confidence: {event.get('confidence')}")
+        with self.connection:
+            if self.connection.execute("SELECT 1 FROM videos WHERE id=?", (video_id,)).fetchone() is None:
+                raise ValueError(f"Unknown video {video_id}")
+            removed = self.connection.execute(
+                "DELETE FROM scoring_events WHERE video_id=? AND source=? AND status='flagged' "
+                "AND (? IS NULL OR t_s<=?) "
+                "AND NOT EXISTS (SELECT 1 FROM clips WHERE clips.scoring_event_id=scoring_events.id)",
+                (video_id, LIVE_OVERLAY_SOURCE, read_until_s, read_until_s)).rowcount
+            kept = [dict(row) for row in self.connection.execute(
+                "SELECT id,t_s,event_type,scoring_alliance FROM scoring_events WHERE video_id=? AND source=?",
+                (video_id, LIVE_OVERLAY_SOURCE))]
+            used: set[int] = set()
+            added = 0
+            for event in sorted(events, key=lambda item: float(item["t_s"])):
+                # Not matched on event type: the reviewer may have changed it.
+                same = next((row for row in kept if row["id"] not in used
+                             and row["scoring_alliance"] == event["scoring_alliance"]
+                             and abs(float(row["t_s"]) - float(event["t_s"])) <= LIVE_OVERLAY_MATCH_S), None)
+                if same is not None:
+                    used.add(same["id"])
+                    continue
+                self.connection.execute(
+                    "INSERT INTO scoring_events(robot_id,video_id,t_s,points,confidence,status,source,event_type,"
+                    "scoring_alliance) VALUES (NULL,?,?,?,?,'flagged',?,?,?)",
+                    (video_id, float(event["t_s"]), int(event.get("points", 0)), event.get("confidence", "low"),
+                     LIVE_OVERLAY_SOURCE, event.get("event_type", "unclassified"), event["scoring_alliance"]))
+                added += 1
+        return {"added": added, "kept": len(kept), "removed": removed}
 
     def set_scoreboard_ocr(self, video_id: int, result: dict) -> None:
         self.connection.execute("UPDATE videos SET scoreboard_ocr_json=? WHERE id=?",
@@ -410,3 +760,8 @@ class ProjectDatabase:
 
     def close(self) -> None:
         self.connection.close()
+
+
+def normalise_event_code(code: str) -> str:
+    """Event codes are stored as typed, uppercased, without spaces."""
+    return "".join(str(code).split()).upper()

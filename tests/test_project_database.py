@@ -68,7 +68,8 @@ class ProjectDatabaseTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.db.review_event(event_id, "confirmed", 3, self.blue_robot)
         self.assertEqual(self.db.events_for_video(self.blue_video), [])
-        self.db.review_event(event_id, "confirmed", 3, None)
+        # Unassigning the robot keeps the points only with a recipient alliance.
+        self.db.review_event(event_id, "confirmed", 3, None, scoring_alliance="red")
         self.assertIsNone(self.db.events_for_video(self.red_video)[0]["robot_id"])
 
     def test_partial_review_edit_keeps_foul_recipient_and_classification(self):
@@ -90,6 +91,74 @@ class ProjectDatabaseTests(unittest.TestCase):
             with self.subTest(kwargs=kwargs), self.assertRaises(ValueError):
                 self.db.review_event(event_id, points=1, **kwargs)
         self.assertEqual(self.db.events_for_video(self.red_video)[0]["status"], "flagged")
+
+    def _live(self, t_s, alliance="red", event_type="hive_tip_teleop", points=20):
+        return {"t_s": t_s, "points": points, "scoring_alliance": alliance,
+                "event_type": event_type, "confidence": "medium"}
+
+    def _live_rows(self):
+        return [row for row in self.db.events_for_video(self.red_video) if row["source"] == "live_overlay"]
+
+    def test_live_overlay_events_are_flagged_alliance_events_without_a_robot(self):
+        counts = self.db.replace_live_overlay_events(
+            self.red_video, [self._live(40.0), self._live(41.0, "blue", "minor_foul", 5)])
+        self.assertEqual(counts, {"added": 2, "kept": 0, "removed": 0})
+        rows = self._live_rows()
+        self.assertEqual([(r["robot_id"], r["status"], r["scoring_alliance"], r["event_type"], r["points"])
+                          for r in rows],
+                         [(None, "flagged", "red", "hive_tip_teleop", 20), (None, "flagged", "blue", "minor_foul", 5)])
+        self.assertEqual(self.db.events_for_video(self.blue_video), [])
+
+    def test_reading_the_overlay_again_keeps_reviews_and_clips_without_duplicates(self):
+        self.db.replace_live_overlay_events(
+            self.red_video, [self._live(10.0), self._live(50.0), self._live(90.0), self._live(120.0)])
+        by_t = {row["t_s"]: row["id"] for row in self._live_rows()}
+        # The reviewer reclassifies one, rejects one and clips one; one stays flagged.
+        self.db.review_event(by_t[10.0], "confirmed", 5, None, "major_foul", "high", "red")
+        self.db.review_event(by_t[50.0], "rejected", 0, None, scoring_alliance="red")
+        self.db.add_clip(by_t[90.0], Path("clip.mp4"), 88.0, 92.0)
+        counts = self.db.replace_live_overlay_events(
+            self.red_video, [self._live(10.4), self._live(50.0), self._live(90.0), self._live(120.0),
+                             self._live(10.6, "blue")])
+        self.assertEqual(counts, {"added": 2, "kept": 3, "removed": 1})
+        rows = self._live_rows()
+        self.assertEqual(sorted((r["t_s"], r["scoring_alliance"], r["status"]) for r in rows),
+                         [(10.0, "red", "confirmed"), (10.6, "blue", "flagged"), (50.0, "red", "rejected"),
+                          (90.0, "red", "flagged"), (120.0, "red", "flagged")])
+        self.assertEqual(next(r for r in rows if r["t_s"] == 10.0)["event_type"], "major_foul")
+        self.assertEqual(len(self.db.clips_for_video(self.red_video)), 1)
+
+    def test_each_kept_live_event_absorbs_only_one_new_proposal(self):
+        self.db.replace_live_overlay_events(self.red_video, [self._live(30.0)])
+        event_id = self._live_rows()[0]["id"]
+        self.db.review_event(event_id, "confirmed", 20, None, scoring_alliance="red")
+        counts = self.db.replace_live_overlay_events(self.red_video, [self._live(30.0), self._live(30.5)])
+        self.assertEqual(counts["added"], 1)
+        self.assertEqual(len(self._live_rows()), 2)
+
+    def test_read_that_stopped_early_keeps_earlier_proposals_after_it(self):
+        self.db.replace_live_overlay_events(self.red_video, [self._live(10.0), self._live(150.0)])
+        counts = self.db.replace_live_overlay_events(self.red_video, [self._live(30.0)], read_until_s=64.0)
+        self.assertEqual(counts, {"added": 1, "kept": 1, "removed": 1})
+        self.assertEqual(sorted(row["t_s"] for row in self._live_rows()), [30.0, 150.0])
+        # A later complete read replaces everything unreviewed again.
+        self.db.replace_live_overlay_events(self.red_video, [self._live(30.0)])
+        self.assertEqual([row["t_s"] for row in self._live_rows()], [30.0])
+
+    def test_live_overlay_rerun_leaves_other_sources_alone(self):
+        manual = self.db.add_scoring_event(self.red_robot, 30.0)
+        self.db.replace_live_overlay_events(self.red_video, [self._live(30.0)])
+        self.db.replace_live_overlay_events(self.red_video, [])
+        self.assertEqual([row["id"] for row in self.db.events_for_video(self.red_video)], [manual])
+
+    def test_live_overlay_rejects_bad_alliance_confidence_and_video(self):
+        for event in ({"t_s": 1.0, "scoring_alliance": None}, {"t_s": 1.0, "scoring_alliance": "green"},
+                      {"t_s": 1.0, "scoring_alliance": "red", "confidence": "certain"}):
+            with self.subTest(event=event), self.assertRaises(ValueError):
+                self.db.replace_live_overlay_events(self.red_video, [self._live(5.0), event])
+        with self.assertRaises(ValueError):
+            self.db.replace_live_overlay_events(9999, [self._live(5.0)])
+        self.assertEqual(self._live_rows(), [])
 
     def test_manual_event_requires_existing_robot(self):
         with self.assertRaises(ValueError):
@@ -274,7 +343,8 @@ class ProjectDatabaseTests(unittest.TestCase):
         confirmed, clipped = self.db.replace_analysis(
             [self.red_robot], [], [{"robot_id": None, "t_s": 40.0, "source": "goal_roi"},
                                    {"robot_id": None, "t_s": 60.0, "source": "goal_roi"}])
-        self.db.review_event(confirmed, "confirmed", 2)
+        # Unattributed confirmed points need a recipient alliance.
+        self.db.review_event(confirmed, "confirmed", 2, scoring_alliance="red")
         self.db.add_clip(clipped, Path("clip.mp4"), 57.0, 63.0)
         manual = self.db.add_scoring_event(self.red_robot, 80.0)
         self.db.replace_analysis([self.red_robot], [], [])
@@ -296,12 +366,47 @@ class ProjectDatabaseTests(unittest.TestCase):
             "SELECT analysis_status FROM videos WHERE id=?", (self.red_video,)).fetchone()[0], "failed")
 
 
+    def test_reseeds_are_stored_per_video_in_time_order(self):
+        late = self.db.add_reseed(self.red_video, self.red_robot, 61.5, 876.0, 818.5)
+        early = self.db.add_reseed(self.red_video, self.red_robot, 20.0, 400, 300)
+        self.db.add_reseed(self.blue_video, self.blue_robot, 30.0, 10, 10)
+        rows = self.db.reseeds_for_video(self.red_video)
+        self.assertEqual([tuple(row) for row in rows],
+                         [(early, self.red_robot, 20.0, 400.0, 300.0), (late, self.red_robot, 61.5, 876.0, 818.5)])
+        reopened = ProjectDatabase(self.path)
+        self.addCleanup(reopened.close)
+        self.assertEqual(len(reopened.reseeds_for_video(self.red_video)), 2)
+        self.db.delete_reseed(early)
+        self.assertEqual([row["id"] for row in self.db.reseeds_for_video(self.red_video)], [late])
+
+    def test_reseed_rejects_a_robot_of_another_video_and_bad_values(self):
+        with self.assertRaises(ValueError):
+            self.db.add_reseed(self.red_video, self.blue_robot, 10.0, 1, 1)
+        for t_s, x, y in ((-0.5, 1, 1), (float("nan"), 1, 1), (1.0, float("inf"), 1)):
+            with self.subTest(t_s=t_s, x=x), self.assertRaises(ValueError):
+                self.db.add_reseed(self.red_video, self.red_robot, t_s, x, y)
+        self.assertEqual(self.db.reseeds_for_video(self.red_video), [])
+
+    def test_deleting_a_robot_deletes_its_reseeds(self):
+        self.db.add_reseed(self.red_video, self.red_robot, 10.0, 1, 1)
+        with self.db.connection:
+            self.db.connection.execute("DELETE FROM robots WHERE id=?", (self.red_robot,))
+        self.assertEqual(self.db.connection.execute("SELECT COUNT(*) FROM robot_reseeds").fetchone()[0], 0)
+
+
 class LegacyMigrationTests(unittest.TestCase):
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
         self.addCleanup(self.folder.cleanup)
         self.path = Path(self.folder.name) / "spec.sqlite"
         _write_spec_era_project(self.path)
+
+    def test_old_project_gets_an_empty_reseed_table(self):
+        db = ProjectDatabase(self.path)
+        self.addCleanup(db.close)
+        self.assertEqual(db.reseeds_for_video(1), [])
+        db.add_reseed(1, 1, 5.0, 2, 3)
+        self.assertEqual(len(db.reseeds_for_video(1)), 1)
 
     def _assert_spec_era_migrated(self, db):
         statuses = dict(db.connection.execute("SELECT id,analysis_status FROM videos").fetchall())

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import logging
+import math
 import time
 import tempfile
 from pathlib import Path
@@ -8,7 +9,10 @@ from typing import Callable
 
 import cv2
 
+from control_vision.image_files import write_image
 from control_vision.pipeline.homography import matrix_from_corners, project_point
+from control_vision.pipeline.identity_recovery import IdentityRecovery
+from control_vision.pipeline.manual_tracking import _alliance_mask
 from control_vision.pipeline.zones import point_in_polygon
 
 
@@ -90,6 +94,163 @@ def _match_initial_seeds(seed_points, detections, assigned_robot_ids, assigned_t
     return best
 
 
+# A seed whose track vanishes inside the seed window moves to the one other
+# box covering at least this much of the smaller of the two boxes.
+SEED_RESEED_MIN_OVERLAP = 0.5
+
+
+def _overlap_of_smaller(a, b) -> float:
+    """Intersection area over the smaller box's area (1.0 when one box contains the other)."""
+    width = min(a[2], b[2]) - max(a[0], b[0])
+    height = min(a[3], b[3]) - max(a[1], b[1])
+    if width <= 0 or height <= 0:
+        return 0.0
+    smaller = min((a[2] - a[0]) * (a[3] - a[1]), (b[2] - b[0]) * (b[3] - b[1]))
+    return width * height / smaller if smaller > 0 else 0.0
+
+
+# A re-seed is tried on each sampled frame from its time until this much later.
+RESEED_WINDOW_S = 1.0
+# A click this close outside a box (in pixels) still selects it, so clicking a
+# robot's floor contact point just under its box works.
+RESEED_BOX_MARGIN_PX = 20.0
+
+
+def _validate_reseeds(reseeds, robot_ids) -> list[tuple[int, float, float, float]]:
+    """Check user re-seeds and return them sorted by time."""
+    checked = []
+    for item in reseeds or []:
+        if len(item) != 4:
+            raise ValueError(f"A re-seed needs robot id, time, x and y, not {item!r}.")
+        robot_id, t_s, x, y = item
+        if robot_id not in robot_ids:
+            raise ValueError(f"Re-seed for robot {robot_id}, which has no seed.")
+        if not all(isinstance(v, (int, float)) and math.isfinite(v) for v in (t_s, x, y)) or t_s < 0:
+            raise ValueError(f"Re-seed for robot {robot_id} needs a time of 0 s or later and a pixel position.")
+        checked.append((int(robot_id), float(t_s), float(x), float(y)))
+    return sorted(checked, key=lambda item: item[1])
+
+
+def _apply_reseed(robot_id, x, y, t_s, detections, visible, seed_to_track, recovery, unowned_rows, rows,
+                  frame_index, logger) -> bool:
+    """Give ``robot_id`` the tracked box under a user's click. False if no tracked box is there.
+
+    The click is the user's identity call, so it outranks the automatic rules: the
+    robot is tracked again even after its recovery window closed, and a robot that
+    held the clicked track loses it and becomes lost. Positions the track recorded
+    while unowned, after the robot was last seen, are kept for the robot.
+    """
+    def hits(margin):
+        return [(math.hypot(fx - x, fy - y), tid) for tid, fx, fy, _, (x1, y1, x2, y2) in detections
+                if tid >= 0 and visible.get(tid) is not None
+                and x1 - margin <= x <= x2 + margin and y1 - margin <= y <= y2 + margin]
+
+    # A box the click is inside wins over one it is only near.
+    candidates = hits(0.0) or hits(RESEED_BOX_MARGIN_PX)
+    if not candidates:
+        return False
+    track_id = min(candidates)[1]
+    if seed_to_track.get(robot_id) == track_id:
+        # The user vouches for this identity now, so an expired robot can be re-linked again later.
+        recovery.reseed(robot_id, track_id)
+        logger.info("Re-seed of robot %d at %.2fs confirms its current track %d", robot_id, t_s, track_id)
+        return True
+    previous_owner = next((rid for rid, tid in seed_to_track.items() if tid == track_id), None)
+    if previous_owner is not None:
+        del seed_to_track[previous_owner]
+        logger.warning("Robot %d released from track %d at %.2fs: the user re-seeded robot %d to it; robot %d "
+                       "stays lost until re-seeded", previous_owner, track_id, t_s, robot_id, previous_owner)
+    old_track = seed_to_track.get(robot_id)
+    seed_to_track[robot_id] = track_id
+    recovery.reseed(robot_id, track_id)
+    last = recovery.last_seen.get(robot_id)
+    kept = [row for row in unowned_rows.pop(track_id, [])
+            if row[0] != frame_index and (last is None or row[1] > last.t_s)]
+    rows.extend((robot_id, *row) for row in kept)
+    logger.info("Re-seeded robot %d at %.2fs by the user: track %s -> %d; %d earlier positions kept",
+                robot_id, t_s, "none" if old_track is None else old_track, track_id, len(kept))
+    return True
+
+
+# Highest class id that is a scoring element: 1-2 in the three-class schema,
+# 1-3 in the four-class one (train_yolo.SUPPORTED_CLASSES). Class 0 is robot.
+MAX_ELEMENT_CLASS_ID = 3
+TRACKER_CONFIG = Path(__file__).resolve().parents[1] / "config" / "botsort.yaml"
+
+
+def _alliance_fractions(frame, bbox) -> tuple[float, float] | None:
+    """Fractions of red and blue alliance-colour pixels inside a detector box."""
+    height, width = frame.shape[:2]
+    x1, y1, x2, y2 = (int(round(value)) for value in bbox)
+    x1, y1, x2, y2 = max(0, x1), max(0, y1), min(width, x2), min(height, y2)
+    if x2 - x1 < 4 or y2 - y1 < 4:
+        return None
+    hsv = cv2.cvtColor(frame[y1:y2, x1:x2], cv2.COLOR_BGR2HSV)
+    area = float((x2 - x1) * (y2 - y1))
+    return (cv2.countNonZero(_alliance_mask(hsv, "red")) / area,
+            cv2.countNonZero(_alliance_mask(hsv, "blue")) / area)
+
+
+def _tracker_config(base: dict, confidence_threshold: float, gmc_method: str | None = None,
+                    reid_model_path: Path | None = None) -> dict:
+    """Return the BoT-SORT settings for one run.
+
+    In Ultralytics 8.4 BYTETracker/BOTSORT, detections scoring at least
+    ``track_high_thresh`` take part in the first association, and only those
+    can start a track, when they also reach ``new_track_thresh``. Detections
+    above ``track_low_thresh`` but below ``track_high_thresh`` can only extend
+    an already tracked object in the second, IoU-only association. The detector
+    call already drops anything below the user's confidence, so with fixed 0.25
+    thresholds a robot detected at 0.22 under a 0.20 setting could never start
+    a track. Both thresholds follow the user's setting; the low threshold stays
+    below it so the two association stages keep their order.
+    """
+    if not 0.0 < confidence_threshold < 1.0:
+        raise ValueError(f"Detection confidence must be between 0 and 1, not {confidence_threshold}.")
+    config = dict(base)
+    config["track_high_thresh"] = confidence_threshold
+    config["new_track_thresh"] = confidence_threshold
+    config["track_low_thresh"] = min(float(base.get("track_low_thresh", 0.1)), confidence_threshold / 2)
+    if gmc_method is not None:
+        config["gmc_method"] = gmc_method
+    if reid_model_path is not None:
+        config["with_reid"] = True
+        config["model"] = str(reid_model_path.resolve())
+    return config
+
+
+def _no_seed_match_message(seed_points, closest_tracked: dict[int, float], closest_untracked: dict[int, float],
+                           gate_px: float | None, deadline_s: float) -> str:
+    """Explain why no seed matched, separating tracked from untracked detections.
+
+    Seeds can only match detections the tracker has given an ID. The tracker's
+    track-start threshold follows the detection confidence setting, so a
+    detection without an ID was too weak or too brief to start a track;
+    lowering the confidence can help it, moving the click cannot.
+    """
+    gate = "" if gate_px is None else f" (a match needs one within {gate_px:.0f} px)"
+    parts = []
+    for robot_id, seed_x, seed_y in seed_points:
+        tracked = closest_tracked.get(robot_id)
+        untracked = closest_untracked.get(robot_id)
+        if tracked is not None:
+            nearest = f"nearest tracked robot {tracked:.0f} px away{gate}"
+        elif untracked is not None:
+            nearest = (f"a robot was detected {untracked:.0f} px away, but the tracker never started a "
+                       "track for it")
+        else:
+            nearest = "no robot detected"
+        parts.append(f"seed at ({seed_x:.0f}, {seed_y:.0f}): {nearest}")
+    hint = ""
+    if any(robot_id not in closest_tracked and robot_id in closest_untracked for robot_id, _, _ in seed_points):
+        hint = (" For a robot detected without a track, you can also lower the detection confidence in Settings: "
+                "the tracker then starts tracks from weaker detections, at the cost of more false detections.")
+    return (f"No seeded robot was matched to a tracked robot in the first {deadline_s:.0f} seconds, so no "
+            f"positions could be recorded and processing stopped early ({'; '.join(parts)}). Seed robots that "
+            "are clearly visible at the start of the video and click near each robot's floor contact point."
+            + hint)
+
+
 def track_video(
     video_path: Path,
     model_path: Path,
@@ -103,12 +264,22 @@ def track_video(
     confidence_threshold: float = 0.25,
     goal_roi: list[list[float]] | None = None,
     reid_model_path: str | None = None,
+    gmc_method: str | None = None,
+    alliances: dict[int, str] | None = None,
+    reseeds: list[tuple[int, float, float, float]] | None = None,
 ) -> tuple[list[tuple[int, int, float, float, float, float]], list[tuple[int, Path, float]], list[dict]]:
     """Run local YOLO tracking at the requested sampling rate and map robot footpoints.
 
     Each seed is (database robot id, seed x pixel, seed y pixel). Seeds are associated
-    to the closest detector track in the first sample; afterward tracker IDs persist.
+    to the closest detector track in the opening window; afterward tracker IDs persist.
+    When a seeded robot's track ends, ``IdentityRecovery`` may re-link it to one
+    new track under strict one-to-one gating; otherwise the robot stays lost.
+    ``gmc_method`` overrides the configured BoT-SORT global motion compensation.
+    ``alliances`` maps robot id to "red" or "blue"; re-linking is off without it.
+    ``reseeds`` are a user's mid-match corrections, each (robot id, time s, x pixel,
+    y pixel): see ``_apply_reseed``.
     """
+    pending_reseeds = _validate_reseeds(reseeds, [seed[0] for seed in seed_points])
     if not model_path.is_file():
         raise RuntimeError(f"YOLO11n model was not found at {model_path}. Add a trained local model in Settings.")
     try:
@@ -126,26 +297,29 @@ def track_video(
         raise RuntimeError(f"Could not read the frame rate from {video_path.name}.")
     stride = max(1, round(fps / sample_fps))
     sampled_total = max(1, total_frames // stride)
-    tracker_cfg = Path(__file__).resolve().parents[1] / "config" / "botsort.yaml"
+    reid_path = Path(reid_model_path) if reid_model_path else None
+    if reid_path is not None and not reid_path.is_file():
+        cap.release()
+        raise RuntimeError(f"Configured ReID model was not found at {reid_path}.")
     tracker_override = None
-    if reid_model_path:
-        reid_path = Path(reid_model_path)
-        if not reid_path.is_file():
-            cap.release()
-            raise RuntimeError(f"Configured ReID model was not found at {reid_path}.")
-        try:
-            import yaml
-            config = yaml.safe_load(tracker_cfg.read_text(encoding="utf-8"))
-            config["with_reid"] = True
-            config["model"] = str(reid_path.resolve())
-            tracker_override = tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", encoding="utf-8", delete=False)
-            yaml.safe_dump(config, tracker_override)
-            tracker_override.close()
-            tracker_cfg = Path(tracker_override.name)
-            logger.info("BoT-SORT appearance ReID enabled using local model: %s", reid_path)
-        except Exception as exc:
-            cap.release()
-            raise RuntimeError(f"Could not configure the local ReID model: {exc}") from exc
+    try:
+        import yaml
+        config = _tracker_config(yaml.safe_load(TRACKER_CONFIG.read_text(encoding="utf-8")),
+                                 confidence_threshold, gmc_method, reid_path)
+        tracker_override = tempfile.NamedTemporaryFile(mode="w", suffix=".yaml", encoding="utf-8", delete=False)
+        yaml.safe_dump(config, tracker_override)
+        tracker_override.close()
+        tracker_cfg = Path(tracker_override.name)
+    except Exception as exc:
+        cap.release()
+        if tracker_override:
+            Path(tracker_override.name).unlink(missing_ok=True)
+        raise RuntimeError(f"Could not configure the tracker: {exc}") from exc
+    logger.info("BoT-SORT thresholds: high %.2f, new track %.2f, low %.2f; global motion compensation: %s",
+                config["track_high_thresh"], config["new_track_thresh"], config["track_low_thresh"],
+                config.get("gmc_method"))
+    if reid_path is not None:
+        logger.info("BoT-SORT appearance ReID enabled using local model: %s", reid_path)
     else:
         logger.warning("BoT-SORT appearance ReID is disabled; using motion and overlap association only.")
     try:
@@ -157,8 +331,23 @@ def track_video(
             Path(tracker_override.name).unlink(missing_ok=True)
         raise
     seed_to_track: dict[int, int] = {}
+    # Last box of each seeded robot inside the seed window.
+    seed_boxes: dict[int, tuple[float, float, float, float]] = {}
+    recovery_alliances = {rid: str(value).strip().lower() for rid, value in (alliances or {}).items()}
+    recovery = IdentityRecovery(alliances=recovery_alliances)
+    if not alliances:
+        logger.warning("No robot alliances were given, so lost robots are not re-linked to new tracks.")
+    recoveries = 0
+    # Field rows of tracks no robot owns yet, so a re-linked track keeps the
+    # positions it recorded between its birth and the re-link.
+    unowned_rows: dict[int, list[tuple[int, float, float, float, float]]] = {}
     identities_seeded = False
     seed_assignment_deadline_s = 3.0
+    # Closest detection to each seed click during the assignment window,
+    # reported if no seed can be matched.
+    closest_tracked: dict[int, float] = {}
+    closest_untracked: dict[int, float] = {}
+    seed_gate_px: float | None = None
     robot_ids = [seed[0] for seed in seed_points]
     rows: list[tuple[int, int, float, float, float, float]] = []
     best_photos: dict[int, tuple[int, float, float, object]] = {}
@@ -185,6 +374,12 @@ def track_video(
             if cancel():
                 raise InterruptedError("Processing was cancelled.")
             t_s = frame_index / fps
+            if not seed_to_track and t_s > seed_assignment_deadline_s:
+                # Identities are only assigned in the opening window, so a run
+                # with no matched seed can never record a position. Stop now
+                # instead of processing the rest of the match for nothing.
+                raise RuntimeError(_no_seed_match_message(seed_points, closest_tracked, closest_untracked,
+                                                          seed_gate_px, seed_assignment_deadline_s))
             try:
                 result = model.track(frame, persist=True, tracker=str(tracker_cfg), imgsz=640, conf=confidence_threshold, iou=0.5, verbose=False)[0]
             except Exception as exc:
@@ -210,7 +405,10 @@ def track_video(
                     if class_id == 0:
                         tid = int(box.id[0]) if box.id is not None else -1
                         detections.append((tid, center_x, y2, conf, (x1, y1, x2, y2)))
-                    elif class_id in (1, 2) and goal_roi and point_in_polygon(center_x, center_y, goal_roi):
+                    elif 1 <= class_id <= MAX_ELEMENT_CLASS_ID and goal_roi and point_in_polygon(center_x, center_y, goal_roi):
+                        # Classes 1..3 are scoring elements (POLLEN and NECTAR,
+                        # or yellow/red/blue in the four-class schema); any
+                        # other class an unsupported model emits is ignored.
                         track_id = int(box.id[0]) if box.id is not None else -1
                         roi_balls.append((center_x, center_y, conf, track_id))
             if sampled < 30 and not detections:
@@ -218,24 +416,110 @@ def track_video(
             if sampled == 29 and empty == 30:
                 raise RuntimeError("No robots were detected in the first 30 sampled frames. Check the video and robot model.")
             logger.info("Sampled frame %d (%.3fs): %d robot detections; %d scoring elements in ROI", frame_index, t_s, len(detections), len(roi_balls))
-            if not identities_seeded and detections and t_s <= seed_assignment_deadline_s:
-                max_distance = max(60.0, min(frame.shape[:2]) * 0.22)
-                matches = _match_initial_seeds(seed_points, detections, set(seed_to_track),
-                                               set(seed_to_track.values()), max_distance)
-                for robot_id, (track_id, distance) in matches.items():
-                    seed_to_track[robot_id] = track_id
-                    logger.info("Seeded robot %d to detector track %d at %.1f px from click", robot_id, track_id, distance)
-                identities_seeded = len(seed_to_track) == len(robot_ids)
-                if matches:
-                    logger.info("Seeded %d of %d identities during initial %.1fs window", len(seed_to_track), len(robot_ids), seed_assignment_deadline_s)
+            if detections and t_s <= seed_assignment_deadline_s:
+                # A seeded track that vanishes inside the window was usually a
+                # second, briefly detected box on the same robot. Re-seed that
+                # robot to a box covering the same place; otherwise its real
+                # track, alive since before the robot was "last seen", could
+                # never be re-linked later.
+                visible_ids = {det[0] for det in detections if det[0] >= 0}
+                for robot_id, old_track in sorted(seed_to_track.items()):
+                    if old_track in visible_ids or robot_id not in seed_boxes:
+                        continue
+                    overlapping = [det[0] for det in detections
+                                   if det[0] >= 0 and det[0] not in recovery.ever_assigned
+                                   and _overlap_of_smaller(det[4], seed_boxes[robot_id]) >= SEED_RESEED_MIN_OVERLAP]
+                    # Exactly one candidate, or the robot keeps its seed.
+                    if len(overlapping) == 1:
+                        seed_to_track[robot_id] = overlapping[0]
+                        recovery.note_assignment(overlapping[0])
+                        recovery.forget_robot(robot_id)
+                        logger.info("Re-seeded robot %d from track %d, which vanished within the seed window, "
+                                    "to overlapping track %d", robot_id, old_track, overlapping[0])
+                if not identities_seeded:
+                    max_distance = max(60.0, min(frame.shape[:2]) * 0.22)
+                    seed_gate_px = max_distance
+                    for robot_id, seed_x, seed_y in seed_points:
+                        for track_id, x, y, *_ in detections:
+                            distance = ((x - seed_x) ** 2 + (y - seed_y) ** 2) ** 0.5
+                            # The matcher only considers detections with a tracker ID.
+                            closest = closest_tracked if track_id >= 0 else closest_untracked
+                            closest[robot_id] = min(distance, closest.get(robot_id, distance))
+                    matches = _match_initial_seeds(seed_points, detections, set(seed_to_track),
+                                                   recovery.ever_assigned, max_distance)
+                    for robot_id, (track_id, distance) in matches.items():
+                        seed_to_track[robot_id] = track_id
+                        recovery.note_assignment(track_id)
+                        logger.info("Seeded robot %d to detector track %d at %.1f px from click", robot_id, track_id, distance)
+                    identities_seeded = len(seed_to_track) == len(robot_ids)
+                    if matches:
+                        logger.info("Seeded %d of %d identities during initial %.1fs window", len(seed_to_track), len(robot_ids), seed_assignment_deadline_s)
+                for robot_id, track_id in seed_to_track.items():
+                    box = next((det[4] for det in detections if det[0] == track_id), None)
+                    if box is not None:
+                        seed_boxes[robot_id] = box
+            visible: dict[int, tuple[float, float] | None] = {}
+            boxes_by_track = {det[0]: det[4] for det in detections if det[0] >= 0}
+            owned_now = set(seed_to_track.values())
+            for tid, x, y, conf, _ in detections:
+                if tid < 0:
+                    continue
+                x_ft, y_ft = project_point(matrix, x, y)
+                in_field = 0 <= x_ft <= 12 and 0 <= y_ft <= 12
+                visible[tid] = (x_ft, y_ft) if in_field else None
+                # Automatic recovery only uses never-assigned tracks; a pending
+                # re-seed can also take a track a robot was moved off.
+                if in_field and tid not in owned_now and (tid not in recovery.ever_assigned or pending_reseeds):
+                    unowned_rows.setdefault(tid, []).append((frame_index, t_s, x_ft, y_ft, conf))
+            recovery.observe_tracks(t_s, visible)
+            # Each due re-seed is tried on its own, until it applies or its window passes.
+            for item in [item for item in pending_reseeds if item[1] <= t_s]:
+                robot_id, click_t, click_x, click_y = item
+                if t_s - click_t > RESEED_WINDOW_S:
+                    logger.warning("Re-seed of robot %d at %.2fs was not applied: no tracked robot box at the "
+                                   "click within %.1fs", robot_id, click_t, RESEED_WINDOW_S)
+                    pending_reseeds.remove(item)
+                elif _apply_reseed(robot_id, click_x, click_y, t_s, detections, visible, seed_to_track,
+                                   recovery, unowned_rows, rows, frame_index, logger):
+                    pending_reseeds.remove(item)
+            if seed_to_track:
+                owned = set(seed_to_track.values())
+                colours = {}
+                if any(tid not in visible for tid in owned):
+                    # Only needed while a seeded robot is missing.
+                    for tid in visible:
+                        if tid not in owned:
+                            fractions = _alliance_fractions(frame, boxes_by_track[tid])
+                            if fractions is not None:
+                                colours[tid] = fractions
+                for item in recovery.recover(t_s, visible, seed_to_track, logger, colours):
+                    seed_to_track[item.robot_id] = item.new_track_id
+                    recovery.apply(item)
+                    recoveries += 1
+                    # The current frame is recorded below like any owned track.
+                    backfill = [row for row in unowned_rows.pop(item.new_track_id, []) if row[0] != frame_index]
+                    rows.extend((item.robot_id, *row) for row in backfill)
+                    logger.info("Recovered robot %d at %.2fs: track %d -> new track %d after %.2fs missing; first "
+                                "footpoint %.2f ft from last position (gate %.2f ft); %d earlier positions kept",
+                                item.robot_id, t_s, item.old_track_id, item.new_track_id, item.absence_s,
+                                item.distance_ft, item.gate_ft, len(backfill))
+            owned_now = set(seed_to_track.values())
+            for tid in [tid for tid, buffered in unowned_rows.items()
+                        if tid in owned_now or (tid in recovery.ever_assigned and not pending_reseeds)
+                        or t_s - buffered[-1][1] > recovery.rules.max_absence_s]:
+                # Keep only buffers that could still be re-linked.
+                del unowned_rows[tid]
             for tid, x, y, conf, bbox in detections:
                 robot_id = next((rid for rid, assigned in seed_to_track.items() if assigned == tid), None)
                 if robot_id is None:
                     continue
-                x_ft, y_ft = project_point(matrix, x, y)
-                if not (0 <= x_ft <= 12 and 0 <= y_ft <= 12):
+                position = visible.get(tid)
+                if position is None:
                     logger.info("Track %s outside calibrated field at %.2fs; skipped", robot_id, t_s)
                     continue
+                x_ft, y_ft = position
+                colour = _alliance_fractions(frame, bbox) if recovery.wants_colour(robot_id) else None
+                recovery.observe_robot(robot_id, t_s, x_ft, y_ft, colour)
                 rows.append((robot_id, frame_index, t_s, x_ft, y_ft, conf))
                 robot_positions.append((robot_id, x, y))
                 x1, y1, x2, y2 = bbox
@@ -302,6 +586,9 @@ def track_video(
         cap.release()
         if tracker_override:
             Path(tracker_override.name).unlink(missing_ok=True)
+    for robot_id, click_t, _, _ in pending_reseeds:
+        logger.warning("Re-seed of robot %d at %.2fs was not applied: the video ended before a tracked robot box "
+                       "was found at the click", robot_id, click_t)
     if sampled and sampled < 30 and empty == sampled:
         raise RuntimeError("No robots were detected in the first sampled frames. Check the video and robot model.")
     if not rows:
@@ -317,7 +604,12 @@ def track_video(
             rows.append((row[0], row[1], row[2], sum(r[3] for r in neighbors) / len(neighbors),
                          sum(r[4] for r in neighbors) / len(neighbors), row[5]))
     rows.sort(key=lambda row: (row[1], row[0]))
-    logger.info("Sampled frames: %d; mapped track points: %d", sampled, len(rows))
+    logger.info("Sampled frames: %d; mapped track points: %d; identity recoveries: %d", sampled, len(rows), recoveries)
+    for robot_id in robot_ids:
+        reference = recovery.colour_reference(robot_id)
+        if reference is not None:
+            logger.info("Robot %d own alliance-colour reference: %.3f; other alliance's colour: %.3f", robot_id,
+                        reference, recovery.other_colour_reference(robot_id) or 0.0)
     if len(seed_to_track) < len(robot_ids):
         logger.warning("Only %d of %d robot identities were safely matched within %.1fs. Unmatched seeds are omitted instead of guessed.",
                        len(seed_to_track), len(robot_ids), seed_assignment_deadline_s)
@@ -329,6 +621,8 @@ def track_video(
                 logger.info("Robot %s photo skipped: best crop is %dx%d, below 200x200", robot_id, crop.shape[1], crop.shape[0])
                 continue
             path = photos_dir / f"robot-{robot_id}.png"
-            if cv2.imwrite(str(path), crop):
+            if write_image(path, crop):
                 photo_rows.append((robot_id, path, t_s))
+            else:
+                logger.warning("Robot %s photo could not be written to %s", robot_id, path)
     return rows, photo_rows, scoring_candidates
