@@ -13,6 +13,7 @@ sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_v
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
+from control_vision.analytics.engine import ANALYSIS_VERSION
 from control_vision.analytics.hive import detect_cells, parse_cell_track
 from control_vision.analytics.io import (cache_tagged, file_digest, load_or, load_overlay, single_instance, tag_cache,
                                         write_atomic)
@@ -65,8 +66,10 @@ for p in (HERE / "clips").glob("*.mp4*"):
     except OSError as exc:
         print("could not delete", p.name, exc, flush=True)
 # weights named by content: replacing v050.pt or cells-v1.pt in place (as the scp deployment does) changes the tag
-det_model = f"{Path(weights).name} {file_digest(weights)} {imgsz}"
-cell_model_id = f"{cell_weights.name} {file_digest(cell_weights)}" if cell_weights.exists() else "zones"
+det_digest = file_digest(weights)
+cell_digest = file_digest(cell_weights) if cell_weights.exists() else None
+det_model = f"{Path(weights).name} {det_digest} {imgsz}"
+cell_model_id = f"{cell_weights.name} {cell_digest}" if cell_digest else "zones"
 # caches from before tagging were all made by these exact files (the only models the minis have run with this layout;
 # same SHA-256 on amelia, derek and lexie) from the manifest row then current
 DET_LEGACY, CELL_LEGACY = "v050.pt 346cd00e6a9f67bd 960", "cells-v1.pt 467be375cedef9a0"
@@ -78,8 +81,8 @@ def source(r) -> str:
 
 
 def report_tag(r) -> str:
-    """What a report was made from: detector, CELL model (or learned zones) and footage."""
-    return f"{det_model} | {cell_model_id} | {source(r)}"
+    """What a report was made from: detector, CELL model (or learned zones), footage and analysis code version."""
+    return f"{det_model} | {cell_model_id} | {source(r)} | {ANALYSIS_VERSION}"
 
 
 def report_done(r) -> bool:
@@ -88,7 +91,8 @@ def report_done(r) -> bool:
     match (the worker writes it before the report), else from learned zones."""
     p = HERE / "reports" / r["event"] / f'{r["label"]}.json'
     had_cells = (HERE / "cells" / r["event"] / f'{r["label"]}.json').exists()
-    legacy = f"{DET_LEGACY} | {CELL_LEGACY if had_cells else 'zones'} | {source(r)}"
+    # untagged reports were made by analysis code older than any ANALYSIS_VERSION ("a0"), so they are re-scored
+    legacy = f"{DET_LEGACY} | {CELL_LEGACY if had_cells else 'zones'} | {source(r)} | a0"
     return load_or(p, json.load, mode="r") is not None and cache_tagged(p, report_tag(r), legacy)
 
 
@@ -101,6 +105,9 @@ if not mine:
 from ultralytics import YOLO
 model = YOLO(weights)
 cell_model = YOLO(str(cell_weights)) if cell_weights.exists() else None
+# the files loaded must be the ones the tags name: a deployment that replaced one since the digest would mislabel
+if file_digest(weights) != det_digest or (cell_model is not None and file_digest(cell_weights) != cell_digest):
+    sys.exit("weights changed while starting up; run again")
 print("cell model", cell_weights if cell_model else "none (learned zones)", flush=True)
 
 

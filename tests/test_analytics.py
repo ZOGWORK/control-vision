@@ -348,7 +348,7 @@ class TarSwapTest(unittest.TestCase):
             with self.assertRaises(OSError):
                 extract_tar_swap(b"not a tar stream", dst)
             self.assertEqual((dst / "keep.txt").read_text(), "good")
-            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["amelia"])
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir() if not p.name.endswith(".swap.lock")), ["amelia"])
 
     def test_interrupted_swap_is_restored(self):
         import tempfile
@@ -362,7 +362,7 @@ class TarSwapTest(unittest.TestCase):
             new.mkdir()
             (new / "s.json").write_text("{}")
             swap_dir(new, Path(d) / "final")
-            self.assertEqual(sorted(p.name for p in Path(d).iterdir()), ["final"])
+            self.assertEqual(sorted(p.name for p in Path(d).iterdir() if not p.name.endswith(".swap.lock")), ["final"])
             self.assertTrue((Path(d) / "final" / "s.json").exists())
 
     def test_wrong_typed_caches_give_none(self):
@@ -387,11 +387,15 @@ class TarSwapTest(unittest.TestCase):
             self.assertFalse(cache_tagged(p, "v050.pt 960"))  # untagged, no legacy: unknown
             # untagged with a legacy tag: stamped as the legacy model, so a different current model rejects it
             self.assertFalse(cache_tagged(p, "v060.pt 960", legacy="v050.pt 960"))
-            self.assertEqual(Path(str(p) + ".tag").read_text(), "v050.pt 960")
+            self.assertEqual(Path(str(p) + ".tag").read_text().splitlines()[0], "v050.pt 960")
             self.assertTrue(cache_tagged(p, "v050.pt 960", legacy="v060.pt 960"))  # tagged now: legacy ignored
             self.assertFalse(cache_tagged(p, "v060.pt 960"))  # other weights
             tag_cache(p, "v060.pt 960")
             self.assertTrue(cache_tagged(p, "v060.pt 960"))
+            import os
+            p.write_bytes(b"replaced by another writer")  # new bytes under the old tag
+            os.utime(p, (1, 1))
+            self.assertFalse(cache_tagged(p, "v060.pt 960"))  # the tag no longer describes this file
 
     def test_unreadable_cache_gives_default(self):
         import json

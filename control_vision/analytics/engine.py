@@ -169,6 +169,9 @@ class RobotTracker:
 
 # bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
 TRACKER_VERSION = "v5"
+# bump on any change to what a report says for the same detections (tracking, shot rules, outcome, tips): workers
+# then re-score matches whose reports were made by older code
+ANALYSIS_VERSION = "a1"
 FREE_SLOT_COST = 5000.0  # cost of seeding an empty/stale robot slot; matched within FREE_SLOT_COST + 1000
 
 

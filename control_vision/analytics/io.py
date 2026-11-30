@@ -39,10 +39,17 @@ def load_track_cache(path: str | Path | None):
     return None
 
 
+def _stamp(path: Path) -> str:
+    st = path.stat()
+    return f"{st.st_size} {int(st.st_mtime)}"
+
+
 def tag_cache(path: str | Path, tag: str) -> None:
-    """Record what made a cache (model, source clip, input file version) in `<cache>.tag`."""
+    """Record what made a cache (model, source clip, input file version) in `<cache>.tag`, bound to this exact file
+    (its size and mtime): a cache replaced after tagging no longer matches the tag, whatever its name."""
     path = Path(path)
-    write_atomic(path.with_name(path.name + ".tag"), lambda f: f.write(tag))
+    body = f"{tag}\n{_stamp(path)}"
+    write_atomic(path.with_name(path.name + ".tag"), lambda f: f.write(body))
 
 
 def cache_tagged(path: str | Path, tag: str, legacy: str | None = None) -> bool:
@@ -57,7 +64,12 @@ def cache_tagged(path: str | Path, tag: str, legacy: str | None = None) -> bool:
             if legacy is None:
                 return False
             tag_cache(path, legacy)
-        return t.read_text(encoding="utf-8").strip() == tag
+        lines = t.read_text(encoding="utf-8").splitlines()
+        if not lines or lines[0].strip() != tag:
+            return False
+        # a stamp that no longer matches: the cache was replaced after it was tagged (e.g. by another writer between
+        # its cache and tag writes), so this tag does not describe it. Tags written before stamping have no stamp.
+        return len(lines) < 2 or lines[1].strip() == _stamp(path)
     except (OSError, UnicodeError):  # unreadable tag: treat as a mismatch so the cache is rebuilt
         return False
 
@@ -99,11 +111,26 @@ def restore_stranded(dst: str | Path) -> None:
         old.rename(dst)
 
 
+def _swap_lock(dst: Path):
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    lock = single_instance(dst.parent / f".{dst.name}.swap.lock")
+    if lock is None:  # two swaps of one dst would share <dst>.old and could lose the live copy
+        raise OSError(f"another swap of {dst} is in progress")
+    return lock
+
+
 def swap_dir(new: str | Path, dst: str | Path) -> None:
     """Replace directory `dst` with `new`. The previous copy waits at <dst>.old until `new` is in place, and
-    restore_stranded() recovers it if the process dies in between."""
+    restore_stranded() recovers it if the process dies in between. One swap per `dst` at a time (a lock file)."""
+    lock = _swap_lock(Path(dst))
+    try:
+        _swap_dir(Path(new), Path(dst))
+    finally:
+        lock.close()
+
+
+def _swap_dir(new: Path, dst: Path) -> None:
     import shutil
-    new, dst = Path(new), Path(dst)
     old = dst.with_name(dst.name + ".old")
     restore_stranded(dst)
     shutil.rmtree(old, ignore_errors=True)
@@ -126,19 +153,20 @@ def extract_tar_swap(data: bytes, dst: str | Path) -> None:
     import subprocess
     import tempfile
     dst = Path(dst)
-    restore_stranded(dst)
-    dst.parent.mkdir(parents=True, exist_ok=True)
-    # a staging folder of its own: an overlapping run can never extract into (or delete) this one's
-    new = Path(tempfile.mkdtemp(prefix=dst.name + ".new.", dir=dst.parent))
-    x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=data)
-    if x.returncode != 0:
-        shutil.rmtree(new, ignore_errors=True)
-        raise OSError(f"tar exit {x.returncode}")
+    lock = _swap_lock(dst)
     try:
-        swap_dir(new, dst)
-    except OSError:
-        shutil.rmtree(new, ignore_errors=True)
-        raise
+        restore_stranded(dst)
+        # a staging folder of its own: an overlapping run can never extract into (or delete) this one's
+        new = Path(tempfile.mkdtemp(prefix=dst.name + ".new.", dir=dst.parent))
+        try:
+            x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=data)
+            if x.returncode != 0:
+                raise OSError(f"tar exit {x.returncode}")
+            _swap_dir(new, dst)
+        finally:
+            shutil.rmtree(new, ignore_errors=True)  # gone after a swap; leftover staging after any failure
+    finally:
+        lock.close()
 
 
 def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w") -> None:

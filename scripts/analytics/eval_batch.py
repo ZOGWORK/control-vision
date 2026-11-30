@@ -26,8 +26,8 @@ def sync() -> list[str]:
     synced = []
     for h, ip in HOSTS.items():
         dst = ROOT / "mac" / h
-        restore_stranded(dst)  # a copy moved aside by a killed run is back in place even if this host fails now
         try:
+            restore_stranded(dst)  # a copy moved aside by a killed run is back in place even if this host fails now
             p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
                                 "cd ~/cv5 || exit 3; d=$(ls -d reports dets overlay cells 2>/dev/null); if [ -n \"$d\" ]; then tar cf - $d; fi"],
                                capture_output=True, timeout=900)
@@ -52,12 +52,14 @@ def collect(reanalyze: bool, hosts=None):
     # reanalyze: every stored detections file (a run that died before its report still has dets); else the reports
     pattern = "dets/*/*.npz" if reanalyze else "reports/*/*.json"
     reps = [p for h in (hosts or HOSTS) for p in (ROOT / "mac" / h).glob(pattern)]  # not <host>.old / .new
+    seen = set()
     for rep_path in sorted(reps):
         base = rep_path.parents[2]
         ev, lab = rep_path.parent.name, rep_path.stem
         m = manifest.get((ev, lab))
-        if not m:
+        if not m or (ev, lab) in seen:  # a match on two minis (re-run, reassigned shard) counts once
             continue
+        seen.add((ev, lab))
         try:
             if reanalyze:
                 from analyze import analyze

@@ -180,8 +180,9 @@ def main_once():
         out = ROOT / "final.new" / ev / f"{lab}.json"  # staged: final/ and best_params.json change together
         out.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
-    if not any((ROOT / "final.new").glob("*/*.json")):  # every cache failed to load: keep the previous final/
-        raise RuntimeError("no final reports written; final/ and best_params.json left unchanged")
+    written = len(list((ROOT / "final.new").glob("*/*.json")))
+    if written < len(items):  # a cache that stopped loading since scoring: a partial set must not replace final/
+        raise RuntimeError(f"{written} of {len(items)} final reports written; final/ and best_params.json left unchanged")
     # best_params.json is staged inside final.new, so the reports and the params that made them swap in together
     write_atomic(ROOT / "final.new" / "best_params.json", lambda f: json.dump(
         {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
