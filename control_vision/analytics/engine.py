@@ -137,7 +137,7 @@ class RobotTracker:
                 out[i] = s.name
         # Robots whose bumper colour is unreadable this frame (turned away, occluded, dark bumpers) continue the
         # nearest recently seen slot of either alliance by motion; they never start a slot.
-        rest = [i for i in idx if i not in out and (d.colour is None or int(d.colour[i]) == 0)]
+        rest = [i for i in idx if i not in out and ally[i] is None]  # a known colour never takes the other side's slot
         free = [s for s in self.slots.values() if s.name not in out.values() and s.box is not None
                 and d.t - s.last_t <= UNCOLOURED_MAX_GAP_S]
         if rest and free:

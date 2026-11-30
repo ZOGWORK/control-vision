@@ -29,7 +29,7 @@ def sync() -> list[str]:
         try:
             restore_stranded(dst)  # a copy moved aside by a killed run is back in place even if this host fails now
             p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                                "cd ~/cv5 || exit 3; d=$(ls -d reports dets overlay cells 2>/dev/null); if [ -n \"$d\" ]; then tar cf - $d; fi"],
+                                "cd ~/cv5 || exit 3; d=$(ls -d reports dets overlay cells 2>/dev/null); if [ -n \"$d\" ] && [ -n \"$(find $d -type f | head -1)\" ]; then tar cf - $d; fi"],
                                capture_output=True, timeout=900)
             if p.returncode != 0:
                 raise OSError(f"ssh exit {p.returncode}")

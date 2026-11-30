@@ -34,7 +34,7 @@ def sync():
             try:
                 p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
                                     f"if [ -d ~/{src} ]; then cd ~/{src} && d=$(ls -d dets overlay 2>/dev/null); "
-                                    f"if [ -n \"$d\" ]; then tar cf - $d; fi; fi"],
+                                    f"if [ -n \"$d\" ] && [ -n \"$(find $d -type f | head -1)\" ]; then tar cf - $d; fi; fi"],
                                    capture_output=True,
                                    timeout=1800)
             except (subprocess.TimeoutExpired, OSError) as exc:
@@ -43,7 +43,7 @@ def sync():
             if p.returncode != 0:
                 failed.append(f"{h}:{src} ssh exit {p.returncode}")
                 continue
-            if not p.stdout:  # that host has no ~/{src} (or nothing in it): drop any old local copy
+            if not p.stdout:  # that host has no ~/{src}, or no files in it yet: drop any old local copy
                 if dst.exists():
                     shutil.rmtree(dst)
                 continue
