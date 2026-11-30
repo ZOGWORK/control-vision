@@ -229,17 +229,49 @@ Finds the red and blue CELLs every second. These detections replace the learned 
 - Weights: `analytics-v1/cell_runs/cells-v1/weights/best.pt`. They are not committed, because model weights live
   outside the repo.
 
+### Where it runs (2026-11-30)
+
+The CELL detector now runs in the Mac scoring path on all three DormLab minis (amelia, derek, lexie). Before
+this, only the laptop scoring script used it.
+
+- **Weights:** `~/cv/cells-v1.pt` on each mini, copied by scp like `v040.pt` and `v050.pt` (md5 `e894fe26…`).
+- **Code:** `~/cv5/control_vision/analytics/` is synced from the repo. It had been the pre-tuning copy from
+  11-28, so the minis also picked up the tuned engine and the overlay `live_steps` fix.
+- **Batch worker:** `mac_worker.py` (LaunchAgent `com.cv.worker`) loads `~/cv/cells-v1.pt` when the file exists.
+  An optional 5th argument overrides the path.
+  - After detection it runs the CELL model once a second on MPS, which takes 8-32 s a match.
+  - The track is saved to `cells/<EV>/<Q>.json`, and the report takes shot outcome and alliance from the
+    detected CELLs.
+  - Without the weights it falls back to learned zones.
+  - Reports written before 2026-11-30 used the old engine and zones.
+- **One clip:** `mac_score_clip.py CLIP EV Q WEIGHTS IMGSZ` runs the same steps on a local clip and writes to
+  `verify/`.
+- **Running now:** the workers on amelia and lexie were restarted onto it after their current match. derek's
+  worker had already exited and was left stopped.
+
+Check, on one shot-labelled match per mini (laptop clip copied over so label times line up):
+
+| Mini | Match | Run | CELL boxes = laptop | Recall (Mac / laptop) | Hive prec. | Alliance acc. |
+|---|---|---|---|---|---|---|
+| lexie | USMIKEQ Q18 | full: v0.5 detect + CELLs + overlay on MPS | 720/722, 0 colour flips | 0.81 / 0.79 | 0.60 / 0.60 | 1.00 (30/30) / 1.00 (29/29) |
+| amelia | USCALACAS4 Q7 | CELLs + report on MPS, laptop dets | 806/819, 0 colour flips | 0.72 / 0.72 | 0.44 / 0.44 | 0.69 (22/32) / same |
+| derek | USIADAIM2 Q17 | CELLs + report on MPS, laptop dets | 840/840, 0 colour flips | 0.73 / 0.73 | 0.56 / 0.56 | 0.90 (18/20) / same |
+
+- amelia and derek reproduce the laptop exactly.
+- On lexie, the MPS ball detections differ slightly from CUDA, which gives one more matched shot. Outcome and
+  alliance are unchanged.
+- Full v0.5 detection took 18 min on lexie: niced, sharing MPS with the batch worker, on a 60 fps clip.
+- amelia and derek reused the laptop's ball detections, because the clip autopilot was mid-run on both.
+
 ### Next steps
 
-1. Run the CELL model in the Mac detect step at 1 fps (one small-model pass per second) and save the track
-   next to the detections file, so the batch pipeline gets CELL-based outcome and alliance.
-2. Shot recall (0.64) is now the main limit, and half the misses are on two cameras. The CELL boxes give the HIVE
+1. Shot recall (0.64) is now the main limit, and half the misses are on two cameras. The CELL boxes give the HIVE
    position per frame, so the rise and angle thresholds can be measured relative to it.
-3. Made-shot counts from `hive.read_cells` (ball-row fill inside each detected CELL) as a second signal that
+2. Made-shot counts from `hive.read_cells` (ball-row fill inside each detected CELL) as a second signal that
    does not depend on tracking flights; it showed every tip on NLRON Q17.
-4. Per-camera geometry: the rise and angle thresholds assume a camera above and in front of the HIVE. Side and far
+3. Per-camera geometry: the rise and angle thresholds assume a camera above and in front of the HIVE. Side and far
    views (USCALACAS1, AUBRQ1) need thresholds relative to the CELL position.
-5. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
+4. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
 
 ## Known gaps
 

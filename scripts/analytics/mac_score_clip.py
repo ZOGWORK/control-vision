@@ -1,0 +1,54 @@
+"""Score one local clip with the Mac worker's steps: detect (MPS) -> HIVE CELLs -> overlay -> report.
+
+python mac_score_clip.py CLIP EVENT LABEL WEIGHTS IMGSZ [CELL_WEIGHTS] [--out DIR]
+Used to check the Mac path against the laptop on the hand-labelled matches (copy the laptop's clip over so label
+times line up). Writes DIR/{dets,cells,overlay,reports}/<EVENT>/<LABEL>.* (default DIR = ./verify) and keeps the clip.
+"""
+import json, pickle, sys, time
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE))
+from control_vision.analytics.detect import iter_detections, save_detections, video_fps
+from control_vision.analytics.hive import detect_cells
+from control_vision.analytics.overlay import read_overlay
+from analyze import analyze
+
+args = [a for a in sys.argv[1:]]
+out = HERE / "verify"
+if "--out" in args:
+    k = args.index("--out")
+    out = Path(args[k + 1])
+    del args[k:k + 2]
+clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
+cell_weights = Path(args[5] if len(args) > 5 else Path.home() / "cv" / "cells-v1.pt")
+
+import cv2
+from ultralytics import YOLO
+
+t0 = time.time()
+det = out / "dets" / ev / f"{lab}.npz"
+det.parent.mkdir(parents=True, exist_ok=True)
+if not det.exists():
+    cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
+    dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
+    save_detections(dets, det, video_fps(clip), size)
+t1 = time.time()
+cj = out / "cells" / ev / f"{lab}.json"
+cj.parent.mkdir(parents=True, exist_ok=True)
+if not cj.exists():
+    json.dump(detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps"), open(cj, "w"))
+cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))]
+t2 = time.time()
+ov = out / "overlay" / ev / f"{lab}.pkl"
+ov.parent.mkdir(parents=True, exist_ok=True)
+if not ov.exists():
+    pickle.dump(read_overlay(clip, every_s=1.0), open(ov, "wb"))
+overlay = pickle.load(open(ov, "rb"))
+rep = analyze(det, None, overlay, cells)
+rp = out / "reports" / ev / f"{lab}.json"
+rp.parent.mkdir(parents=True, exist_ok=True)
+json.dump(rep, open(rp, "w"), indent=1, default=float)
+n_cells = sum(len(cs) for _, cs in cells)
+print(ev, lab, f"det {t1-t0:.0f}s cells {t2-t1:.0f}s ({len(cells)} samples, {n_cells} boxes) "
+      f"total {time.time()-t0:.0f}s shots {len(rep['shots'])}", flush=True)

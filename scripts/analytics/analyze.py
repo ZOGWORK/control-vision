@@ -9,7 +9,8 @@ from control_vision.analytics.engine import MatchAnalyzer
 from control_vision.analytics.report import build_report
 
 
-def analyze(det_path: Path, clip: Path | None, overlay=None):
+def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
+    """cell_track: hive.detect_cells output; when given, shot outcome and alliance come from the detected CELLs."""
     dets, fps, size = load_detections(det_path)
     an = MatchAnalyzer(fps)
     need_frames = dets and dets[0].colour is None and clip is not None
@@ -30,7 +31,7 @@ def analyze(det_path: Path, clip: Path | None, overlay=None):
     an.finish()
     if need_frames:
         save_detections(dets, det_path, fps, size)
-    return build_report(an, size[0], overlay)
+    return build_report(an, size[0], overlay, cell_track=cell_track)
 
 
 if __name__ == "__main__":
@@ -39,7 +40,9 @@ if __name__ == "__main__":
         ev, lab = det.parent.name, det.stem
         ov = Path("overlay") / ev / f"{lab}.pkl"
         overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
-        rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay)
+        cj = Path("cells") / ev / f"{lab}.json"
+        cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))] if cj.exists() else None
+        rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay, cells)
         out = Path("reports") / ev / f"{lab}.json"
         out.parent.mkdir(parents=True, exist_ok=True)
         json.dump(rep, open(out, "w"), indent=1, default=float)

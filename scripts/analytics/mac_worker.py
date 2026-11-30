@@ -1,7 +1,9 @@
-"""Mac mini batch worker: download clip -> detect (MPS) -> overlay timeline -> per-robot report -> delete clip.
+"""Mac mini batch worker: download clip -> detect (MPS) -> HIVE CELLs -> overlay timeline -> report -> delete clip.
 
-python mac_worker.py SHARD NSHARDS WEIGHTS IMGSZ
-Keeps dets/*.npz, overlay/*.pkl and reports/*.json (small); the video is deleted after each match (disks are small).
+python mac_worker.py SHARD NSHARDS WEIGHTS IMGSZ [CELL_WEIGHTS]
+Keeps dets/*.npz, cells/*.json, overlay/*.pkl and reports/*.json (small); the video is deleted after each match
+(disks are small). CELL_WEIGHTS defaults to ~/cv/cells-v1.pt; when that file exists the CELL detector runs once a
+second and the report takes shot outcome and alliance from the detected CELLs (else from learned end-point zones).
 """
 import json, pickle, random, subprocess, sys, time, traceback
 from pathlib import Path
@@ -10,9 +12,11 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
+from control_vision.analytics.hive import detect_cells
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+cell_weights = Path(sys.argv[5] if len(sys.argv) > 5 else Path.home() / "cv" / "cells-v1.pt")
 rows = json.load(open(HERE / "manifest.json"))
 skip = set(json.load(open(HERE / "skip.json"))) if (HERE / "skip.json").exists() else set()
 random.seed(11)
@@ -33,6 +37,8 @@ mine = order[shard::nshards]
 from concurrent.futures import ThreadPoolExecutor
 from ultralytics import YOLO
 model = YOLO(weights)
+cell_model = YOLO(str(cell_weights)) if cell_weights.exists() else None
+print("cell model", cell_weights if cell_model else "none (learned zones)", flush=True)
 (HERE / "clips").mkdir(exist_ok=True)
 mine = [r for r in mine if not (HERE / "reports" / r["event"] / f'{r["label"]}.json').exists()]
 
@@ -69,16 +75,24 @@ for n, r in enumerate(mine):
             dets = list(iter_detections(model, clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
             save_detections(dets, det, video_fps(clip), size)
         t2 = time.time()
+        cells = None
+        if cell_model is not None:
+            cj = HERE / "cells" / ev / f"{lab}.json"
+            cj.parent.mkdir(parents=True, exist_ok=True)
+            if not cj.exists():
+                json.dump(detect_cells(cell_model, clip, every_s=1.0, device="mps"), open(cj, "w"))
+            cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))]
+        t3 = time.time()
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
         ov.parent.mkdir(parents=True, exist_ok=True)
         if not ov.exists():
             pickle.dump(read_overlay(clip, every_s=1.0), open(ov, "wb"))
         overlay = pickle.load(open(ov, "rb"))
-        rep = analyze(det, None, overlay)
+        rep = analyze(det, None, overlay, cells)
         rep["match"] = r
         rep_path.parent.mkdir(parents=True, exist_ok=True)
         json.dump(rep, open(rep_path, "w"), indent=1, default=float)
-        print(ev, lab, f"dl {t1-t0:.0f}s det {t2-t1:.0f}s total {time.time()-t0:.0f}s", flush=True)
+        print(ev, lab, f"dl {t1-t0:.0f}s det {t2-t1:.0f}s cells {t3-t2:.0f}s total {time.time()-t0:.0f}s", flush=True)
     except Exception:
         print(ev, lab, "FAILED", traceback.format_exc()[-600:], flush=True)
     finally:
