@@ -165,7 +165,10 @@ def main_once():
     import shutil
     restore_stranded(ROOT / "final")
     shutil.rmtree(ROOT / "final.new", ignore_errors=True)
+    if (ROOT / "final.new").exists():  # a leftover report from an older run must never be published as this run's
+        raise RuntimeError(f"cannot clear {ROOT / 'final.new'}; final/ and best_params.json left unchanged")
     from control_vision.analytics import engine, report
+    written = 0  # reports this run wrote (not whatever the staging folder holds)
     engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = best
     for cache, official, ovp in items:
         loaded = load_track_cache(cache)
@@ -182,7 +185,7 @@ def main_once():
         out = ROOT / "final.new" / ev / f"{lab}.json"  # staged: final/ and best_params.json change together
         out.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
-    written = len(list((ROOT / "final.new").glob("*/*.json")))
+        written += 1
     if written < len(items):  # a cache that stopped loading since scoring: a partial set must not replace final/
         raise RuntimeError(f"{written} of {len(items)} final reports written; final/ and best_params.json left unchanged")
     # best_params.json is staged inside final.new, so the reports and the params that made them swap in together

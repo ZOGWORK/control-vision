@@ -160,6 +160,23 @@ class SplitFlightTest(unittest.TestCase):
         self.assertEqual((out[0].t_end, out[0].end), (10.8, (190.0, 260.0)))
 
 
+    def test_continuation_found_past_a_volley(self):
+        from control_vision.analytics.engine import merge_split_flights
+        a = shot(10.0)
+        a.track_id, a.path, a.end = 1, [(9.9, 100.0, 300.0), (10.0, 110.0, 280.0)], (110.0, 280.0)
+        others = []
+        for k in range(10):  # ten other robots' shots start between a's end and its continuation
+            o = shot(11.0)
+            o.track_id, o.t_start, o.launch, o.robot = 10 + k, 10.05 + k * 0.01, (900.0 + 50 * k, 600.0), None
+            o.path = [(o.t_start, 900.0 + 50 * k, 600.0)]
+            others.append(o)
+        b = shot(10.8)
+        b.track_id, b.t_start, b.launch = 2, 10.2, (130.0, 240.0)
+        b.path, b.end = [(10.2, 130.0, 240.0), (10.8, 190.0, 260.0)], (190.0, 260.0)
+        out = merge_split_flights([a, b] + others)
+        self.assertEqual(len(out), 11)
+        self.assertEqual(out[0].end, (190.0, 260.0))
+
 class LiveAtEndIntakeTest(unittest.TestCase):
     def test_ball_still_visible_at_clip_end_is_not_an_intake(self):
         from control_vision.analytics.engine import BallTrack, track_to_intake

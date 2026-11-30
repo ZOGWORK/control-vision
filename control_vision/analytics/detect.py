@@ -65,15 +65,23 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
             t = i / fps
             if end_s is not None and t > end_s:
                 break
-            # a seek that is refused, or lands elsewhere (a keyframe), would label the frame with the wrong time
-            if not cap.set(cv2.CAP_PROP_POS_FRAMES, i) or int(cap.get(cv2.CAP_PROP_POS_FRAMES)) != i:
+            # a seek that is refused, or lands elsewhere (a keyframe), would label the frame with the wrong time. Some
+            # backends report the requested position before reading, so the frame actually read is checked too: its
+            # index (POS_FRAMES - 1) and its own timestamp must both be frame i.
+            ok = bool(cap.set(cv2.CAP_PROP_POS_FRAMES, i))
+            frame = None
+            if ok:
+                ok, frame = cap.read()
+                if not ok:
+                    broke = True
+                    break
+                landed = (int(cap.get(cv2.CAP_PROP_POS_FRAMES)) - 1 == i
+                          and abs(cap.get(cv2.CAP_PROP_POS_MSEC) / 1000.0 - t) <= 1.5 / fps)
+                ok = landed
+            if not ok:
                 refused = True  # continue below by decoding sequentially from the start, yielding from frame i on
                 restart()
                 first, phase = i, i % stride  # same sampling grid as the sparse seeks: i, i + stride, ...
-                break
-            ok, frame = cap.read()
-            if not ok:
-                broke = True
                 break
             got += 1
             yield i, t, frame

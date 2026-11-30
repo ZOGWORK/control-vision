@@ -464,7 +464,7 @@ def merge_split_flights(shots: list[Shot], max_gap_s: float = 0.5, tol_px: float
     out: list[Shot] = []
     for s in sorted(shots, key=lambda s: s.t_start):
         prev = None
-        for p in reversed(out[-8:]):
+        for p in reversed(out):  # every kept shot: a volley can put many others between a flight's two parts
             gap = s.t_start - p.t_end
             if p.track_id == s.track_id or p.ball != s.ball or not 0 <= gap <= max_gap_s or len(p.path) < 2:
                 continue
