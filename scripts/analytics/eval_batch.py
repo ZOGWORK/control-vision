@@ -22,10 +22,11 @@ KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
 
 def sync() -> list[str]:
     """Returns the hosts that synced (reachable and current)."""
-    from control_vision.analytics.io import extract_tar_swap
+    from control_vision.analytics.io import extract_tar_swap, restore_stranded
     synced = []
     for h, ip in HOSTS.items():
         dst = ROOT / "mac" / h
+        restore_stranded(dst)  # a copy moved aside by a killed run is back in place even if this host fails now
         try:
             p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
                                 "cd ~/cv5 || exit 3; d=$(ls -d reports dets overlay cells 2>/dev/null); if [ -n \"$d\" ]; then tar cf - $d; fi"],
@@ -117,6 +118,11 @@ def summarize(rows):
 
 
 if __name__ == "__main__":
+    from control_vision.analytics.io import single_instance
+    (ROOT / "mac").mkdir(parents=True, exist_ok=True)
+    _lock = single_instance(ROOT / "mac" / ".eval.lock")  # one sync/evaluation at a time on mac/
+    if _lock is None:
+        sys.exit("another eval_batch run is using this folder")
     hosts = None
     if "--sync" in sys.argv:
         hosts = sync()

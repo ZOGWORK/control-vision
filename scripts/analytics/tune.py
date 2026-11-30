@@ -124,6 +124,7 @@ MIN_TUNE_MATCHES = 10
 
 
 def main_once():
+    restore_stranded(ROOT / "final")  # a final/ moved aside by a killed swap is back even if this run fails early
     sync()
     manifest = {(r["event"], r["label"]): r for r in json.load(open(ROOT / "data" / "manifest.json"))}
     found = {s: sorted((ROOT / "sync" / s).glob("*/dets/*/*.npz")) for s in ("cv5", "cv")}

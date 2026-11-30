@@ -124,11 +124,12 @@ def extract_tar_swap(data: bytes, dst: str | Path) -> None:
     the previous `dst` in place. A copy stranded at <dst>.old by an interrupted earlier swap is restored first."""
     import shutil
     import subprocess
+    import tempfile
     dst = Path(dst)
-    new = dst.with_name(dst.name + ".new")
     restore_stranded(dst)
-    shutil.rmtree(new, ignore_errors=True)
-    new.mkdir(parents=True)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+    # a staging folder of its own: an overlapping run can never extract into (or delete) this one's
+    new = Path(tempfile.mkdtemp(prefix=dst.name + ".new.", dir=dst.parent))
     x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=data)
     if x.returncode != 0:
         shutil.rmtree(new, ignore_errors=True)
