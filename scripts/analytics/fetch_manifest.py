@@ -14,7 +14,12 @@ rows, dropped = [], []
 for i, e in enumerate(todo):
     out = ROOT / "events" / f"{e['code']}.json"
     if out.exists() and e["status"] == "live":
-        out.unlink()  # a live event's snapshot is missing its later matches and final scores
+        try:
+            out.unlink()  # a live event's snapshot is missing its later matches and final scores
+        except OSError as exc:
+            print("cannot refresh live event", e["code"], exc, file=sys.stderr)
+            dropped.append(e["code"])
+            continue
     if out.exists():
         try:
             json.load(open(out))

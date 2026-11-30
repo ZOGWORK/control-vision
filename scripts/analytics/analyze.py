@@ -42,10 +42,10 @@ if __name__ == "__main__":
     for det in sys.argv[1:]:
         det = Path(det)
         ev, lab = det.parent.name, det.stem
-        ov = Path("overlay") / ev / f"{lab}.pkl"
-        overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
-        cj = Path("cells") / ev / f"{lab}.json"
-        cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))] if cj.exists() else None
+        from control_vision.analytics.io import load_or
+        overlay = load_or(Path("overlay") / ev / f"{lab}.pkl", pickle.load)  # unreadable: no overlay, not no run
+        raw = load_or(Path("cells") / ev / f"{lab}.json", json.load, mode="r")
+        cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in raw] if raw else None
         rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay, cells)
         out = Path("reports") / ev / f"{lab}.json"
         out.parent.mkdir(parents=True, exist_ok=True)

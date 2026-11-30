@@ -98,7 +98,12 @@ def build_labeled():
     from multiprocessing import Pool
     dets = []
     for lf in ROOT.glob("labels/*/*.json"):
-        L = json.load(open(lf))
+        try:
+            L = json.load(open(lf))
+            L["event"], L["label"]
+        except Exception as exc:
+            print("skip label file", lf, type(exc).__name__, exc, flush=True)
+            continue
         dets += [str(p) for p in ROOT.glob(f"sync/cv5/*/dets/{L['event']}/{L['label']}.npz")]
     with Pool(6) as pool:
         for o in pool.imap_unordered(build, dets):
@@ -179,8 +184,12 @@ def score(params=None, verbose=False, label_cells=False):
     for lf in sorted(ROOT.glob("labels/*/*.json")):
         if lf.parent.name == "labels" or lf.name == "tasks.json":
             continue
-        L = json.load(open(lf))
-        ev, lab = L["event"], L["label"]
+        try:
+            L = json.load(open(lf))
+            ev, lab = L["event"], L["label"]
+        except Exception as exc:
+            print("skip label file", lf, type(exc).__name__, exc, flush=True)
+            continue
         try:
             rep = engine_report(ev, lab, params)
         except Exception as exc:  # no readable cache or final report for this match

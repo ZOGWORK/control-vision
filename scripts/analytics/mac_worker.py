@@ -11,10 +11,10 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_vision sits next to this file
 sys.path.insert(0, str(HERE))
-from control_vision.analytics.detect import iter_detections, save_detections, video_fps
+from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.hive import detect_cells
-from control_vision.analytics.io import write_atomic
+from control_vision.analytics.io import load_or, write_atomic
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
@@ -42,7 +42,10 @@ mine = order[shard::nshards]
 from concurrent.futures import ThreadPoolExecutor
 (HERE / "clips").mkdir(exist_ok=True)
 for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half-written
-    p.unlink()
+    try:
+        p.unlink()
+    except OSError as exc:
+        print("could not delete", p.name, exc, flush=True)
 mine = [r for r in mine if not (HERE / "reports" / r["event"] / f'{r["label"]}.json').exists()]
 if not mine:
     sys.exit("shard complete: every match has a report")
@@ -80,6 +83,11 @@ for n, r in enumerate(mine):
         t1 = time.time()
         det = HERE / "dets" / ev / f"{lab}.npz"
         det.parent.mkdir(parents=True, exist_ok=True)
+        if det.exists():
+            try:
+                load_detections(det)
+            except Exception:
+                det.unlink()  # unreadable cache: detect again
         if not det.exists():
             import cv2
             cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
@@ -90,17 +98,18 @@ for n, r in enumerate(mine):
         if cell_model is not None:
             cj = HERE / "cells" / ev / f"{lab}.json"
             cj.parent.mkdir(parents=True, exist_ok=True)
-            if not cj.exists():
-                track = detect_cells(cell_model, clip, every_s=1.0, device="mps")
-                write_atomic(cj, lambda f: json.dump(track, f))
-            cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))]
+            raw = load_or(cj, json.load, mode="r")
+            if raw is None:  # missing or unreadable: run the CELL model
+                raw = detect_cells(cell_model, clip, every_s=1.0, device="mps")
+                write_atomic(cj, lambda f: json.dump(raw, f))
+            cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in raw]
         t3 = time.time()
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
         ov.parent.mkdir(parents=True, exist_ok=True)
-        if not ov.exists():
-            tl = read_overlay(clip, every_s=1.0)
-            write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
-        overlay = pickle.load(open(ov, "rb"))
+        overlay = load_or(ov, pickle.load)
+        if overlay is None:  # missing or unreadable: read the overlay again
+            overlay = read_overlay(clip, every_s=1.0)
+            write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
         rep = analyze(det, None, overlay, cells)
         rep["match"] = r
         rep_path.parent.mkdir(parents=True, exist_ok=True)

@@ -22,6 +22,9 @@ KEY = str(Path.home() / ".ssh" / "dormlab_windows_ed25519")
 
 def sync():
     for h, ip in HOSTS.items():
+        old = ROOT / "mac" / (h + ".old")
+        if old.exists() and not (ROOT / "mac" / h).exists():
+            old.rename(ROOT / "mac" / h)  # a previous swap was interrupted after moving the good copy aside
         dst = ROOT / "mac" / h
         dst.mkdir(parents=True, exist_ok=True)
         try:
@@ -43,7 +46,8 @@ def sync():
             print(h, "SYNC FAILED (tar exit", x.returncode, ") - keeping the previous copy")
             continue
         old = dst.with_name(h + ".old")
-        shutil.rmtree(old, ignore_errors=True)
+        if old.exists() and dst.exists():
+            shutil.rmtree(old, ignore_errors=True)  # a finished earlier swap
         if dst.exists():
             dst.rename(old)
         new.rename(dst)

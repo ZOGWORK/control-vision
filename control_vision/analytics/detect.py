@@ -48,7 +48,7 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
     idx = int(round(start_s * fps))
     if stride >= 300 and not str(video).isdigit() and int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0) > 0:
         # sparse sampling: seeking beats decoding every frame
-        n = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
+        n, got = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0), 0
         while idx < n:
             t = idx / fps
             if end_s is not None and t > end_s:
@@ -57,9 +57,12 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
             ok, frame = cap.read()
             if not ok:
                 break
+            got += 1
             yield idx, t, frame
             idx += stride
         cap.release()
+        if got == 0 and not start_s:
+            raise OSError(f"no frames decoded from {video}")
         return
     n = 0
     while True:

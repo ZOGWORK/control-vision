@@ -125,6 +125,10 @@ def main_once():
     res.sort(key=lambda r: -r["r_hive_vs_tips"])
     write_atomic(ROOT / "tune_results.json",
                  lambda f: json.dump({"source": src, "matches": len(items), "time": time.ctime(), "results": res}, f, indent=1))
+    rs = [r["r_hive_vs_tips"] for r in res]
+    if not (np.isfinite(rs[0]) and rs[0] > 0 and rs[0] > min(rs)):
+        raise RuntimeError(f"no config correlates with tips (best r={rs[0]}, all tied={rs[0] == min(rs)}); "
+                           "best_params.json and final/ left unchanged")
     best = res[0]["params"]
     write_atomic(ROOT / "best_params.json", lambda f: json.dump(
         {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
@@ -152,6 +156,8 @@ if __name__ == "__main__":
             main_once()
         except Exception as exc:
             import traceback; traceback.print_exc()
+            if "--loop" not in sys.argv:
+                sys.exit(1)  # schedulers and operators must see the failure; best_params.json was left as it was
         if "--loop" not in sys.argv:
             break
         time.sleep(1800)

@@ -24,7 +24,8 @@ if "--out" in args:
     del args[k:k + 2]
 clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
 cell_weights = Path(args[5] if len(args) > 5 else Path.home() / "cv" / "cells-v1.pt")
-if not cell_weights.exists():
+cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
+if not cj.exists() and not cell_weights.exists():  # checked before minutes of detection
     sys.exit(f"CELL weights not found: {cell_weights}")
 
 import cv2
@@ -38,7 +39,6 @@ if not det.exists():
     dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
     save_detections(dets, det, video_fps(clip), size)
 t1 = time.time()
-cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
 cj.parent.mkdir(parents=True, exist_ok=True)
 if not cj.exists():
     track = detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps")
