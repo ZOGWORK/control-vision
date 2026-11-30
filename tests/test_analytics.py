@@ -228,6 +228,18 @@ class NearestRobotTest(unittest.TestCase):
         self.assertEqual(_nearest_robot_at(an.robots, 10.0, 580.0, 550.0, 5.0), "R1")
 
 
+class SwapLockReaderTest(unittest.TestCase):
+    def test_same_directory_twice_is_locked_once(self):
+        import tempfile
+        from control_vision.analytics.io import hold_swap_locks
+        with tempfile.TemporaryDirectory() as d:
+            a = Path(d) / "final"
+            held = hold_swap_locks([a, Path(d) / "." / "final"], wait_s=1.0)
+            self.assertEqual(len(held), 1)
+            for h in held:
+                h.close()
+
+
 class SingleInstanceTest(unittest.TestCase):
     def test_second_holder_refused_until_release(self):
         import tempfile

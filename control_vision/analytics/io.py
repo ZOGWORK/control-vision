@@ -108,7 +108,11 @@ def restore_stranded(dst: str | Path) -> None:
     dst = Path(dst)
     old = dst.with_name(dst.name + ".old")
     if old.exists() and not dst.exists():
-        old.rename(dst)
+        try:
+            old.rename(dst)
+        except OSError:
+            if not dst.exists():  # another process restoring the same copy got there first: fine; else a real error
+                raise
 
 
 def _swap_lock(dst: Path):
@@ -125,8 +129,7 @@ def hold_swap_locks(dsts, wait_s: float = 120.0) -> list:
     sees the old or the new copy, never the gap. Keep the returned handles for as long as the reads last."""
     import time
     held, deadline = [], time.time() + wait_s
-    for d in dsts:
-        d = Path(d)
+    for d in dict.fromkeys(Path(x).resolve() for x in dsts):  # once each: a second lock on one dir would block itself
         while True:
             try:
                 held.append(_swap_lock(d))
