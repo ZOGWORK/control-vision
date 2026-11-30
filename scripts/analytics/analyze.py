@@ -43,7 +43,10 @@ def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
         raise OSError(f"no bumper colours for {det_path}: clip {clip} missing, unreadable or short")
     an.finish()
     if need_frames:  # every frame found: colours are complete and worth caching
-        save_detections(dets, det_path, fps, size)
+        try:
+            save_detections(dets, det_path, fps, size)
+        except OSError as exc:  # only the cache is lost; the analysis is done and its report still counts
+            print(f"warning: colours not cached in {det_path}: {exc}", file=sys.stderr)
     return build_report(an, size[0], overlay, cell_track=cell_track)
 
 

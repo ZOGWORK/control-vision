@@ -144,6 +144,16 @@ class MatchEndTest(unittest.TestCase):
         self.assertEqual((tl.match_start(), tl.match_end()), (2.0, 4.0))
 
 
+class EmptyDetectionsTest(unittest.TestCase):
+    def test_empty_detections_round_trip(self):
+        import tempfile
+        from control_vision.analytics.detect import load_detections, save_detections
+        with tempfile.TemporaryDirectory() as d:
+            save_detections([], Path(d) / "e.npz", 30.0, (1920, 1080))
+            dets, fps, size = load_detections(Path(d) / "e.npz")
+            self.assertEqual((dets, fps, tuple(size)), ([], 30.0, (1920, 1080)))
+
+
 class SplitFlightTest(unittest.TestCase):
     def test_flight_lost_behind_the_hive_counts_once(self):
         from control_vision.analytics.engine import merge_split_flights

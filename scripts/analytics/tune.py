@@ -143,8 +143,8 @@ def main_once():
             continue
         ov = det.parents[2] / "overlay" / ev / f"{lab}.pkl"
         prev = chosen.get((ev, lab))
-        if prev is not None and (Path(prev[2]).exists() or not ov.exists()):
-            continue  # keep the first copy unless only this one has the overlay (tip attribution needs it)
+        if prev is not None and (load_overlay(prev[2]) is not None or load_overlay(ov) is None):
+            continue  # keep the first copy unless only this one has a readable overlay (tip attribution needs it)
         chosen[(ev, lab)] = (cache, {"red": m["red_score"]["tips"], "blue": m["blue_score"]["tips"]}, str(ov))
     items = list(chosen.values())
     if len(items) < MIN_TUNE_MATCHES:  # a correlation over a handful of alliances is noise (2 points give r = 1)

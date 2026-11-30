@@ -173,7 +173,7 @@ def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, s
                             + ([d.colour if d.colour is not None else np.zeros(len(d.scores))] if coloured else []))
             for d in dets if len(d.scores)]
     arr = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 8 if coloured else 7), np.float32)
-    frames = np.array([[d.index, d.t] for d in dets], np.float64)
+    frames = np.array([[d.index, d.t] for d in dets], np.float64).reshape(-1, 2)  # (0, 2) when empty: reloadable
     from .io import write_atomic
     return write_atomic(path, lambda f: np.savez_compressed(f, boxes=arr, frames=frames, fps=fps, size=np.array(size)),
                         "wb")

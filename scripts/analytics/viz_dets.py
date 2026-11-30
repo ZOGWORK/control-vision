@@ -11,6 +11,9 @@ try:
     t0, t1 = float(sys.argv[3]), float(sys.argv[4])
 except ValueError:
     sys.exit("T0 and T1 must be seconds; " + USAGE)
+import math
+if not (math.isfinite(t0) and math.isfinite(t1)):
+    sys.exit("T0 and T1 must be finite seconds; " + USAGE)
 if t1 <= t0:
     sys.exit("t1 must be after t0")
 dets, fps, size = load_detections(sys.argv[1])
