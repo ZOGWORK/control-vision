@@ -31,7 +31,8 @@ def sync():
             dst = ROOT / "sync" / src / h
             try:
                 p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                                    f"if [ -d ~/{src} ]; then cd ~/{src} && tar cf - $(ls -d dets overlay 2>/dev/null); fi"],
+                                    f"if [ -d ~/{src} ]; then cd ~/{src} && d=$(ls -d dets overlay 2>/dev/null); "
+                                    f"if [ -n \"$d\" ]; then tar cf - $d; fi; fi"],
                                    capture_output=True,
                                    timeout=1800)
             except (subprocess.TimeoutExpired, OSError) as exc:
@@ -145,6 +146,7 @@ def main_once():
         det = Path(cache).with_suffix("").with_suffix(".npz")
         ev, lab = det.parent.name, det.stem
         rep["match"] = manifest[(ev, lab)]
+        rep["tune_params"] = list(best)  # each report says which params made it, whatever best_params.json says
         out = ROOT / "final.new" / ev / f"{lab}.json"  # staged: final/ and best_params.json change together
         out.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(out, lambda f: json.dump(rep, f, indent=1, default=float))
@@ -153,6 +155,8 @@ def main_once():
         (ROOT / "final").rename(ROOT / "final.old")
     (ROOT / "final.new").rename(ROOT / "final")
     shutil.rmtree(ROOT / "final.old", ignore_errors=True)
+    # best_params.json is published right after the swap; every final report also records its own tune_params, so a
+    # kill between the two never leaves a report whose params are unknown
     write_atomic(ROOT / "best_params.json", lambda f: json.dump(
         {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
          "objective": res[0]}, f, indent=1))

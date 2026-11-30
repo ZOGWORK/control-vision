@@ -76,6 +76,26 @@ class CellTrackTest(unittest.TestCase):
         self.assertEqual(s.alliance, "blue")
 
 
+class SaveDetectionsTest(unittest.TestCase):
+    def test_uncomputed_colour_survives_a_round_trip(self):
+        import tempfile
+        from control_vision.analytics.detect import FrameDetections, load_detections, save_detections
+        d = FrameDetections(0, 0.0, np.array([[1.0, 2.0, 3.0, 4.0]]), np.array([0.9]), np.array([0], np.int16), None)
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "d.npz"
+            save_detections([d], path, 30.0, (1920, 1080))
+            self.assertIsNone(load_detections(path)[0][0].colour)
+
+
+class CellTrackParseTest(unittest.TestCase):
+    def test_wrong_shape_raises(self):
+        from control_vision.analytics.hive import parse_cell_track
+        self.assertEqual(parse_cell_track([[1, [["red", [0, 0, 1, 1], 0.5]]]]), [(1.0, [("red", (0.0, 0.0, 1.0, 1.0), 0.5)])])
+        for bad in ([1, 2], [[1, [["red", [0, 0], 0.5]]]], {}):
+            with self.assertRaises((TypeError, ValueError)):
+                parse_cell_track(bad)
+
+
 class PathlessShotTest(unittest.TestCase):
     def test_shot_without_path_uses_its_end_point(self):
         an = MatchAnalyzer(30.0)

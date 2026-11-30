@@ -21,11 +21,14 @@ def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
     for d in dets:
         f = None
         if frames is not None:
-            for i, t, fr in frames:
-                if i == d.index:
-                    f = fr
-                    found += 1
-                    break
+            try:
+                for i, t, fr in frames:
+                    if i == d.index:
+                        f = fr
+                        found += 1
+                        break
+            except OSError:  # clip missing or unreadable: no bumper colours, and nothing is cached
+                frames = None
             col = np.zeros(len(d.classes), np.int8)
             for k in np.flatnonzero(d.classes == ROBOT):
                 a = alliance_of(f, d.boxes[k]) if f is not None else None
@@ -44,9 +47,8 @@ if __name__ == "__main__":
         ev, lab = det.parent.name, det.stem
         from control_vision.analytics.io import load_or
         overlay = load_or(Path("overlay") / ev / f"{lab}.pkl", pickle.load)  # unreadable: no overlay, not no run
-        cells = load_or(Path("cells") / ev / f"{lab}.json",
-                        lambda f: [(float(t), [(str(c), tuple(float(v) for v in b), float(sc)) for c, b, sc in cs])
-                                   for t, cs in json.load(f)], mode="r")  # wrong shape -> None -> zone scoring
+        from control_vision.analytics.hive import parse_cell_track
+        cells = load_or(Path("cells") / ev / f"{lab}.json", lambda f: parse_cell_track(json.load(f)), mode="r")
         try:
             rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay, cells)
         except Exception as exc:  # one bad detections file: report it, carry on with the rest

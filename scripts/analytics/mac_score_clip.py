@@ -11,9 +11,9 @@ HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_vision sits next to this file
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
-from control_vision.analytics.hive import detect_cells
+from control_vision.analytics.hive import detect_cells, parse_cell_track
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.io import write_atomic
+from control_vision.analytics.io import load_or, write_atomic
 from analyze import analyze
 
 args = [a for a in sys.argv[1:]]
@@ -25,7 +25,7 @@ if "--out" in args:
 clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
 cell_weights = Path(args[5] if len(args) > 5 else Path.home() / "cv" / "cells-v1.pt")
 cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
-if not cj.exists() and not cell_weights.exists():  # checked before minutes of detection
+if not cj.exists() and not cell_weights.exists():  # checked before minutes of detection (also re-checked below)
     sys.exit(f"CELL weights not found: {cell_weights}")
 
 import cv2
@@ -40,10 +40,13 @@ if not det.exists():
     save_detections(dets, det, video_fps(clip), size)
 t1 = time.time()
 cj.parent.mkdir(parents=True, exist_ok=True)
-if not cj.exists():
+cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r")
+if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
+    if not cell_weights.exists():
+        sys.exit(f"CELL weights not found: {cell_weights}")
     track = detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps")
     write_atomic(cj, lambda f: json.dump(track, f))
-cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))]
+    cells = parse_cell_track(track)
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"
 ov.parent.mkdir(parents=True, exist_ok=True)

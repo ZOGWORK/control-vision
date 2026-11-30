@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE.parents[1]))  # repo checkout; on the Macs control_v
 sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.hive import detect_cells
+from control_vision.analytics.hive import detect_cells, parse_cell_track
 from control_vision.analytics.io import load_or, write_atomic
 from analyze import analyze
 
@@ -25,10 +25,6 @@ if len(sys.argv) > 5 and not cell_weights.exists():
 rows = json.load(open(HERE / "manifest.json"))
 skip = load_or(HERE / "skip.json", lambda f: set(json.load(f)), None, "r")
 
-
-def parse_cells(raw):
-    """JSON CELL track -> [(t, [(colour, box, score), ...])]; raises on a wrong shape."""
-    return [(float(t), [(str(c), tuple(float(v) for v in b), float(sc)) for c, b, sc in cs]) for t, cs in raw]
 
 
 if skip is None:
@@ -109,11 +105,11 @@ for n, r in enumerate(mine):
         if cell_model is not None:
             cj = HERE / "cells" / ev / f"{lab}.json"
             cj.parent.mkdir(parents=True, exist_ok=True)
-            cells = load_or(cj, lambda f: parse_cells(json.load(f)), mode="r")
+            cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r")
             if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
                 raw = detect_cells(cell_model, clip, every_s=1.0, device="mps")
                 write_atomic(cj, lambda f: json.dump(raw, f))
-                cells = parse_cells(raw)
+                cells = parse_cell_track(raw)
         t3 = time.time()
         ov = HERE / "overlay" / ev / f"{lab}.pkl"
         ov.parent.mkdir(parents=True, exist_ok=True)

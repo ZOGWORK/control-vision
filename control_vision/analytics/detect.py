@@ -126,9 +126,11 @@ def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float =
 
 def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, size: tuple[int, int]) -> None:
     """Store detections compactly: one row per box with its frame index."""
-    rows = [np.column_stack([np.full(len(d.scores), d.index), d.boxes, d.scores, d.classes,
-                             d.colour if d.colour is not None else np.zeros(len(d.scores))]) for d in dets if len(d.scores)]
-    arr = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 8), np.float32)
+    coloured = any(d.colour is not None for d in dets)  # else omit the column: colour stays "not computed" on load
+    rows = [np.column_stack([np.full(len(d.scores), d.index), d.boxes, d.scores, d.classes]
+                            + ([d.colour if d.colour is not None else np.zeros(len(d.scores))] if coloured else []))
+            for d in dets if len(d.scores)]
+    arr = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 8 if coloured else 7), np.float32)
     frames = np.array([[d.index, d.t] for d in dets], np.float64)
     from .io import write_atomic
     write_atomic(path, lambda f: np.savez_compressed(f, boxes=arr, frames=frames, fps=fps, size=np.array(size)), "wb")

@@ -180,6 +180,23 @@ def detect_cells(model, video, every_s: float = 1.0, imgsz: int = 960, conf: flo
     return out
 
 
+def parse_cell_track(raw) -> list:
+    """A CELL track loaded from JSON -> [(t, [(colour, (x0, y0, x1, y1), score), ...])]. Raises on a wrong shape, so a
+    damaged cache can be detected and rebuilt."""
+    if not isinstance(raw, list):
+        raise TypeError(f"CELL track must be a list, got {type(raw).__name__}")
+    out = []
+    for t, cells in raw:
+        row = []
+        for c, b, sc in cells:
+            box = tuple(float(v) for v in b)
+            if len(box) != 4:
+                raise ValueError(f"CELL box needs 4 values, got {len(box)}")
+            row.append((str(c), box, float(sc)))
+        out.append((float(t), row))
+    return out
+
+
 def cells_near(track, t: float, max_dt: float = 2.5, fill_dt: float = 1.1):
     """CELLs from the nearest sample (within max_dt), with a colour that sample lacks taken from the nearest sample
     within fill_dt (the neighbouring second at 1 fps). A CELL the detector missed once (recall is about 0.95) is then

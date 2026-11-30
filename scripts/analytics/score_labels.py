@@ -36,7 +36,8 @@ def cell_track(ev, lab):
     cache = ROOT / "cells_det" / cell_cache_key(CELL_MODEL) / ev / f"{lab}.json"
     if cache.exists():
         try:
-            return [(t, [(c, tuple(b), sc) for c, b, sc in cells]) for t, cells in json.load(open(cache))]
+            from control_vision.analytics.hive import parse_cell_track
+            return parse_cell_track(json.load(open(cache)))
         except (ValueError, TypeError, KeyError, IndexError):
             cache.unlink()  # truncated or wrong-shaped: detect again
     from control_vision.analytics.hive import detect_cells
@@ -69,7 +70,15 @@ TRACKS = "tracks_v2"  # bump when the tracker (not just shot thresholds) changes
 
 
 def build(det):
-    """Run robot + ball tracking once on a detections file and cache the analyzer."""
+    """Run robot + ball tracking once on a detections file and cache the analyzer; None if that match fails."""
+    try:
+        return _build(det)
+    except Exception as exc:  # one bad match must not end the pool and every build after it
+        print("skip", det, type(exc).__name__, exc, flush=True)
+        return None
+
+
+def _build(det):
     from control_vision.analytics.detect import load_detections
     from control_vision.analytics.engine import MatchAnalyzer
     out = Path(det).with_suffix(f".{TRACKS}.pkl")
@@ -154,12 +163,12 @@ def cell_outcomes(eng_shots, cells, pad=0.15):
         boxes.append((x0 - px, y0 - py, x1 + px, y1 + py))
     cols = [c["colour"] for c in cells]
     for s in eng_shots:
-        tail = s["path"][-4:]
+        tail = s["path"][-4:] or [(s["t_end"], *s["end"][:2])]
         s["outcome"] = "hive" if any(b[0] <= p[1] <= b[2] and b[1] <= p[2] <= b[3] for p in tail for b in boxes) else "miss"
         if CELL_ALLIANCE:
             # robots shoot at their own alliance's CELL (95% of labelled made shots): the CELL the flight ends
             # nearest decides the alliance, which beats bumper colour (about coin-flip accuracy)
-            ex, ey = s["path"][-1][1], s["path"][-1][2]
+            ex, ey = tail[-1][1], tail[-1][2]
             d = [((b[0] + b[2]) / 2 - ex) ** 2 + ((b[1] + b[3]) / 2 - ey) ** 2 for b in boxes]
             s["alliance"] = cols[int(min(range(len(d)), key=d.__getitem__))]
 

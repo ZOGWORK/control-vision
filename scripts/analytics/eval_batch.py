@@ -26,7 +26,7 @@ def sync():
         dst = ROOT / "mac" / h
         try:
             p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                                "cd ~/cv5 && tar cf - $(ls -d reports dets overlay cells 2>/dev/null)"],
+                                "cd ~/cv5 && d=$(ls -d reports dets overlay cells 2>/dev/null); if [ -n \"$d\" ]; then tar cf - $d; fi"],
                                capture_output=True, timeout=900)
             if p.returncode != 0 or not p.stdout:
                 raise OSError(f"ssh exit {p.returncode}")
@@ -50,10 +50,10 @@ def collect(reanalyze: bool):
         try:
             if reanalyze:
                 from analyze import analyze
-                ov = base / "overlay" / ev / f"{lab}.pkl"
-                overlay = pickle.load(open(ov, "rb")) if ov.exists() else None
-                cj = base / "cells" / ev / f"{lab}.json"
-                cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))] if cj.exists() else None
+                from control_vision.analytics.hive import parse_cell_track
+                from control_vision.analytics.io import load_or
+                overlay = load_or(base / "overlay" / ev / f"{lab}.pkl", pickle.load)  # damaged: score without it
+                cells = load_or(base / "cells" / ev / f"{lab}.json", lambda f: parse_cell_track(json.load(f)), mode="r")
                 rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay, cells)
             else:
                 rep = json.load(open(rep_path))
