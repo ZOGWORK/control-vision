@@ -25,8 +25,6 @@ if "--out" in args:
 clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
 cell_weights = Path(args[5] if len(args) > 5 else Path.home() / "cv" / "cells-v1.pt")
 cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
-if not cj.exists() and not cell_weights.exists():  # checked before minutes of detection (also re-checked below)
-    sys.exit(f"CELL weights not found: {cell_weights}")
 
 import cv2
 from ultralytics import YOLO
@@ -35,6 +33,10 @@ t0 = time.time()
 if not clip.exists():
     sys.exit(f"clip not found: {clip}")  # never report a score for a clip that was not read
 src_tag = f"{clip.name} {clip.stat().st_size}"  # caches must come from this very clip
+cell_cache_ok = bool(cj.exists() and cache_tagged(cj, src_tag)
+                     and load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r"))
+if not cell_cache_ok and not cell_weights.exists():  # checked before minutes of detection
+    sys.exit(f"CELL weights not found: {cell_weights}")
 det = out / "dets" / f"{Path(weights).stem}-{imgsz}" / ev / f"{lab}.npz"  # keyed by the model that made it
 det.parent.mkdir(parents=True, exist_ok=True)
 if det.exists() and not cache_tagged(det, src_tag):

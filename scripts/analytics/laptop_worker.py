@@ -7,10 +7,14 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.io import load_overlay, write_atomic
+from control_vision.analytics.io import load_overlay, single_instance, write_atomic
 from ultralytics import YOLO
 import cv2
 OUT = ROOT / "sync" / "cv5" / "laptop"
+OUT.mkdir(parents=True, exist_ok=True)
+_lock = single_instance(OUT / ".worker.lock")  # a second run would race this one's caches and temp files
+if _lock is None:
+    sys.exit("another laptop_worker run is writing this folder")
 model = None  # loaded on the first clip without cached detections
 done_ok = n_clips = 0
 for clip in sorted((ROOT / "clips").glob("*/*.mp4")):

@@ -87,11 +87,12 @@ class OverlayTimeline:
         a = np.array(pts, float)
         return a[:, 0], a[:, 1]
 
-    def steps(self, key: str, max_step: int = 3, persist: int = 3) -> list[tuple[float, int]]:
-        """Times at which a counter rose. OCR misreads are removed with a running mode over 5 samples, a rise
-        must persist for `persist` samples, and the counter never goes down (tips are not taken back live)."""
+    def steps(self, key: str) -> list[tuple[float, int]]:
+        """Times at which a counter rose, one step per level up to final(key). OCR misreads are removed with a
+        running mode over 5 samples, a level counts from the first sample after which the mode stays at or above it
+        for 80% of the rest of the match, and the counter never goes down (tips are not taken back live)."""
         t, v = self.series(key)
-        if len(v) < persist + 1:
+        if len(v) < 4:  # too few readings to tell a level from a misread
             return []
         vi = v.astype(int)
         mode = []
@@ -118,12 +119,15 @@ class OverlayTimeline:
         return out
 
     def match_end(self) -> float | None:
-        """Clip time when the on-screen timer first reads 0:00 after counting down (end of teleop)."""
+        """Clip time when the on-screen timer reads 0:00 after counting down (end of teleop). The next readable timer
+        sample must read 0:00 too (or there is none), so one misread digit mid-match does not end the match."""
+        zero = ("0:00", "00:00")
+        timed = [x for x in self.samples if x.timer]
         seen_running = False
-        for x in self.samples:
-            if x.timer and x.timer not in ("0:00", "00:00"):
+        for i, x in enumerate(timed):
+            if x.timer not in zero:
                 seen_running = True
-            elif x.timer in ("0:00", "00:00") and seen_running:
+            elif seen_running and (i + 1 == len(timed) or timed[i + 1].timer in zero):
                 return x.t
         return None
 

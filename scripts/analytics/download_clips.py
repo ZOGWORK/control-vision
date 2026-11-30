@@ -10,7 +10,7 @@ from concurrent.futures import ThreadPoolExecutor
 HERE = Path(__file__).resolve().parent
 for _p in (HERE.parents[1] / "control-vision", HERE.parents[1], HERE.parent):  # analytics-v1 copy, repo
     sys.path.insert(0, str(_p))
-from control_vision.analytics.io import load_or, single_instance, write_atomic  # noqa: E402
+from control_vision.analytics.io import cache_tagged, load_or, single_instance, tag_cache, write_atomic  # noqa: E402
 ROOT = HERE.parent if (HERE.parent / "data").exists() else HERE.parents[2] / "analytics-v1"  # analytics-v1 copy / repo
 WORK = ROOT.parent
 YTDLP = WORK / "control-vision" / "work" / "yt-dlp" / "bin" / "yt-dlp.exe"
@@ -42,7 +42,9 @@ if not (ffdir / "ffmpeg.exe").exists():
 
 def _get(r):
     out = ROOT / "clips" / r["event"] / f"{r['label']}.mp4"
-    if out.exists() and out.stat().st_size > 1e6:
+    src = " ".join(str(r[k]) for k in ("videoId", "t", "end"))  # a corrected manifest row means other footage
+    # untagged clips predate tagging and were cut from the manifest row then current
+    if out.exists() and out.stat().st_size > 1e6 and cache_tagged(out, src, src):
         return r, "have"
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_name(out.stem + ".dl.mp4")  # renamed to `out` only after a clean exit, so "have" is complete
@@ -59,6 +61,7 @@ def _get(r):
         return r, "fail timeout"
     if p.returncode == 0 and part.exists() and part.stat().st_size > 1e6:
         part.replace(out)
+        tag_cache(out, src)
         return r, "ok"
     for q in out.parent.glob(part.name + "*"):
         q.unlink()

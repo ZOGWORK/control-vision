@@ -57,11 +57,6 @@ for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half
         p.unlink()
     except OSError as exc:
         print("could not delete", p.name, exc, flush=True)
-# done = a report that parses (a truncated one from a killed pre-atomic writer is scored again)
-mine = [r for r in mine if load_or(HERE / "reports" / r["event"] / f'{r["label"]}.json', json.load, mode="r") is None]
-if not mine:
-    print("shard complete: every match has a report", flush=True)
-    sys.exit(0)
 det_model = f"{Path(weights).name} {imgsz}"
 # caches from before tagging were all made by v050.pt @960 and cells-v1.pt (the only models the minis have run
 # with this layout) from the manifest row then current
@@ -71,6 +66,27 @@ DET_LEGACY, CELL_LEGACY = "v050.pt 960", "cells-v1.pt"
 def source(r) -> str:
     """The footage a cache came from: a corrected manifest row (other video or window) must not reuse it."""
     return " ".join(str(r[k]) for k in ("videoId", "t", "end"))
+
+
+def report_tag(r) -> str:
+    """What a report was made from: detector, CELL model (or learned zones) and footage."""
+    return f"{det_model} | {cell_weights.name if cell_weights.exists() else 'zones'} | {source(r)}"
+
+
+def report_done(r) -> bool:
+    """A report that parses and was made by these models from this footage. Untagged reports predate tagging: they
+    were made by v050.pt @960 from the then-current row, with CELLs exactly when a CELL cache was written for the
+    match (the worker writes it before the report), else from learned zones."""
+    p = HERE / "reports" / r["event"] / f'{r["label"]}.json'
+    had_cells = (HERE / "cells" / r["event"] / f'{r["label"]}.json').exists()
+    legacy = f"{DET_LEGACY} | {CELL_LEGACY if had_cells else 'zones'} | {source(r)}"
+    return load_or(p, json.load, mode="r") is not None and cache_tagged(p, report_tag(r), legacy)
+
+
+mine = [r for r in mine if not report_done(r)]
+if not mine:
+    print("shard complete: every match has a current report", flush=True)
+    sys.exit(0)
 
 
 from ultralytics import YOLO
@@ -156,8 +172,10 @@ for n, r in enumerate(mine):
             tag_cache(ov, src)
         rep = analyze(det, None, overlay, cells)
         rep["match"] = r
+        rep["models"] = report_tag(r)
         rep_path.parent.mkdir(parents=True, exist_ok=True)
         write_atomic(rep_path, lambda f: json.dump(rep, f, indent=1, default=float))
+        tag_cache(rep_path, report_tag(r))
         print(ev, lab, f"dl {t1-t0:.0f}s det {t2-t1:.0f}s cells {t3-t2:.0f}s total {time.time()-t0:.0f}s", flush=True)
         done_ok += 1
     except Exception:

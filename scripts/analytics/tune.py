@@ -66,7 +66,8 @@ def _build_tracks(det: Path):
     cache = ROOT / "track_cache" / det.relative_to(ROOT / "sync").with_suffix(".tracks.pkl")
     cache.parent.mkdir(parents=True, exist_ok=True)
     st = det.stat()
-    version = f"{st.st_size} {int(st.st_mtime)}"  # tar keeps the mini's mtime: a re-detected file changes this
+    from control_vision.analytics.engine import TRACKER_VERSION
+    version = f"{TRACKER_VERSION} {st.st_size} {int(st.st_mtime)}"  # other tracker code: rebuild  # tar keeps the mini's mtime: a re-detected file changes this
     if cache.exists():
         if cache_tagged(cache, version) and load_track_cache(cache) is not None:
             return cache

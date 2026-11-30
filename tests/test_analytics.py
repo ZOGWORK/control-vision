@@ -88,6 +88,52 @@ class SaveDetectionsTest(unittest.TestCase):
             self.assertIsNone(load_detections(path)[0][0].colour)
 
 
+class MixedColourTest(unittest.TestCase):
+    def test_mixed_list_loads_as_not_computed(self):
+        import tempfile
+        from control_vision.analytics.detect import FrameDetections, load_detections, save_detections
+        box, sc, cl = np.array([[1.0, 2.0, 3.0, 4.0]]), np.array([0.9]), np.array([0], np.int16)
+        dets = [FrameDetections(0, 0.0, box, sc, cl, None), FrameDetections(1, 0.1, box, sc, cl, np.array([1], np.int8))]
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / "d.npz"
+            save_detections(dets, path, 30.0, (1920, 1080))
+            self.assertTrue(all(d.colour is None for d in load_detections(path)[0]))
+
+
+class MatchEndTest(unittest.TestCase):
+    def test_single_zero_misread_mid_match_is_ignored(self):
+        timers = ["2:00", "0:00", "1:58", "1:57", "0:00", "0:00"]
+        tl = OverlayTimeline(True, [OverlaySample(float(i), None, None, None, None, x) for i, x in enumerate(timers)])
+        self.assertEqual(tl.match_end(), 4.0)
+
+
+class SplitFlightTest(unittest.TestCase):
+    def test_flight_lost_behind_the_hive_counts_once(self):
+        from control_vision.analytics.engine import merge_split_flights
+        a = shot(10.0)
+        a.track_id, a.path, a.end = 1, [(9.9, 100.0, 300.0), (10.0, 110.0, 280.0)], (110.0, 280.0)
+        b = shot(10.8)
+        b.track_id, b.t_start, b.launch = 2, 10.2, (130.0, 240.0)  # where 0.2 s more of a's flight puts the ball (tol 40 px)
+        b.path, b.end = [(10.2, 130.0, 240.0), (10.8, 190.0, 260.0)], (190.0, 260.0)
+        far = shot(11.5)
+        far.track_id, far.t_start, far.launch = 3, 10.3, (900.0, 600.0)
+        far.path = [(10.3, 900.0, 600.0)]
+        out = merge_split_flights([a, b, far])
+        self.assertEqual(len(out), 2)
+        self.assertEqual((out[0].t_end, out[0].end), (10.8, (190.0, 260.0)))
+
+
+class LiveAtEndIntakeTest(unittest.TestCase):
+    def test_ball_still_visible_at_clip_end_is_not_an_intake(self):
+        from control_vision.analytics.engine import BallTrack, track_to_intake
+        an = MatchAnalyzer(30.0)
+        pts = [(i / 30.0, 100.0, 100.0, 10.0, 0.9, 1) for i in range(8)]  # class 1 = POLLEN
+        tr = BallTrack(1, pts, near_robot=[None] * 5 + ["R1"] * 3, cls_votes={1: 1.0})
+        self.assertIsNotNone(track_to_intake(tr, an.robots))
+        tr.ended_live = True
+        self.assertIsNone(track_to_intake(tr, an.robots))
+
+
 class CellTrackParseTest(unittest.TestCase):
     def test_wrong_shape_raises(self):
         from control_vision.analytics.hive import parse_cell_track

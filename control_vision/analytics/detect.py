@@ -151,7 +151,8 @@ def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float =
 
 def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, size: tuple[int, int]) -> None:
     """Store detections compactly: one row per box with its frame index."""
-    coloured = any(d.colour is not None for d in dets)  # else omit the column: colour stays "not computed" on load
+    # all frames coloured, else omit the column: colour then stays "not computed" on load and is recomputed
+    coloured = bool(dets) and all(d.colour is not None for d in dets)
     rows = [np.column_stack([np.full(len(d.scores), d.index), d.boxes, d.scores, d.classes]
                             + ([d.colour if d.colour is not None else np.zeros(len(d.scores))] if coloured else []))
             for d in dets if len(d.scores)]

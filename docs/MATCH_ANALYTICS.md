@@ -171,10 +171,14 @@ image is too cluttered (people, camera motion) to label from.
 | Setting | Shot recall | Shot precision | Made recall | Hive precision | Alliance acc. |
 |---|---|---|---|---|---|
 | Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
-| Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes | **0.64** | **0.63** | 0.57 | 0.52 | **0.85** |
-| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.64 | 0.63 | 0.55 | 0.48 | 0.59 |
-| Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.64 | 0.63 | 0.56 | **0.56** | **0.82** |
+| Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes (`--label-cells --cell-alliance`) | **0.64** | **0.64** | 0.57 | 0.53 | **0.85** |
+| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.64 | 0.64 | 0.55 | 0.49 | 0.59 |
+| Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.64 | 0.64 | 0.56 | **0.57** | **0.82** |
 
+- **11-30: one flight split by an occlusion counts once.** A ball lost for a few frames mid-flight comes back as
+  a new track; a shot starting within 0.5 s and 40 px of where the previous flight was heading (and away from its
+  launch point, so rapid fire stays two shots) continues it. Precision 0.633 -> 0.638 and hive precision
+  0.561 -> 0.567 on detected CELLs, recall unchanged.
 - **Tuned and scored on the same 20 matches.** Five thresholds were searched, so the numbers are somewhat
   optimistic.
 - **Split halves (10 matches each):**

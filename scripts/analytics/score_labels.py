@@ -75,7 +75,8 @@ def median_frame(ev, lab):
             cap.release()
         _FRAMES[(ev, lab)] = np.median(np.stack(fr), 0).astype(np.uint8) if fr else None
     return _FRAMES[(ev, lab)]
-TRACKS = "tracks_v3"  # bump when the tracker (not just shot thresholds) changes; rebuild with --build
+from control_vision.analytics.engine import TRACKER_VERSION  # noqa: E402
+TRACKS = f"tracks_{TRACKER_VERSION}"  # bump when the tracker (not just shot thresholds) changes; rebuild with --build
 
 
 def build(det):

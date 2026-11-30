@@ -161,6 +161,10 @@ class RobotTracker:
         return [s for s in self.slots.values() if s.box is not None and t - s.last_t <= max_age]
 
 
+# bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
+TRACKER_VERSION = "v4"
+
+
 # --------------------------------------------------------------------------------------------- balls
 @dataclass
 class BallTrack:
@@ -169,6 +173,7 @@ class BallTrack:
     missed: int = 0
     near_robot: list = field(default_factory=list)  # per point: slot name or None
     cls_votes: dict = field(default_factory=dict)
+    ended_live: bool = False  # still tracked on the last frame (the clip ended, the ball did not vanish)
 
     @property
     def cls(self) -> int:
@@ -298,6 +303,8 @@ class BallTracker:
         return out
 
     def finish(self) -> list[BallTrack]:
+        for tr in self.tracks:
+            tr.ended_live = True
         out = self.done + self.tracks
         self.done, self.tracks = [], []
         return out
@@ -422,6 +429,8 @@ def track_to_intake(tr: BallTrack, robots: RobotTracker) -> Intake | None:
     """A resting ball that vanishes under a robot is an intake by that robot."""
     if len(tr.pts) < 3:
         return None
+    if getattr(tr, "ended_live", False):  # visible to the end: nothing was picked up
+        return None
     sp = _speed_series(tr.pts)
     tail = tr.near_robot[-3:]
     who = [r for r in tail if r]
@@ -435,6 +444,37 @@ def track_to_intake(tr: BallTrack, robots: RobotTracker) -> Intake | None:
     r = next(x for x in reversed(who) if who.count(x) == top)  # ties: the robot nearest the ball's last sighting
     t, x, y = tr.pts[-1][0], tr.pts[-1][1], tr.pts[-1][2]
     return Intake(r, "red" if r[0] == "R" else "blue", t, BALL_NAME[tr.cls], (round(x, 1), round(y, 1)))
+
+
+def merge_split_flights(shots: list[Shot], max_gap_s: float = 0.5, tol_px: float = 40.0,
+                        min_launch_sep_px: float = 60.0) -> list[Shot]:
+    """A ball lost for a few frames mid-flight (behind the HIVE, a robot, motion blur) closes its track and comes
+    back as a new one; if that one also passes the shot tests the flight would count twice. A shot of the same ball
+    type starting within `max_gap_s` after another (from another track) ended, where the first one's last velocity
+    puts the ball, continues it instead. A second shot launched near the first one's launch point is the same robot
+    firing again (rapid fire), not a continuation, and is kept."""
+    out: list[Shot] = []
+    for s in sorted(shots, key=lambda s: s.t_start):
+        prev = None
+        for p in reversed(out[-8:]):
+            gap = s.t_start - p.t_end
+            if p.track_id == s.track_id or p.ball != s.ball or not 0 <= gap <= max_gap_s or len(p.path) < 2:
+                continue
+            (t0, x0, y0), (t1, x1, y1) = p.path[-2], p.path[-1]
+            dt = max(1e-3, t1 - t0)
+            px, py = x1 + (x1 - x0) / dt * gap, y1 + (y1 - y0) / dt * gap
+            if (math.hypot(s.launch[0] - px, s.launch[1] - py) < tol_px
+                    and math.hypot(s.launch[0] - p.launch[0], s.launch[1] - p.launch[1]) >= min_launch_sep_px):
+                prev = p
+                break
+        if prev is None:
+            out.append(s)
+            continue
+        prev.t_end, prev.end = s.t_end, s.end
+        prev.path = prev.path + s.path
+        if s.apex[1] < prev.apex[1]:
+            prev.apex = s.apex
+    return out
 
 
 class MatchAnalyzer:
@@ -480,6 +520,7 @@ class MatchAnalyzer:
 
     def _post(self) -> None:
         self.shots.sort(key=lambda s: s.t_start)
+        self.shots = merge_split_flights(self.shots)
         self.intakes.sort(key=lambda s: s.t)
         # suppress intakes that are really the robot re-grabbing within 0.3 s of the same spot
         dedup, last = [], {}
