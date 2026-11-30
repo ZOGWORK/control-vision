@@ -106,7 +106,8 @@ from ultralytics import YOLO
 model = YOLO(weights)
 cell_model = YOLO(str(cell_weights)) if cell_weights.exists() else None
 # the files loaded must be the ones the tags name: a deployment that replaced one since the digest would mislabel
-if file_digest(weights) != det_digest or (cell_model is not None and file_digest(cell_weights) != cell_digest):
+if (file_digest(weights) != det_digest or (cell_model is None) != (cell_digest is None)
+        or (cell_model is not None and file_digest(cell_weights) != cell_digest)):
     sys.exit("weights changed while starting up; run again")
 print("cell model", cell_weights if cell_model else "none (learned zones)", flush=True)
 

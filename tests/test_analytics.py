@@ -394,8 +394,8 @@ class TarSwapTest(unittest.TestCase):
             self.assertTrue(cache_tagged(p, "v060.pt 960"))
             import os
             st = p.stat()
-            p.write_bytes(b"replaced by another writer")  # new bytes under the old tag
-            os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1))  # same second, 1 ns later
+            p.write_bytes(bytes([p.read_bytes()[0] ^ 1]) + p.read_bytes()[1:])  # same size, other bytes
+            os.utime(p, ns=(st.st_atime_ns, st.st_mtime_ns + 1000))  # same second, 1 us later (NTFS: 100 ns units)
             self.assertFalse(cache_tagged(p, "v060.pt 960"))  # the tag no longer describes this file
 
     def test_unreadable_cache_gives_default(self):

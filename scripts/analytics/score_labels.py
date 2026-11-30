@@ -316,6 +316,11 @@ if __name__ == "__main__":
     CELL_ALLIANCE = a.cell_alliance
     ZONE_COLOUR = a.zone_colour
     CELL_MODEL = a.cell_model
+    # tune --loop swaps sync/<src>/<host>/ and final/ while running; hold their swap locks so every read here sees a
+    # whole copy, never the moment between moving the old one aside and the new one in
+    from control_vision.analytics.io import hold_swap_locks
+    _held = hold_swap_locks([ROOT / "final"] + sorted(p for p in (ROOT / "sync" / "cv5").glob("*")
+                                                        if p.is_dir() and "." not in p.name))
     if CELL_MODEL and not Path(CELL_MODEL).exists():  # else every match would fail and look like missing caches
         sys.exit(f"CELL weights not found: {CELL_MODEL}")
     if a.build:

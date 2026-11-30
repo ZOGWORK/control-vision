@@ -119,9 +119,32 @@ def _swap_lock(dst: Path):
     return lock
 
 
+def hold_swap_locks(dsts, wait_s: float = 120.0) -> list:
+    """For readers: take the swap lock of each directory in `dsts`, waiting up to `wait_s` for a swap in progress to
+    finish. A directory swap cannot be atomic (dst is moved aside, then new moved in), so a reader holding these
+    sees the old or the new copy, never the gap. Keep the returned handles for as long as the reads last."""
+    import time
+    held, deadline = [], time.time() + wait_s
+    for d in dsts:
+        d = Path(d)
+        while True:
+            try:
+                held.append(_swap_lock(d))
+                break
+            except OSError:
+                if time.time() > deadline:
+                    for h in held:
+                        h.close()
+                    raise OSError(f"{d} is being swapped; try again")
+                time.sleep(1.0)
+        restore_stranded(d)  # a copy a killed swap left aside is back before reading
+    return held
+
+
 def swap_dir(new: str | Path, dst: str | Path) -> None:
     """Replace directory `dst` with `new`. The previous copy waits at <dst>.old until `new` is in place, and
-    restore_stranded() recovers it if the process dies in between. One swap per `dst` at a time (a lock file)."""
+    restore_stranded() recovers it if the process dies in between. One swap per `dst` at a time (a lock file);
+    readers that must not see the gap hold the same lock (hold_swap_locks)."""
     lock = _swap_lock(Path(dst))
     try:
         _swap_dir(Path(new), Path(dst))
