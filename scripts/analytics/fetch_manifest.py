@@ -9,7 +9,8 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1] / "data"
 ev = json.load(open(ROOT / "events.json"))["events"]
 todo = [e for e in ev if e.get("video") == "clips" and e["status"] in ("finished", "live")]
-rows = []
+rows, dropped = [], []
+(ROOT / "events").mkdir(parents=True, exist_ok=True)
 for i, e in enumerate(todo):
     out = ROOT / "events" / f"{e['code']}.json"
     if out.exists():
@@ -35,6 +36,7 @@ for i, e in enumerate(todo):
         d = json.load(open(out))
     except Exception as exc:
         print("skip event", e["code"], type(exc).__name__, exc, file=sys.stderr)
+        dropped.append(e["code"])
         continue
     for m in d.get("matches", []):
         c = m.get("clip")
@@ -45,5 +47,9 @@ for i, e in enumerate(todo):
                      "red": [t["number"] for t in m["red"]["teams"]], "blue": [t["number"] for t in m["blue"]["teams"]],
                      "red_score": m["red"].get("score"), "blue_score": m["blue"].get("score")})
     print(i, e["code"], len(rows), flush=True)
-json.dump(rows, open(ROOT / "manifest.json", "w"), indent=0)
+if dropped:  # a partial manifest would silently drop those events from every worker
+    sys.exit(f"{len(dropped)} events could not be read ({', '.join(dropped[:10])}); manifest.json left unchanged")
+tmp = ROOT / "manifest.json.tmp"
+json.dump(rows, open(tmp, "w"), indent=0)
+tmp.replace(ROOT / "manifest.json")
 print("matches", len(rows))

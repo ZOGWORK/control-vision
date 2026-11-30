@@ -13,6 +13,7 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
 from control_vision.analytics.hive import detect_cells
 from control_vision.analytics.overlay import read_overlay
+from control_vision.analytics.io import write_atomic
 from analyze import analyze
 
 args = [a for a in sys.argv[1:]]
@@ -38,13 +39,15 @@ t1 = time.time()
 cj = out / "cells" / cell_weights.stem / ev / f"{lab}.json"
 cj.parent.mkdir(parents=True, exist_ok=True)
 if not cj.exists():
-    json.dump(detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps"), open(cj, "w"))
+    track = detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps")
+    write_atomic(cj, lambda f: json.dump(track, f))
 cells = [(t, [(c, tuple(b), sc) for c, b, sc in cs]) for t, cs in json.load(open(cj))]
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"
 ov.parent.mkdir(parents=True, exist_ok=True)
 if not ov.exists():
-    pickle.dump(read_overlay(clip, every_s=1.0), open(ov, "wb"))
+    tl = read_overlay(clip, every_s=1.0)
+    write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
 overlay = pickle.load(open(ov, "rb"))
 rep = analyze(det, None, overlay, cells)
 rp = out / "reports" / ev / f"{lab}.json"

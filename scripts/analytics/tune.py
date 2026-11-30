@@ -30,10 +30,14 @@ def sync():
             dst.mkdir(parents=True, exist_ok=True)
             try:
                 p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                                    f"cd ~/{src} 2>/dev/null && tar cf - dets overlay 2>/dev/null"], capture_output=True,
+                                    f"if [ -d ~/{src} ]; then cd ~/{src} && tar cf - $(ls -d dets overlay 2>/dev/null); fi"],
+                                   capture_output=True,
                                    timeout=1800)
             except (subprocess.TimeoutExpired, OSError) as exc:
                 failed.append(f"{h}:{src} {type(exc).__name__}")
+                continue
+            if p.returncode != 0:
+                failed.append(f"{h}:{src} ssh exit {p.returncode}")
                 continue
             if not p.stdout:
                 continue  # that host has no ~/{src}: nothing to sync
@@ -41,7 +45,7 @@ def sync():
             if x.returncode != 0:
                 failed.append(f"{h}:{src} tar exit {x.returncode}")
     if failed:
-        sys.exit("sync failed, not tuning on stale data: " + ", ".join(failed))
+        raise RuntimeError("sync failed, not tuning on stale data: " + ", ".join(failed))
 
 
 def build_tracks(det: Path):
@@ -55,7 +59,11 @@ def build_tracks(det: Path):
             cache.unlink()  # truncated by a killed run: rebuild
     from control_vision.analytics.detect import load_detections
     from control_vision.analytics.engine import MatchAnalyzer
-    dets, fps, size = load_detections(det)
+    try:
+        dets, fps, size = load_detections(det)
+    except Exception as exc:  # truncated by a partial sync: skip this match, keep tuning
+        print("skip", det, type(exc).__name__, exc, flush=True)
+        return None
     if not dets or dets[0].colour is None:
         return None
     an = MatchAnalyzer(fps)
@@ -112,11 +120,13 @@ def main_once():
     with Pool(6) as pool:
         res = pool.map(score_config, [(items, c) for c in configs])
     res.sort(key=lambda r: -r["r_hive_vs_tips"])
-    json.dump({"source": src, "matches": len(items), "time": time.ctime(), "results": res},
-              open(ROOT / "tune_results.json", "w"), indent=1)
+    from control_vision.analytics.io import write_atomic
+    write_atomic(ROOT / "tune_results.json",
+                 lambda f: json.dump({"source": src, "matches": len(items), "time": time.ctime(), "results": res}, f, indent=1))
     best = res[0]["params"]
-    json.dump({"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
-               "objective": res[0]}, open(ROOT / "best_params.json", "w"), indent=1)
+    write_atomic(ROOT / "best_params.json", lambda f: json.dump(
+        {"MIN_SHOT_SPEED_FPS": best[0], "MIN_RISE_DIAM": best[1], "ZONE_RADIUS_FRAC": best[2], "MIN_FLIGHT_PTS": best[3],
+         "objective": res[0]}, f, indent=1))
     # final per-match reports with the best params
     from control_vision.analytics import engine, report
     engine.MIN_SHOT_SPEED_FPS, engine.MIN_RISE_DIAM, report.ZONE_RADIUS_FRAC, engine.MIN_FLIGHT_PTS = best

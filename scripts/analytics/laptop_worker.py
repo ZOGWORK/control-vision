@@ -7,6 +7,7 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 from control_vision.analytics.detect import iter_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
+from control_vision.analytics.io import write_atomic
 from ultralytics import YOLO
 import cv2
 OUT = ROOT / "sync" / "cv5" / "laptop"
@@ -23,5 +24,6 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
         save_detections(list(iter_detections(model, clip, imgsz=960, conf=0.10, batch=16, device=0)), det, video_fps(clip), size)
     if not ov.exists():
         ov.parent.mkdir(parents=True, exist_ok=True)
-        pickle.dump(read_overlay(clip, every_s=1.0), open(ov, "wb"))
+        tl = read_overlay(clip, every_s=1.0)
+        write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
     print(ev, lab, f"{time.time()-t0:.0f}s", flush=True)

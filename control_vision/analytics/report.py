@@ -84,6 +84,7 @@ def attribute_tips(shots: list[Shot], tip_steps: dict[str, list[tuple[float, int
             for _ in range(n):
                 tips.append({"t": round(t, 1), "alliance": alliance, "robot": robot,
                              "shots_since_prev_tip": len(since), "hive_shots_since_prev_tip": len(hive_since),
+                             "levels_at_once": n,
                              "contributors": dict(by)})
             prev_t = t
     tips.sort(key=lambda d: d["t"])
@@ -193,6 +194,7 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
         it = [i for i in an.intakes if i.robot == name]
         hive = [s for s in sh if s.outcome == "hive"]
         speeds = [s.speed_fps for s in sh if s.speed_fps > 0]
+        known = [x for x in sh if x.outcome in ("hive", "miss")]  # unknown outcomes are not misses
         robots[name] = {
             "alliance": slot.alliance,
             "seen_s": round(len(slot.path) / max(an.fps, 1), 1),
@@ -203,7 +205,7 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
             "pollen_shots": sum(s.ball == "pollen" for s in sh),
             "nectar_shots": sum(s.ball != "pollen" for s in sh),
             "hive_shots": len(hive),
-            "accuracy": round(len(hive) / len(sh), 3) if sh and (zones or cell_track) else None,
+            "accuracy": round(len(hive) / len(known), 3) if known else None,
             "launch_speed_fps_median": round(float(np.median(speeds)), 1) if speeds else None,
             "launch_angle_deg_median": round(float(np.median([s.angle_deg for s in sh])), 1) if sh else None,
             "tips": sum(1 for t in tips if t["robot"] == name),
@@ -213,7 +215,8 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
         n_tips = robots[name]["tips"]
         if n_tips:
             robots[name]["shots_per_tip"] = round(
-                sum(t["shots_since_prev_tip"] for t in tips if t["robot"] == name) / n_tips, 1)
+                # tips that rose together share one window of shots: count that window once
+                sum(t["shots_since_prev_tip"] / t.get("levels_at_once", 1) for t in tips if t["robot"] == name) / n_tips, 1)
     alliances = {}
     for a in ("red", "blue"):
         names = [n for n, r in robots.items() if r["alliance"] == a]

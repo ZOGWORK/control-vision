@@ -35,14 +35,18 @@ def cell_track(ev, lab):
     """Detected CELLs about once a second for a labelled clip, cached under cells_det/<model>/."""
     cache = ROOT / "cells_det" / cell_cache_key(CELL_MODEL) / ev / f"{lab}.json"
     if cache.exists():
-        return [(t, [(c, tuple(b), sc) for c, b, sc in cells]) for t, cells in json.load(open(cache))]
+        try:
+            return [(t, [(c, tuple(b), sc) for c, b, sc in cells]) for t, cells in json.load(open(cache))]
+        except ValueError:
+            cache.unlink()  # truncated by a killed run: detect again
     from control_vision.analytics.hive import detect_cells
     if "m" not in _MODEL:
         from ultralytics import YOLO
         _MODEL["m"] = YOLO(CELL_MODEL)
     tr = detect_cells(_MODEL["m"], ROOT / "clips" / ev / f"{lab}.mp4", every_s=1.0, device=0)
     cache.parent.mkdir(parents=True, exist_ok=True)
-    json.dump(tr, open(cache, "w"))
+    from control_vision.analytics.io import write_atomic
+    write_atomic(cache, lambda f: json.dump(tr, f))
     return tr
 _FRAMES = {}
 

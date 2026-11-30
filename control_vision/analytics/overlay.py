@@ -146,6 +146,8 @@ class OverlayTimeline:
         t, v = self.series(key)
         if len(v) == 0:
             return None
+        if key.endswith("_score"):  # median of the last 3 readings: follows late scoring, drops one misread
+            return int(np.median(v[-3:]))
         tail = v[-min(len(v), 8):]
         vals, counts = np.unique(tail, return_counts=True)
         mode = int(vals[np.argmax(counts)])

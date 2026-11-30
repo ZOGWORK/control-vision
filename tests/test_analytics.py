@@ -25,6 +25,11 @@ class AttributeTipsTest(unittest.TestCase):
             self.assertEqual(tip["robot"], "R1")
             self.assertEqual(tip["hive_shots_since_prev_tip"], 3)
 
+    def test_merged_tips_count_their_shots_once_per_tip(self):
+        tips = attribute_tips([shot(10.0), shot(11.0), shot(12.0)], {"red": [(13.0, 1), (13.0, 1)]})
+        per_tip = sum(t["shots_since_prev_tip"] / t["levels_at_once"] for t in tips) / len(tips)
+        self.assertEqual(per_tip, 1.5)
+
     def test_misses_alone_credit_no_robot(self):
         shots = [shot(10.0, outcome="miss"), shot(11.0, outcome="miss")]
         tips = attribute_tips(shots, {"red": [(13.0, 1)]})
@@ -99,6 +104,11 @@ class OverlayFinalTest(unittest.TestCase):
         tl = OverlayTimeline(True, [OverlaySample(float(i), v, None, None, None, None)
                                     for i, v in enumerate([2, 2, 2, 2, 2, 3, 3, 3])])
         self.assertEqual(tl.final("red_tips"), 3)
+
+    def test_final_score_follows_late_scoring(self):
+        tl = OverlayTimeline(True, [OverlaySample(float(i), None, None, v, None, None)
+                                    for i, v in enumerate([100, 100, 100, 100, 102, 104, 106])])
+        self.assertEqual(tl.final("red_score"), 104)
 
 
 class ZonesTest(unittest.TestCase):

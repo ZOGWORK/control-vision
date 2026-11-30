@@ -7,7 +7,7 @@ Metrics (no hand labels exist, so everything is checked against official per-all
 - overlay tips final == official tips (exact) and overlay score final == official total
 - engine alliance shots / hive shots vs official tips: correlation and shots-per-tip
 """
-import json, pickle, subprocess, sys
+import json, pickle, shutil, subprocess, sys
 from pathlib import Path
 
 import numpy as np
@@ -26,15 +26,24 @@ def sync():
         dst.mkdir(parents=True, exist_ok=True)
         try:
             p = subprocess.run(["ssh", "-i", KEY, "-o", "StrictHostKeyChecking=no", f"{h}@{ip}",
-                                "cd ~/cv5 && tar cf - reports dets overlay $(test -d cells && echo cells) 2>/dev/null"],
+                                "cd ~/cv5 && tar cf - $(ls -d reports dets overlay cells 2>/dev/null)"],
                                capture_output=True, timeout=900)
         except (subprocess.TimeoutExpired, OSError) as exc:
             print(h, "SYNC FAILED", type(exc).__name__)
             continue
-        x = subprocess.run(["tar", "xf", "-", "-C", str(dst)], input=p.stdout) if p.stdout else None
-        if p.returncode != 0 or x is None or x.returncode != 0:
-            print(h, "SYNC FAILED (ssh", p.returncode, ", tar", x.returncode if x else "no data", ")")
+        if p.returncode != 0 or not p.stdout:
+            print(h, "SYNC FAILED (ssh exit", p.returncode, ") - keeping the previous copy")
             continue
+        new = dst.with_name(h + ".new")  # extract beside the good copy and swap only when the stream was complete
+        shutil.rmtree(new, ignore_errors=True)
+        new.mkdir(parents=True)
+        x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=p.stdout)
+        if x.returncode != 0:
+            shutil.rmtree(new, ignore_errors=True)
+            print(h, "SYNC FAILED (tar exit", x.returncode, ") - keeping the previous copy")
+            continue
+        shutil.rmtree(dst, ignore_errors=True)
+        new.rename(dst)
         print(h, "synced", len(list((dst / "reports").glob("*/*.json"))), "reports")
 
 
@@ -57,18 +66,20 @@ def collect(reanalyze: bool):
                 rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay, cells)
             else:
                 rep = json.load(open(rep_path))
-        except Exception as exc:  # one corrupt file must not sink the whole evaluation
+            new_rows = []
+            for a in ("red", "blue"):
+                off = m.get(f"{a}_score")
+                if not off:
+                    continue
+                al = rep["alliances"][a]
+                new_rows.append({"match": f"{ev}/{lab}", "alliance": a, "tips": off.get("tips"), "total": off.get("total"),
+                                 "ov_tips": al.get("tips_overlay"), "ov_score": al.get("score_overlay"),
+                                 "shots": al["shots"], "hive": al["hive_shots"], "intakes": al["intakes"],
+                                 "overlay": rep.get("overlay_present")})
+        except Exception as exc:  # one corrupt or old-format file must not sink the whole evaluation
             print("skip", ev, lab, type(exc).__name__, exc)
             continue
-        for a in ("red", "blue"):
-            off = m.get(f"{a}_score")
-            if not off:
-                continue
-            al = rep["alliances"][a]
-            rows.append({"match": f"{ev}/{lab}", "alliance": a, "tips": off.get("tips"), "total": off.get("total"),
-                         "ov_tips": al.get("tips_overlay"), "ov_score": al.get("score_overlay"),
-                         "shots": al["shots"], "hive": al["hive_shots"], "intakes": al["intakes"],
-                         "overlay": rep.get("overlay_present")})
+        rows += new_rows
     return rows
 
 

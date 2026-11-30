@@ -33,7 +33,7 @@ if not (ffdir / "ffmpeg.exe").exists():
     import shutil; shutil.copy(ff, ffdir / "ffmpeg.exe")
 
 
-def get(r):
+def _get(r):
     out = ROOT / "clips" / r["event"] / f"{r['label']}.mp4"
     if out.exists() and out.stat().st_size > 1e6:
         return r, "have"
@@ -56,6 +56,13 @@ def get(r):
     for q in out.parent.glob(part.name + "*"):
         q.unlink()
     return r, f"fail (exit {p.returncode}) " + p.stderr[-300:]
+
+
+def get(r):
+    try:
+        return _get(r)
+    except OSError as exc:  # rename or cleanup failed (e.g. a file still held open): fail this clip only
+        return r, f"fail {type(exc).__name__}: {exc}"
 
 
 done = []
