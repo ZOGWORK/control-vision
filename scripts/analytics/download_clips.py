@@ -36,8 +36,10 @@ random.shuffle(pick)
 pick = pick[:max_total]
 ff = next(FFMPEG.glob("ffmpeg*.exe"))
 ffdir = ROOT / "tools"; ffdir.mkdir(exist_ok=True)
-if not (ffdir / "ffmpeg.exe").exists():
-    import shutil; shutil.copy(ff, ffdir / "ffmpeg.exe")
+if not (ffdir / "ffmpeg.exe").exists() or (ffdir / "ffmpeg.exe").stat().st_size != ff.stat().st_size:
+    import shutil  # a copy cut short by a kill or a full disk is redone, never reused
+    shutil.copy(ff, ffdir / "ffmpeg.exe.part")
+    (ffdir / "ffmpeg.exe.part").replace(ffdir / "ffmpeg.exe")
 
 
 def _get(r):

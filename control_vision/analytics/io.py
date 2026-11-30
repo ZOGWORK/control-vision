@@ -220,8 +220,10 @@ def remove_swapped(dst: str | Path) -> None:
     dst = Path(dst)
     lock = _swap_lock(dst)
     try:
-        _clear(dst)
-        _clear(dst.with_name(dst.name + ".old"))
+        for p in (dst, dst.with_name(dst.name + ".old")):
+            _clear(p)
+            if p.exists() or p.is_symlink():  # a locked file kept it: the stale copy is still live
+                raise OSError(f"cannot remove {p}")
     finally:
         lock.close()
 

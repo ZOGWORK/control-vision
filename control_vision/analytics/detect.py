@@ -125,9 +125,12 @@ def iter_frames(video: str | Path, stride: int = 1, start_s: float = 0.0, end_s:
 def video_fps(video: str | Path) -> float:
     import cv2
     cap = cv2.VideoCapture(str(video))
-    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
-    cap.release()
-    return float(fps)
+    try:
+        if not cap.isOpened():  # a missing or unreadable clip is an error, not a 30 fps clip
+            raise OSError(f"cannot open {video}")
+        return float(cap.get(cv2.CAP_PROP_FPS) or 30.0)  # opened but no rate in the container: assume 30
+    finally:
+        cap.release()
 
 
 def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float = 0.15, stride: int = 1,

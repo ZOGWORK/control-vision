@@ -173,7 +173,7 @@ image is too cluttered (people, camera motion) to label from.
 |---|---|---|---|---|---|
 | Before (morning engine, weak-supervision params; first 5 labelled matches) | 0.20 | 0.30 | 0.08 | 0.38 | 0.53 (17 matches) |
 | Tuned (speed 2.0, rise 2.0, 3 pts, angle 30, unattributed kept), labelled CELL boxes (`--label-cells --cell-alliance`; each shot uses the boxes labelled nearest its time) | **0.66** | **0.66** | 0.56 | 0.57 | **0.84** |
-| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.66 | 0.66 | 0.58 | 0.49 | 0.56 |
+| Same thresholds, automatic zones (learned end-point zones coloured from pixels; 11-30: side-by-side CELLs no longer merge into one zone) | 0.66 | 0.66 | 0.58 | 0.50 | 0.55 |
 | Same thresholds, **detected CELLs** (cells-v1 YOLO, 1 fps; see below) | 0.66 | 0.66 | 0.58 | **0.58** | **0.82** |
 
 - **11-30: speed over a full span; maximum matching.** A young track's first points measured speed over one frame
@@ -185,7 +185,8 @@ image is too cluttered (people, camera motion) to label from.
 - **11-30: tracked robots do not jump (tracker v6).** A robot slot still being followed only takes a detection
   within 3 robot sizes of where it should be (plus 6 per second unseen); before, a stray same-colour detection
   anywhere in frame could pull it across the field. A robot whose bumper colour is known never continues the other
-  alliance's slot. Shot precision 0.647 -> 0.658 on detected CELLs, the rest unchanged (rebuild with `--build`).
+  alliance's slot. Shot precision 0.647 -> 0.658 on detected CELLs, the rest unchanged; on learned zones hive precision
+  0.489 -> 0.495 and alliance 0.561 -> 0.550; labelled boxes unchanged apart from precision (rebuild with `--build`).
 - **11-30: the less-used CELL keeps its zone.** A second learned zone needed 12% of all shot end points, so an
   alliance that shot far less lost its CELL; it now needs 12% of the end points left after the first zone. On
   learned zones: made recall 0.573 -> 0.577, alliance 0.534 -> 0.561, hive precision 0.497 -> 0.489.

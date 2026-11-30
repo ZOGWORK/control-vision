@@ -185,7 +185,10 @@ def engine_report(ev, lab, params=None):
     if _CACHE[(ev, lab)] is not None:
         an, size, overlay = _CACHE[(ev, lab)]
         an.rescore()
-        return report.build_report(an, size[0], overlay, frame=median_frame(ev, lab) if ZONE_COLOUR else None,
+        frame = median_frame(ev, lab) if ZONE_COLOUR else None
+        if ZONE_COLOUR and frame is None:  # without it build_report would quietly use bumper colours instead
+            raise LookupError("no readable clip frame for --zone-colour")
+        return report.build_report(an, size[0], overlay, frame=frame,
                                    cell_track=cell_track(ev, lab) if CELL_MODEL else None)
     if params and tuple(params) != FINAL_PARAMS:  # final/ reports were made with other params: would mix results
         raise LookupError(f"no {TRACKS} track cache (run --build)")
