@@ -177,7 +177,7 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
     zones = learn_target_zones(an.shots, width)
     classify_shots(an.shots, zones)
     zone_cols = [None] * len(zones)
-    if cell_track:
+    if cell_track is not None:  # present, even if empty: classify_by_cells keeps zone results per shot, no zone alliance
         classify_by_cells(an, cell_track)
     elif frame is not None and zones:
         from .hive import zone_colours

@@ -190,6 +190,15 @@ class PathlessShotTest(unittest.TestCase):
         self.assertEqual(s.outcome, "hive")
 
 
+class RobotSeedTest(unittest.TestCase):
+    def test_robot_at_the_right_edge_seeds_a_slot(self):
+        from control_vision.analytics.detect import FrameDetections
+        an = MatchAnalyzer(30.0)
+        d = FrameDetections(0, 0.0, np.array([[1800.0, 500.0, 1900.0, 600.0]]), np.array([0.9]),
+                            np.array([0], np.int16), np.array([2], np.int8))  # blue robot at x = 1850 px
+        self.assertEqual(an.robots.update(d, None), {0: "B1"})
+
+
 class NearestRobotTest(unittest.TestCase):
     def test_finds_robot_early_in_a_long_path(self):
         an = MatchAnalyzer(30.0)

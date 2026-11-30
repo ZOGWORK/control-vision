@@ -56,7 +56,7 @@ if __name__ == "__main__":
         from control_vision.analytics.io import load_overlay
         overlay = load_overlay(Path("overlay") / ev / f"{lab}.pkl")  # unreadable: no overlay, not no run
         from control_vision.analytics.hive import parse_cell_track
-        cells = load_or(Path("cells") / ev / f"{lab}.json", lambda f: parse_cell_track(json.load(f)), mode="r")
+        cells = load_or(Path("cells") / ev / f"{lab}.json", lambda f: parse_cell_track(json.load(f)), mode="r") or None
         try:
             rep = analyze(det, Path("clips") / ev / f"{lab}.mp4", overlay, cells)
         except Exception as exc:  # one bad detections file: report it, carry on with the rest

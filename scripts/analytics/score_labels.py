@@ -160,7 +160,7 @@ def engine_report(ev, lab, params=None):
         engine.REQUIRE_OWNER = bool(params[5]) if len(params) > 5 else ENGINE_DEFAULTS[1]
     if (ev, lab) not in _CACHE:
         _CACHE[(ev, lab)] = None
-        for cache in ROOT.glob(f"track_cache/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl"):
+        for cache in sorted(ROOT.glob(f"track_cache/cv5/*/dets/{ev}/{lab}.{TRACKS}.pkl")):  # same host wins every run
             from control_vision.analytics.io import load_or
             from control_vision.analytics.io import load_overlay, load_track_cache
             loaded = load_track_cache(cache)
@@ -316,6 +316,8 @@ if __name__ == "__main__":
     CELL_ALLIANCE = a.cell_alliance
     ZONE_COLOUR = a.zone_colour
     CELL_MODEL = a.cell_model
+    if CELL_MODEL and not Path(CELL_MODEL).exists():  # else every match would fail and look like missing caches
+        sys.exit(f"CELL weights not found: {CELL_MODEL}")
     if a.build:
         build_labeled()
     if a.params:

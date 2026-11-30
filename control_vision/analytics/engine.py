@@ -119,13 +119,15 @@ class RobotTracker:
                     b = d.boxes[i]
                     c = np.array([(b[0] + b[2]) / 2, (b[1] + b[3]) / 2])
                     if s.box is None or d.t - s.last_t > self.max_gap:
-                        cost[si, ci] = 5000.0 + c[0] * 1e-3  # free slot: take anything, deterministic order
+                        # free slot: take anything. x * 1e-3 only breaks ties (left to right) and adds at most a few
+                        # units (x = 1920 -> 5001.9), far below the 6000 cap, so a robot anywhere in frame can seed it
+                        cost[si, ci] = FREE_SLOT_COST + c[0] * 1e-3
                     else:
                         dt = max(1e-3, d.t - s.last_t)
                         pred = s.center + s.vel * min(dt, 0.5)
                         size = max(20.0, (s.box[2] - s.box[0] + s.box[3] - s.box[1]) / 2)
                         cost[si, ci] = np.linalg.norm(c - pred) / size * 100.0
-            for si, ci in _greedy_match(cost, 6000.0):
+            for si, ci in _greedy_match(cost, FREE_SLOT_COST + 1000.0):
                 s, i = slots[si], cand[ci]
                 b = d.boxes[i].astype(np.float64)
                 if s.box is not None and d.t - s.last_t < 1.0:
@@ -167,6 +169,7 @@ class RobotTracker:
 
 # bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
 TRACKER_VERSION = "v5"
+FREE_SLOT_COST = 5000.0  # cost of seeding an empty/stale robot slot; matched within FREE_SLOT_COST + 1000
 
 
 # --------------------------------------------------------------------------------------------- balls
