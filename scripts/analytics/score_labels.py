@@ -90,11 +90,14 @@ def _build(det):
     # outside sync/, which tune swaps wholesale on every sync
     out = ROOT / "track_cache" / Path(det).resolve().relative_to((ROOT / "sync").resolve()).with_suffix(f".{TRACKS}.pkl")
     out.parent.mkdir(parents=True, exist_ok=True)
+    from control_vision.analytics.io import cache_tagged, load_track_cache, tag_cache
+    st = Path(det).stat()
+    version = f"{st.st_size} {int(st.st_mtime)}"  # a re-detected, re-synced file changes this
     if out.exists():
-        from control_vision.analytics.io import load_track_cache
-        if load_track_cache(out) is not None:
+        # untagged caches predate tagging and were built from the detections now on disk
+        if cache_tagged(out, version, legacy=version) and load_track_cache(out) is not None:
             return str(out)
-        out.unlink()  # truncated or wrong-shaped: rebuild
+        out.unlink()  # stale, truncated or wrong-shaped: rebuild
     try:
         dets, fps, size = load_detections(det)
     except Exception as exc:  # truncated by a partial sync: skip this match
@@ -107,6 +110,7 @@ def _build(det):
     an.finish()
     from control_vision.analytics.io import write_atomic
     write_atomic(out, lambda f: pickle.dump((an, size), f), "wb")
+    tag_cache(out, version)
     return str(out)
 
 
@@ -286,6 +290,8 @@ if __name__ == "__main__":
         res.sort(key=lambda s: -s["f1"])
         for s in res[:10]:
             print(json.dumps(s))
+        if not any(r["windows"] for r in res):
+            sys.exit("no labelled window was scored (no readable track caches: run --build)")
     else:
         s, _ = score(p, a.verbose, a.label_cells)
         print(json.dumps(s, indent=1))

@@ -52,11 +52,14 @@ def cache_tagged(path: str | Path, tag: str, legacy: str | None = None) -> bool:
     if not path.exists():
         return True
     t = path.with_name(path.name + ".tag")
-    if not t.exists():
-        if legacy is None:
-            return False
-        tag_cache(path, legacy)
-    return t.read_text().strip() == tag
+    try:
+        if not t.exists():
+            if legacy is None:
+                return False
+            tag_cache(path, legacy)
+        return t.read_text(encoding="utf-8").strip() == tag
+    except (OSError, UnicodeError):  # unreadable tag: treat as a mismatch so the cache is rebuilt
+        return False
 
 
 def restore_stranded(dst: str | Path) -> None:
@@ -79,7 +82,11 @@ def swap_dir(new: str | Path, dst: str | Path) -> None:
         raise OSError(f"cannot clear {old}")
     if dst.exists():
         dst.rename(old)
-    new.rename(dst)
+    try:
+        new.rename(dst)
+    except OSError:
+        restore_stranded(dst)  # the previous copy goes back before the error surfaces
+        raise
     shutil.rmtree(old, ignore_errors=True)
 
 

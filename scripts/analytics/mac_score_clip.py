@@ -32,10 +32,12 @@ import cv2
 from ultralytics import YOLO
 
 t0 = time.time()
-src_tag = f"{clip.name} {clip.stat().st_size}" if clip.exists() else None  # caches must come from this very clip
+if not clip.exists():
+    sys.exit(f"clip not found: {clip}")  # never report a score for a clip that was not read
+src_tag = f"{clip.name} {clip.stat().st_size}"  # caches must come from this very clip
 det = out / "dets" / f"{Path(weights).stem}-{imgsz}" / ev / f"{lab}.npz"  # keyed by the model that made it
 det.parent.mkdir(parents=True, exist_ok=True)
-if det.exists() and src_tag and not cache_tagged(det, src_tag):
+if det.exists() and not cache_tagged(det, src_tag):
     det.unlink()  # made from another (or an untracked) clip: detect again
 if det.exists():
     try:
@@ -52,7 +54,7 @@ if not det.exists():
     tag_cache(det, src_tag)
 t1 = time.time()
 cj.parent.mkdir(parents=True, exist_ok=True)
-if cj.exists() and src_tag and not cache_tagged(cj, src_tag):
+if cj.exists() and not cache_tagged(cj, src_tag):
     cj.unlink()
 cells = load_or(cj, lambda f: parse_cell_track(json.load(f)), mode="r") or None  # [] = damaged cache
 if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
@@ -65,7 +67,7 @@ if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"
 ov.parent.mkdir(parents=True, exist_ok=True)
-if ov.exists() and src_tag and not cache_tagged(ov, src_tag):
+if ov.exists() and not cache_tagged(ov, src_tag):
     ov.unlink()
 overlay = load_overlay(ov)
 if overlay is None:  # missing, unreadable or the wrong type: read it again

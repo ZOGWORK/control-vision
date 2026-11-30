@@ -56,7 +56,8 @@ for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half
 # done = a report that parses (a truncated one from a killed pre-atomic writer is scored again)
 mine = [r for r in mine if load_or(HERE / "reports" / r["event"] / f'{r["label"]}.json', json.load, mode="r") is None]
 if not mine:
-    sys.exit("shard complete: every match has a report")
+    print("shard complete: every match has a report", flush=True)
+    sys.exit(0)
 det_tag = f"{Path(weights).name} {imgsz}"
 cell_tag = cell_weights.name
 # caches from before tagging were all made by v050.pt @960 and cells-v1.pt (the only models the minis have run

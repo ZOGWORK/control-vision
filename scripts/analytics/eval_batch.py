@@ -63,6 +63,10 @@ def collect(reanalyze: bool):
                 from control_vision.analytics.io import load_overlay
                 overlay = load_overlay(base / "overlay" / ev / f"{lab}.pkl")  # damaged or wrong type: score without it
                 cells = load_or(base / "cells" / ev / f"{lab}.json", lambda f: parse_cell_track(json.load(f)), mode="r")
+                from control_vision.analytics.detect import load_detections
+                d0 = load_detections(base / "dets" / ev / f"{lab}.npz")[0]
+                if not d0 or d0[0].colour is None:  # no clip here to compute bumper colours from
+                    raise ValueError("colourless detections")
                 rep = analyze(base / "dets" / ev / f"{lab}.npz", None, overlay, cells)
             else:
                 rep = json.load(open(rep_path))
