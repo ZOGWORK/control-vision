@@ -113,14 +113,13 @@ def held_timeline(an: MatchAnalyzer) -> dict[str, dict]:
 def assign_alliance_by_zone(an: MatchAnalyzer, zones, colours) -> int:
     """Robots shoot at their own alliance's CELL (95% of labelled made shots), so the coloured zone a flight ends
     in or nearest decides its alliance; bumper colour is close to a coin flip on broadcast video. The shot is
-    re-credited to the nearest robot of that alliance at launch. Returns how many shots changed alliance."""
+    re-credited to the nearest robot of that alliance at launch. When the nearest zone's colour is unknown the shot
+    keeps its alliance (its CELL may be the other colour). Returns how many shots changed alliance."""
     from .engine import _nearest_robot_at
     changed = 0
     for s in an.shots:
         best, bd = None, 1e9
         for (x, y, r), c in zip(zones, colours):
-            if c is None:
-                continue
             d = min(math.hypot(p[1] - x, p[2] - y) for p in (s.path[-4:] or [(s.t_end, *s.end[:2])])) / r
             if d < bd:
                 best, bd = c, d

@@ -193,6 +193,29 @@ class SingleInstanceTest(unittest.TestCase):
             b.close()
 
 
+class ZoneAllianceTest(unittest.TestCase):
+    def test_uncoloured_nearest_zone_keeps_alliance(self):
+        from control_vision.analytics.report import assign_alliance_by_zone
+        an = MatchAnalyzer(30.0)
+        s = shot(10.0, alliance="blue")
+        s.path = [(10.0, 300.0, 100.0)]  # ends in the uncoloured zone; the red one is 1 radius further
+        an.shots = [s]
+        self.assertEqual(assign_alliance_by_zone(an, [(100.0, 100.0, 100.0), (300.0, 100.0, 100.0)], ["red", None]), 0)
+        self.assertEqual(s.alliance, "blue")
+
+
+class FileDigestTest(unittest.TestCase):
+    def test_same_name_other_bytes_differ(self):
+        import tempfile
+        from control_vision.analytics.io import file_digest
+        with tempfile.TemporaryDirectory() as d:
+            w = Path(d) / "best.pt"
+            w.write_bytes(b"a")
+            a = file_digest(w)
+            w.write_bytes(b"b")
+            self.assertNotEqual(a, file_digest(w))
+
+
 class BoundaryHitTest(unittest.TestCase):
     def test_tail_in_both_padded_boxes_counts_for_the_nearer_cell(self):
         an = MatchAnalyzer(30.0)

@@ -14,7 +14,8 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.io import cache_tagged, load_or, load_overlay, single_instance, tag_cache, write_atomic
+from control_vision.analytics.io import (cache_tagged, file_digest, load_or, load_overlay, single_instance, tag_cache,
+                                        write_atomic)
 from analyze import analyze
 
 shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
@@ -57,10 +58,12 @@ for p in (HERE / "clips").glob("*.dl.mp4*"):  # downloads a killed run left half
         p.unlink()
     except OSError as exc:
         print("could not delete", p.name, exc, flush=True)
-det_model = f"{Path(weights).name} {imgsz}"
-# caches from before tagging were all made by v050.pt @960 and cells-v1.pt (the only models the minis have run
-# with this layout) from the manifest row then current
-DET_LEGACY, CELL_LEGACY = "v050.pt 960", "cells-v1.pt"
+# weights named by content: replacing v050.pt or cells-v1.pt in place (as the scp deployment does) changes the tag
+det_model = f"{Path(weights).name} {file_digest(weights)} {imgsz}"
+cell_model_id = f"{cell_weights.name} {file_digest(cell_weights)}" if cell_weights.exists() else "zones"
+# caches from before tagging were all made by these exact files (the only models the minis have run with this layout;
+# same SHA-256 on amelia, derek and lexie) from the manifest row then current
+DET_LEGACY, CELL_LEGACY = "v050.pt 346cd00e6a9f67bd 960", "cells-v1.pt 467be375cedef9a0"
 
 
 def source(r) -> str:
@@ -70,7 +73,7 @@ def source(r) -> str:
 
 def report_tag(r) -> str:
     """What a report was made from: detector, CELL model (or learned zones) and footage."""
-    return f"{det_model} | {cell_weights.name if cell_weights.exists() else 'zones'} | {source(r)}"
+    return f"{det_model} | {cell_model_id} | {source(r)}"
 
 
 def report_done(r) -> bool:
@@ -122,7 +125,7 @@ for n, r in enumerate(mine):
     if n + 3 < len(mine):
         futs.append(pool.submit(fetch, mine[n + 3]))
     src = source(r)
-    det_tag, cell_tag = f"{det_model} {src}", f"{cell_weights.name} {src}"
+    det_tag, cell_tag = f"{det_model} {src}", f"{cell_model_id} {src}"
     try:
         t0 = time.time()
         det =HERE / "dets" / ev / f"{lab}.npz"

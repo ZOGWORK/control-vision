@@ -80,6 +80,17 @@ def single_instance(path: str | Path):
     return f
 
 
+def file_digest(path: str | Path, n: int = 16) -> str:
+    """First `n` hex digits of the file's SHA-256: names a weights file by content, so a file replaced in place under
+    the same name is told apart (and a byte-identical re-copy is not)."""
+    import hashlib
+    h = hashlib.sha256()
+    with open(path, "rb") as f:
+        for block in iter(lambda: f.read(1 << 20), b""):
+            h.update(block)
+    return h.hexdigest()[:n]
+
+
 def restore_stranded(dst: str | Path) -> None:
     """If a swap was interrupted after moving `dst` aside to <dst>.old, put it back."""
     dst = Path(dst)

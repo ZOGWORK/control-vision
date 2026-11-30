@@ -14,6 +14,8 @@ from control_vision.analytics.report import build_report
 def analyze(det_path: Path, clip: Path | None, overlay=None, cell_track=None):
     """cell_track: hive.detect_cells output; when given, shot outcome and alliance come from the detected CELLs."""
     dets, fps, size = load_detections(det_path)
+    if not dets:  # damaged or placeholder cache: nothing was detected from any frame
+        raise ValueError(f"no frames in {det_path}")
     an = MatchAnalyzer(fps)
     need_frames = dets and dets[0].colour is None and clip is not None
     frames = iter_frames(clip) if need_frames else None

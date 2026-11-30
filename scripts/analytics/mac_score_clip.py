@@ -13,7 +13,7 @@ sys.path.insert(0, str(HERE))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.hive import detect_cells, parse_cell_track
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.io import cache_tagged, load_or, load_overlay, tag_cache, write_atomic
+from control_vision.analytics.io import cache_tagged, file_digest, load_or, load_overlay, tag_cache, write_atomic
 from analyze import analyze
 
 args = [a for a in sys.argv[1:]]
@@ -36,10 +36,9 @@ src_tag = f"{clip.name} {clip.stat().st_size}"  # caches must come from this ver
 
 
 def model_id(w) -> str:
-    """Weights identity: two runs' weights/best.pt share a name, not size and mtime."""
+    """Weights identity by content: two runs' weights/best.pt share a name, not their bytes."""
     w = Path(w)
-    st = w.stat() if w.exists() else None
-    return f"{w.name} {st.st_size} {int(st.st_mtime)}" if st else f"{w.name} missing"
+    return f"{w.name} {file_digest(w)}" if w.exists() else f"{w.name} missing"
 
 
 det_tag = f"{src_tag} | {model_id(weights)} {imgsz}"

@@ -7,7 +7,7 @@ for _p in (ROOT.parent / "control-vision", HERE.parents[1], HERE):
     sys.path.insert(0, str(_p))
 from control_vision.analytics.detect import iter_detections, load_detections, save_detections, video_fps
 from control_vision.analytics.overlay import read_overlay
-from control_vision.analytics.io import load_overlay, single_instance, write_atomic
+from control_vision.analytics.io import cache_tagged, load_overlay, single_instance, tag_cache, write_atomic
 from ultralytics import YOLO
 import cv2
 OUT = ROOT / "sync" / "cv5" / "laptop"
@@ -23,6 +23,12 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
     det = OUT / "dets" / ev / f"{lab}.npz"; ov = OUT / "overlay" / ev / f"{lab}.pkl"
     try:
         t0 = time.time()
+        st = clip.stat()
+        src = f"{clip.name} {st.st_size} {int(st.st_mtime)}"  # a re-downloaded (corrected) clip changes this
+        # untagged caches predate tagging and were made from the clip now on disk
+        for c in (det, ov):
+            if c.exists() and not cache_tagged(c, src, src):
+                c.unlink()
         if det.exists():
             try:
                 ok = load_detections(det)[0]
@@ -39,10 +45,12 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
                 model = YOLO(str(ROOT.parent / "detector-v4/runs-v0.5.0/biobuzz-0.5.0-s960/weights/best.pt"))
             cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
             save_detections(list(iter_detections(model, clip, imgsz=960, conf=0.10, batch=16, device=0)), det, video_fps(clip), size)
+            tag_cache(det, src)
         if not ov.exists():
             ov.parent.mkdir(parents=True, exist_ok=True)
             tl = read_overlay(clip, every_s=1.0)
             write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
+            tag_cache(ov, src)
     except Exception as exc:  # e.g. an undecodable clip: skip it, keep going
         print(ev, lab, "FAILED", type(exc).__name__, exc, flush=True)
         continue

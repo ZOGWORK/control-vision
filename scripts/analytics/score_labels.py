@@ -34,6 +34,13 @@ def cell_cache_key(model: str) -> str:
 def cell_track(ev, lab):
     """Detected CELLs about once a second for a labelled clip, cached under cells_det/<model>/."""
     cache = ROOT / "cells_det" / cell_cache_key(CELL_MODEL) / ev / f"{lab}.json"
+    from control_vision.analytics.io import cache_tagged, file_digest, tag_cache
+    clip = ROOT / "clips" / ev / f"{lab}.mp4"
+    st = clip.stat()  # no clip: the CELLs cannot be checked or detected (the caller skips this match)
+    tag = f"{clip.name} {st.st_size} {int(st.st_mtime)} | {Path(CELL_MODEL).name} {file_digest(CELL_MODEL)}"
+    # untagged caches predate tagging and were made from the clip and weights now on disk
+    if cache.exists() and not cache_tagged(cache, tag, tag):
+        cache.unlink()  # another clip or other weights under the same name: detect again
     if cache.exists():
         try:
             from control_vision.analytics.hive import parse_cell_track
@@ -50,10 +57,11 @@ def cell_track(ev, lab):
     if "m" not in _MODEL:
         from ultralytics import YOLO
         _MODEL["m"] = YOLO(CELL_MODEL)
-    tr = detect_cells(_MODEL["m"], ROOT / "clips" / ev / f"{lab}.mp4", every_s=1.0, device=0)
+    tr = detect_cells(_MODEL["m"], clip, every_s=1.0, device=0)
     cache.parent.mkdir(parents=True, exist_ok=True)
     from control_vision.analytics.io import write_atomic
     write_atomic(cache, lambda f: json.dump(tr, f))
+    tag_cache(cache, tag)
     return tr
 _FRAMES = {}
 
