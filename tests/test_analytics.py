@@ -228,6 +228,21 @@ class NearestRobotTest(unittest.TestCase):
         self.assertEqual(_nearest_robot_at(an.robots, 10.0, 580.0, 550.0, 5.0), "R1")
 
 
+class EmptyArchiveTest(unittest.TestCase):
+    def test_empty_tar_keeps_previous_copy(self):
+        import io as _io, tarfile, tempfile
+        from control_vision.analytics.io import extract_tar_swap
+        buf = _io.BytesIO()
+        tarfile.open(fileobj=buf, mode="w").close()  # valid, padded, no entries
+        with tempfile.TemporaryDirectory() as d:
+            dst = Path(d) / "amelia"
+            (dst / "reports").mkdir(parents=True)
+            (dst / "reports" / "x.json").write_text("{}")
+            with self.assertRaises(OSError):
+                extract_tar_swap(buf.getvalue(), dst)
+            self.assertTrue((dst / "reports" / "x.json").exists())
+
+
 class SwapLockReaderTest(unittest.TestCase):
     def test_same_directory_twice_is_locked_once(self):
         import tempfile

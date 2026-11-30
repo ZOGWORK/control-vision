@@ -64,8 +64,8 @@ if det.exists():
 if not det.exists():
     cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
     dets = list(iter_detections(YOLO(weights), clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
-    save_detections(dets, det, video_fps(clip), size)
-    tag_cache(det, det_tag)
+    _st = save_detections(dets, det, video_fps(clip), size)
+    tag_cache(det, det_tag, _st)
 t1 = time.time()
 cj.parent.mkdir(parents=True, exist_ok=True)
 if cj.exists() and not (cell_weights.exists() and cache_tagged(cj, cell_tag)):
@@ -75,8 +75,8 @@ if cells is None:  # missing, unreadable or wrong-shaped: run the CELL model
     if not cell_weights.exists():
         sys.exit(f"CELL weights not found: {cell_weights}")
     track = detect_cells(YOLO(str(cell_weights)), clip, every_s=1.0, device="mps")
-    write_atomic(cj, lambda f: json.dump(track, f))
-    tag_cache(cj, cell_tag)
+    _st = write_atomic(cj, lambda f: json.dump(track, f))
+    tag_cache(cj, cell_tag, _st)
     cells = parse_cell_track(track)
 t2 = time.time()
 ov = out / "overlay" / ev / f"{lab}.pkl"
@@ -86,8 +86,8 @@ if ov.exists() and not cache_tagged(ov, src_tag):
 overlay = load_overlay(ov)
 if overlay is None:  # missing, unreadable or the wrong type: read it again
     overlay = read_overlay(clip, every_s=1.0)
-    write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
-    tag_cache(ov, src_tag)
+    _st = write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
+    tag_cache(ov, src_tag, _st)
 rep = analyze(det, None, overlay, cells)
 rp = out / "reports" / ev / f"{lab}.json"
 rp.parent.mkdir(parents=True, exist_ok=True)

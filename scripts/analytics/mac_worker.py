@@ -15,7 +15,7 @@ from control_vision.analytics.detect import iter_detections, load_detections, sa
 from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.engine import ANALYSIS_VERSION
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.io import (cache_tagged, file_digest, load_or, load_overlay, single_instance, tag_cache,
+from control_vision.analytics.io import (file_stamp, cache_tagged, file_digest, load_or, load_overlay, single_instance, tag_cache,
                                         write_atomic)
 from analyze import analyze
 
@@ -123,8 +123,9 @@ def fetch(r):
                         "bv*[height<=1080][ext=mp4]/bv*[height<=1080]", "--download-sections",
                         f"*{max(0, r['t'] - 3)}-{end + 5}", "-o", str(part),
                         f"https://www.youtube.com/watch?v={r['videoId']}"], check=True, timeout=1500)
+        _st = file_stamp(part)  # of the downloaded bytes, before they are published
         part.replace(clip)
-        tag_cache(clip, source(r))
+        tag_cache(clip, source(r), _st)
     return clip
 
 
@@ -176,26 +177,26 @@ for n, r in enumerate(mine):
             import cv2
             cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
             dets = list(iter_detections(model, clip, imgsz=imgsz, conf=0.10, batch=8, device="mps", half=False))
-            save_detections(dets, det, video_fps(clip), size)
-            tag_cache(det, det_tag)
+            _st = save_detections(dets, det, video_fps(clip), size)
+            tag_cache(det, det_tag, _st)
         t2 = time.time()
         if cell_model is not None:
             if cells is None:  # missing, unreadable, wrong-shaped or empty: run the CELL model
                 raw = detect_cells(cell_model, clip, every_s=1.0, device="mps")
-                write_atomic(cj, lambda f: json.dump(raw, f))
-                tag_cache(cj, cell_tag)
+                _st = write_atomic(cj, lambda f: json.dump(raw, f))
+                tag_cache(cj, cell_tag, _st)
                 cells = parse_cell_track(raw)
         t3 = time.time()
         if overlay is None:  # missing, unreadable or the wrong type: read the overlay again
             overlay = read_overlay(clip, every_s=1.0)
-            write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
-            tag_cache(ov, src)
+            _st = write_atomic(ov, lambda f: pickle.dump(overlay, f), "wb")
+            tag_cache(ov, src, _st)
         rep = analyze(det, None, overlay, cells)
         rep["match"] = r
         rep["models"] = report_tag(r)
         rep_path.parent.mkdir(parents=True, exist_ok=True)
-        write_atomic(rep_path, lambda f: json.dump(rep, f, indent=1, default=float))
-        tag_cache(rep_path, report_tag(r))
+        _st = write_atomic(rep_path, lambda f: json.dump(rep, f, indent=1, default=float))
+        tag_cache(rep_path, report_tag(r), _st)
         print(ev, lab, f"dl {t1-t0:.0f}s det {t2-t1:.0f}s cells {t3-t2:.0f}s total {time.time()-t0:.0f}s", flush=True)
         done_ok += 1
     except Exception:
@@ -210,5 +211,5 @@ for n, r in enumerate(mine):
                 p.unlink()
             except OSError as exc:
                 print(ev, lab, "could not delete", p.name, exc, flush=True)
-if mine and done_ok == 0:  # every match failed: let launchd / the operator see it
-    sys.exit(f"all {len(mine)} matches failed")
+if done_ok < len(mine):  # any failed match: let launchd / the operator see it (the rest are kept)
+    sys.exit(f"{len(mine) - done_ok} of {len(mine)} matches failed")

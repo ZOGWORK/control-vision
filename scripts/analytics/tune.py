@@ -89,8 +89,8 @@ def _build_tracks(det: Path):
     for d in dets:
         an.step(d, None)
     an.finish()
-    write_atomic(cache, lambda f: pickle.dump((an, size), f), "wb")
-    tag_cache(cache, version)
+    _st = write_atomic(cache, lambda f: pickle.dump((an, size), f), "wb")
+    tag_cache(cache, version, _st)
     return cache
 
 

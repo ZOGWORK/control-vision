@@ -44,13 +44,13 @@ for clip in sorted((ROOT / "clips").glob("*/*.mp4")):
             if model is None:
                 model = YOLO(str(ROOT.parent / "detector-v4/runs-v0.5.0/biobuzz-0.5.0-s960/weights/best.pt"))
             cap = cv2.VideoCapture(str(clip)); size = (int(cap.get(3)), int(cap.get(4))); cap.release()
-            save_detections(list(iter_detections(model, clip, imgsz=960, conf=0.10, batch=16, device=0)), det, video_fps(clip), size)
-            tag_cache(det, src)
+            _st = save_detections(list(iter_detections(model, clip, imgsz=960, conf=0.10, batch=16, device=0)), det, video_fps(clip), size)
+            tag_cache(det, src, _st)
         if not ov.exists():
             ov.parent.mkdir(parents=True, exist_ok=True)
             tl = read_overlay(clip, every_s=1.0)
-            write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
-            tag_cache(ov, src)
+            _st = write_atomic(ov, lambda f: pickle.dump(tl, f), "wb")
+            tag_cache(ov, src, _st)
     except Exception as exc:  # e.g. an undecodable clip: skip it, keep going
         print(ev, lab, "FAILED", type(exc).__name__, exc, flush=True)
         continue

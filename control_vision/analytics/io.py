@@ -39,16 +39,20 @@ def load_track_cache(path: str | Path | None):
     return None
 
 
-def _stamp(path: Path) -> str:
-    st = path.stat()  # nanosecond mtime: a same-size rewrite within one second still changes it
+def file_stamp(path: str | Path) -> str:
+    """Size and nanosecond mtime: what a tag binds to (a rename keeps both, so a stamp taken before publishing still
+    matches the published file)."""
+    st = Path(path).stat()  # nanosecond mtime: a same-size rewrite within one second still changes it
     return f"{st.st_size} {st.st_mtime_ns}"
 
 
-def tag_cache(path: str | Path, tag: str) -> None:
+def tag_cache(path: str | Path, tag: str, stamp: str | None = None) -> None:
     """Record what made a cache (model, source clip, input file version) in `<cache>.tag`, bound to this exact file
     (its size and mtime): a cache replaced after tagging no longer matches the tag, whatever its name."""
     path = Path(path)
-    body = f"{tag}\n{_stamp(path)}"
+    # `stamp` from the writer (write_atomic's return value) binds the tag to the bytes that writer published, so a
+    # file another writer swapped in before this call does not inherit the tag; without one, the current file's
+    body = f"{tag}\n{stamp or file_stamp(path)}"
     write_atomic(path.with_name(path.name + ".tag"), lambda f: f.write(body))
 
 
@@ -69,7 +73,7 @@ def cache_tagged(path: str | Path, tag: str, legacy: str | None = None) -> bool:
             return False
         # a stamp that no longer matches: the cache was replaced after it was tagged (e.g. by another writer between
         # its cache and tag writes), so this tag does not describe it. Tags written before stamping have no stamp.
-        return len(lines) < 2 or lines[1].strip() == _stamp(path)
+        return len(lines) < 2 or lines[1].strip() == file_stamp(path)
     except (OSError, UnicodeError):  # unreadable tag: treat as a mismatch so the cache is rebuilt
         return False
 
@@ -115,11 +119,24 @@ def restore_stranded(dst: str | Path) -> None:
                 raise
 
 
+def _clear(p: Path) -> None:
+    """Remove `p` if present: a directory tree, or a symlink/file (rmtree cannot remove those)."""
+    import shutil
+    if p.is_symlink() or p.is_file():
+        p.unlink(missing_ok=True)
+    else:
+        shutil.rmtree(p, ignore_errors=True)
+
+
+class SwapBusy(OSError):
+    """Another process holds this directory's swap lock (the only lock failure worth waiting out)."""
+
+
 def _swap_lock(dst: Path):
     dst.parent.mkdir(parents=True, exist_ok=True)
-    lock = single_instance(dst.parent / f".{dst.name}.swap.lock")
+    lock = single_instance(dst.parent / f".{dst.name}.swap.lock")  # a permission or path error raises as itself
     if lock is None:  # two swaps of one dst would share <dst>.old and could lose the live copy
-        raise OSError(f"another swap of {dst} is in progress")
+        raise SwapBusy(f"another swap of {dst} is in progress")
     return lock
 
 
@@ -134,7 +151,7 @@ def hold_swap_locks(dsts, wait_s: float = 120.0) -> list:
             try:
                 held.append(_swap_lock(d))
                 break
-            except OSError:
+            except SwapBusy:
                 if time.time() > deadline:
                     for h in held:
                         h.close()
@@ -159,8 +176,8 @@ def _swap_dir(new: Path, dst: Path) -> None:
     import shutil
     old = dst.with_name(dst.name + ".old")
     restore_stranded(dst)
-    shutil.rmtree(old, ignore_errors=True)
-    if old.exists():
+    _clear(old)
+    if old.exists() or old.is_symlink():
         raise OSError(f"cannot clear {old}")
     if dst.exists():
         dst.rename(old)
@@ -169,7 +186,7 @@ def _swap_dir(new: Path, dst: Path) -> None:
     except OSError:
         restore_stranded(dst)  # the previous copy goes back before the error surfaces
         raise
-    shutil.rmtree(old, ignore_errors=True)
+    _clear(old)
 
 
 def extract_tar_swap(data: bytes, dst: str | Path) -> None:
@@ -188,6 +205,8 @@ def extract_tar_swap(data: bytes, dst: str | Path) -> None:
             x = subprocess.run(["tar", "xf", "-", "-C", str(new)], input=data)
             if x.returncode != 0:
                 raise OSError(f"tar exit {x.returncode}")
+            if not any(new.iterdir()):  # a valid but empty archive must not replace a copy with nothing
+                raise OSError("tar stream had no entries; previous copy kept")
             _swap_dir(new, dst)
         finally:
             shutil.rmtree(new, ignore_errors=True)  # gone after a swap; leftover staging after any failure
@@ -195,7 +214,7 @@ def extract_tar_swap(data: bytes, dst: str | Path) -> None:
         lock.close()
 
 
-def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w") -> None:
+def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w") -> str:
     """Call dump(file) on a temp file next to `path`, then rename it into place. A kill or a full disk mid-write
     leaves only the temp file, never a truncated `path`. Each write has its own temp file, so two writers of the same
     path never share one (the last rename wins, whole)."""
@@ -208,13 +227,19 @@ def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w")
             dump(f)
             f.flush()
             os.fsync(f.fileno())  # a power cut after the rename must not publish an empty file
+        stamp = file_stamp(tmp)  # of exactly these bytes, before anyone else can replace `path`
         os.replace(tmp, path)
-        if os.name != "nt":  # make the rename itself durable
-            dfd = os.open(path.parent, os.O_RDONLY)
+        if os.name != "nt":  # make the rename itself durable; the file is published either way
             try:
-                os.fsync(dfd)
-            finally:
-                os.close(dfd)
+                dfd = os.open(path.parent, os.O_RDONLY)
+                try:
+                    os.fsync(dfd)
+                finally:
+                    os.close(dfd)
+            except OSError as exc:
+                import sys
+                print(f"warning: {path.parent} not synced after publishing {path.name}: {exc}", file=sys.stderr)
+        return stamp
     finally:
         if tmp.exists():
             tmp.unlink()

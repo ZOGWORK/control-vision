@@ -61,8 +61,8 @@ def cell_track(ev, lab):
     tr = detect_cells(_MODEL[CELL_MODEL], clip, every_s=1.0, device=0)
     cache.parent.mkdir(parents=True, exist_ok=True)
     from control_vision.analytics.io import write_atomic
-    write_atomic(cache, lambda f: json.dump(tr, f))
-    tag_cache(cache, tag)
+    _st = write_atomic(cache, lambda f: json.dump(tr, f))
+    tag_cache(cache, tag, _st)
     return tr
 _FRAMES = {}
 FINAL_PARAMS = None  # params read from final/best_params.json (or the older top-level copy): final/ was made with them
@@ -123,8 +123,8 @@ def _build(det):
         an.step(d, None)
     an.finish()
     from control_vision.analytics.io import write_atomic
-    write_atomic(out, lambda f: pickle.dump((an, size), f), "wb")
-    tag_cache(out, version)
+    _st = write_atomic(out, lambda f: pickle.dump((an, size), f), "wb")
+    tag_cache(out, version, _st)
     return str(out)
 
 

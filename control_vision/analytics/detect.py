@@ -154,7 +154,7 @@ def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float =
         yield from flush()
 
 
-def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, size: tuple[int, int]) -> None:
+def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, size: tuple[int, int]) -> str:
     """Store detections compactly: one row per box with its frame index."""
     # all frames coloured, else omit the column: colour then stays "not computed" on load and is recomputed
     coloured = bool(dets) and all(d.colour is not None for d in dets)
@@ -164,7 +164,8 @@ def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, s
     arr = np.concatenate(rows).astype(np.float32) if rows else np.zeros((0, 8 if coloured else 7), np.float32)
     frames = np.array([[d.index, d.t] for d in dets], np.float64)
     from .io import write_atomic
-    write_atomic(path, lambda f: np.savez_compressed(f, boxes=arr, frames=frames, fps=fps, size=np.array(size)), "wb")
+    return write_atomic(path, lambda f: np.savez_compressed(f, boxes=arr, frames=frames, fps=fps, size=np.array(size)),
+                        "wb")
 
 
 def load_detections(path: str | Path) -> tuple[list[FrameDetections], float, tuple[int, int]]:
