@@ -1,0 +1,226 @@
+{
+ "event": "USWAAGM2",
+ "label": "Q19",
+ "size": [
+  1280,
+  720
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      510,
+      93,
+      687,
+      233
+     ],
+     "occluded": false,
+     "unsure": true,
+     "note": "overlaps about 63% of the unsure blue box, which is greyed out in training images"
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      545,
+      107,
+      695,
+      217
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      657,
+      197,
+      815,
+      328
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      450,
+      180,
+      560,
+      295
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      510,
+      98,
+      688,
+      233
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      645,
+      95,
+      805,
+      218
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      407,
+      183,
+      527,
+      300
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      660,
+      200,
+      813,
+      327
+     ],
+     "occluded": true,
+     "unsure": true,
+     "note": "behind a referee; box from the neighbouring frames so it is greyed, not taught as empty"
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      450,
+      90,
+      575,
+      218
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      545,
+      97,
+      695,
+      210
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      522,
+      202,
+      693,
+      343
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      660,
+      200,
+      811,
+      325
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      412,
+      90,
+      575,
+      220
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      557,
+      202,
+      695,
+      343
+     ],
+     "occluded": false,
+     "unsure": true,
+     "note": "overlaps about 48% of the unsure blue lower box, which is greyed out in training images"
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      645,
+      100,
+      810,
+      223
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      600,
+      183,
+      720,
+      300
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  }
+ ],
+ "notes": "Low side-on camera, 1280x720. The HIVE is seen at an angle, so the CELLs look like tilted 3D boxes and overlap each other, and referees in the foreground often block them. At t=90 the blue lower CELL could not be found (probably behind the foreground referee); it is boxed as unsure from its position in the neighbouring frames, so training greys it. The boxes marked occluded and unsure are rough estimates."
+}

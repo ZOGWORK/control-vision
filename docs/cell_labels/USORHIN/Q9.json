@@ -1,0 +1,25 @@
+{"event": "USORHIN", "label": "Q9", "size": [1280, 720],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "red", "level": "upper", "box": [538, 22, 674, 135], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [557, 135, 673, 218], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [694, 48, 813, 138], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [700, 108, 840, 227], "occluded": false, "unsure": false}]},
+  {"t": 90, "cells": [
+    {"colour": "red", "level": "upper", "box": [554, 43, 672, 137], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [530, 107, 671, 231], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [699, 21, 834, 131], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [695, 133, 810, 223], "occluded": true, "unsure": false}]},
+  {"t": 135, "cells": [
+    {"colour": "red", "level": "upper", "box": [553, 43, 672, 138], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [528, 107, 668, 231], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [693, 44, 812, 138], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [698, 109, 837, 229], "occluded": false, "unsure": false}]},
+  {"t": 180, "cells": [
+    {"colour": "red", "level": "upper", "box": [539, 21, 674, 137], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [556, 133, 671, 223], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [693, 51, 812, 138], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [701, 112, 840, 230], "occluded": false, "unsure": false}]}
+ ],
+ "notes": "Fixed centre camera, stacked HIVE behind field. Several CELLs sit in a forward-swung/tilted pose (larger, lower, overlapping the CELL above) rather than the plain stacked pose: blue lower at 45/135/180, red upper+lower at 90/135, blue upper at 135. Labelled by vertical position (upper/lower) since they were static, not mid-motion. Lower CELLs partly behind the BIOBUZZ/Field 1 sign."
+}

@@ -1,0 +1,211 @@
+{
+ "event": "USTXNODTQ1",
+ "label": "Q14",
+ "size": [
+  1280,
+  720
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      585,
+      193,
+      700,
+      285
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      687,
+      250,
+      730,
+      290
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      742,
+      195,
+      848,
+      285
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      680,
+      277,
+      801,
+      381
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      583,
+      203,
+      697,
+      290
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      688,
+      202,
+      810,
+      298
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      773,
+      263,
+      850,
+      343
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      582,
+      206,
+      697,
+      290
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      687,
+      240,
+      738,
+      290
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      742,
+      193,
+      848,
+      285
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      680,
+      280,
+      801,
+      381
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      582,
+      203,
+      697,
+      290
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      692,
+      243,
+      737,
+      280
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      742,
+      198,
+      848,
+      287
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      678,
+      273,
+      800,
+      375
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Low side camera, picture letterboxed (black bars, overlay at top). Heavy occlusion by people in front (hat at 45, hair at 90). CELLs are tilted in perspective; red lower CELL sits forward-left of red upper. Only one clear blue CELL; a faint second blue structure right of it is boxed as occluded+unsure. At 90 both red CELLs are mid-tip/tilted (level moving)."
+}

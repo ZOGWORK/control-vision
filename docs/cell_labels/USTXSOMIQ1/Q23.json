@@ -1,0 +1,41 @@
+{"event": "USTXSOMIQ1", "label": "Q23", "size": [1280, 720],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "red", "level": "upper", "box": [483, 105, 612, 214], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [667, 93, 788, 199], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [598, 196, 732, 315], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [569, 173, 667, 265], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [1082, 52, 1136, 103], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [1106, 89, 1159, 137], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [1064, 54, 1084, 96], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "lower", "box": [1012, 108, 1032, 144], "occluded": true, "unsure": true}]},
+  {"t": 90, "cells": [
+    {"colour": "red", "level": "upper", "box": [483, 105, 613, 215], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [667, 93, 788, 199], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [599, 193, 732, 312], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [568, 163, 667, 265], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [1050, 53, 1088, 86], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [1082, 52, 1136, 96], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [1124, 89, 1160, 132], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "lower", "box": [1012, 108, 1032, 144], "occluded": true, "unsure": true}]},
+  {"t": 135, "cells": [
+    {"colour": "red", "level": "upper", "box": [486, 106, 608, 216], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [666, 93, 787, 199], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [599, 193, 732, 312], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [567, 163, 667, 265], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [1040, 53, 1082, 92], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [1082, 52, 1130, 102], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [1012, 96, 1042, 144], "occluded": true, "unsure": true},
+    {"colour": "blue", "level": "lower", "box": [1106, 89, 1159, 137], "occluded": true, "unsure": true}]},
+  {"t": 180, "cells": [
+    {"colour": "red", "level": "upper", "box": [482, 104, 612, 216], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [580, 97, 685, 197], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [598, 193, 732, 313], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [696, 177, 801, 284], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [1042, 53, 1088, 94], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [1082, 52, 1130, 94], "occluded": true, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [1012, 96, 1044, 144], "occluded": true, "unsure": true},
+    {"colour": "blue", "level": "lower", "box": [1106, 89, 1159, 137], "occluded": true, "unsure": true}]}
+ ],
+ "notes": "Oblique side camera from the red side; HIVE seen end-on so each CELL shows front and back pentagon frames (box covers both). Main-field HIVE has all 4 CELLs tilted on swing arms throughout; blue upper/lower swap sides between t=135 and t=180 (static at 180-183, so tipped, not mid-motion). Boxes x>1000 are a SECOND HIVE on a background field across the gym (small, behind people); hidden ones are occluded+unsure estimates."
+}

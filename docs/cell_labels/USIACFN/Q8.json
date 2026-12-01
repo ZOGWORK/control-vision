@@ -1,0 +1,223 @@
+{
+ "event": "USIACFN",
+ "label": "Q8",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      809,
+      47,
+      963,
+      172
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      996,
+      22,
+      1133,
+      145
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      997,
+      162,
+      1150,
+      298
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      815,
+      100,
+      905,
+      224
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      809,
+      47,
+      963,
+      172
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      996,
+      22,
+      1133,
+      145
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      997,
+      162,
+      1150,
+      298
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      815,
+      100,
+      905,
+      224
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      809,
+      50,
+      963,
+      173
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      996,
+      22,
+      1133,
+      145
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      997,
+      162,
+      1148,
+      294
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      815,
+      100,
+      905,
+      224
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      809,
+      50,
+      963,
+      173
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      996,
+      22,
+      1133,
+      145
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      997,
+      162,
+      1148,
+      297
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      815,
+      100,
+      905,
+      224
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  }
+ ],
+ "notes": "Static wide camera, HIVE far end centre, small (~150 px CELLs). Blue upper looks tipped/skewed all match; the second blue CELL is hidden behind it, only its base strip shows on top of the green stand poles (~831-891,172-224), so the blue lower box is a rough estimate (occluded+unsure). Red upper holds 3 red balls."
+}

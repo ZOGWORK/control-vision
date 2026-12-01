@@ -1,0 +1,211 @@
+{
+ "event": "USWASAM1",
+ "label": "Q19",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      785,
+      0,
+      975,
+      8
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1030,
+      0,
+      1220,
+      8
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      741,
+      44,
+      976,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1022,
+      43,
+      1262,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      785,
+      0,
+      975,
+      8
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1030,
+      0,
+      1220,
+      8
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      740,
+      42,
+      976,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1022,
+      43,
+      1262,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1030,
+      0,
+      1220,
+      8
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      736,
+      0,
+      980,
+      60
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1022,
+      43,
+      1262,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      785,
+      0,
+      975,
+      8
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1030,
+      0,
+      1220,
+      8
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      741,
+      44,
+      976,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1022,
+      43,
+      1262,
+      250
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Static elevated camera, blue on left/red on right, score overlay at bottom. Upper CELLs are almost entirely above the frame; only the bottom tube strip (y 0-8) shows, recorded as occluded+unsure. At t135 blue is in a raised/tipped pose (top cut, holding balls) and the blue lower CELL is gone, same behaviour as USMOKSKCMM2; small blue lift frame below it (~780-864, 57-118) not boxed."
+}

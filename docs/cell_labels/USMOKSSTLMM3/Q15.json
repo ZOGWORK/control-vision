@@ -1,0 +1,223 @@
+{
+ "event": "USMOKSSTLMM3",
+ "label": "Q15",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      754,
+      0,
+      920,
+      79
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      947,
+      0,
+      1117,
+      70
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      742,
+      121,
+      916,
+      286
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      952,
+      120,
+      1126,
+      283
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      755,
+      0,
+      922,
+      76
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      952,
+      0,
+      1118,
+      70
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      744,
+      127,
+      920,
+      289
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      955,
+      120,
+      1128,
+      284
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      756,
+      0,
+      922,
+      98
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      952,
+      0,
+      1118,
+      70
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      724,
+      72,
+      916,
+      254
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      955,
+      120,
+      1128,
+      284
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      755,
+      0,
+      922,
+      76
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      952,
+      0,
+      1118,
+      70
+     ],
+     "occluded": true,
+     "unsure": true
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      744,
+      127,
+      920,
+      289
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      955,
+      120,
+      1128,
+      284
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "High end-of-field camera looking down. Stacked HIVE; each CELL shows as two pentagon outlines (back face higher, front face lower), boxes cover both. Upper CELLs are cut off by the frame top (back face out of frame), so marked occluded+unsure. At t=135 both blue CELLs are mid-tip (moving)."
+}

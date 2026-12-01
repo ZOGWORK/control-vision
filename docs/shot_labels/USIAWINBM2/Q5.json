@@ -1,0 +1,28 @@
+{"event": "USIAWINBM2", "label": "Q5", "crop": [600, 30, 1500, 705],
+ "windows": [[41, 52], [145, 156], [94, 102]],
+ "shots": [
+  {"t": 45.7, "t_end": 46.5, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "red 5975 parked under/behind the HIVE behind the lower red CELL; ball first seen rising at upper red CELL", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 46.6, "t_end": 47.0, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "red 5975 under/behind the HIVE", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 47.1, "t_end": 47.6, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "red 5975 under/behind the HIVE", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 146.5, "t_end": 147.3, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "robot pair bottom-centre of crop in front of HIVE (red 5975 overlapping blue 31824)", "count": 1, "conf": "low"},
+  {"t": 147.5, "t_end": 148.7, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "same robot pair bottom-centre; ball passes right of red CELL", "count": 1, "conf": "low"},
+  {"t": 149.9, "t_end": 150.5, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "blue 13206 bottom-left-centre of crop, near left HIVE leg", "count": 1, "conf": "high"},
+  {"t": 149.9, "t_end": 150.9, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "blue 13206, second ball of pair; falls back from front of blue CELL", "count": 1, "conf": "low"}
+ ],
+ "cells": [
+  {"colour": "blue", "level": "single", "box": [861, 137, 1006, 262], "t": 41},
+  {"colour": "red", "level": "upper", "box": [1031, 111, 1160, 218], "t": 41},
+  {"colour": "red", "level": "lower", "box": [1036, 243, 1185, 372], "t": 41},
+  {"colour": "blue", "level": "single", "box": [862, 141, 1003, 264], "t": 150},
+  {"colour": "red", "level": "upper", "box": [1037, 137, 1182, 268], "t": 150},
+  {"colour": "blue", "level": "upper", "box": [875, 122, 1003, 233], "t": 154},
+  {"colour": "blue", "level": "lower", "box": [862, 211, 1007, 335], "t": 154}
+ ],
+ "tips_seen": [{"t": 50.8, "cell": "red"}, {"t": 153.5, "cell": "blue"}],
+ "cell_counts": [
+  {"window": [41, 52], "red_start": 3, "red_end": 0, "blue_start": 4, "blue_end": 4},
+  {"window": [145, 156], "red_start": 4, "red_end": 4, "blue_start": 5, "blue_end": 0},
+  {"window": [94, 102], "red_start": 4, "red_end": 4, "blue_start": 5, "blue_end": 5}
+ ],
+ "notes": "Clip is 1920x1080, 60 fps; coordinates are full-res. Static camera, no pan/zoom. Window 41-52 is autonomous (timer 2:19 at t=41), 145-156 and 94-102 are teleop (1:30 at t=98, 0:38 at t=150); all live, no freeze. W1: upper red CELL went 3 red -> 3 red + 3 pollen = 6 by 47.6, then tipped ~50.5-51.8 (lower red CELL rose, balls dumped onto field), so red_end 0 (6 just before tip). Shooter 5975 was hidden behind the lower red CELL from ~43 to 49.2, then drove out. A pollen at 41.0-42.9 drifts slowly down between blue and red CELLs from the red CELL roof; launched before the window, not ballistic, not labeled. W2: blue CELL row 5 -> 6 at ~150.5 (one ball in, matches shot at 149.9), then blue CELLs swap/tip ~153.2-154.0 and dump; blue_end 0 (6 before tip). Red upper CELL row (pollen, partly hidden behind frame, ~4 visible) unchanged all of W2, so the two bottom-centre shots are misses; shooter of those two unclear because 5975 and 31824 overlap. 149.9 second ball could be motion blur of one ball (conf low). Red stacked lower CELL in W2 sits mostly hidden behind the upper one, box not measured. W3 control: no shots seen; counts low confidence (red row partly hidden; blue ~5). Blue start counts (4 in W1, 5 in W2) are low-confidence because balls overlap at the CELL bottom."
+}

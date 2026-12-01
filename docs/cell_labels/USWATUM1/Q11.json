@@ -1,0 +1,211 @@
+{
+ "event": "USWATUM1",
+ "label": "Q11",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      737,
+      0,
+      933,
+      153
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      697,
+      120,
+      928,
+      323
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      970,
+      0,
+      1168,
+      155
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      975,
+      122,
+      1210,
+      325
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      737,
+      0,
+      933,
+      153
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      697,
+      120,
+      928,
+      323
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "moving",
+     "box": [
+      970,
+      40,
+      1213,
+      213
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      702,
+      0,
+      933,
+      165
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      742,
+      160,
+      935,
+      300
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      972,
+      0,
+      1168,
+      158
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      977,
+      122,
+      1213,
+      325
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      702,
+      0,
+      933,
+      165
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      742,
+      160,
+      935,
+      295
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      977,
+      0,
+      1205,
+      160
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      975,
+      160,
+      1163,
+      288
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Far-end camera, 1920 wide; stacked HIVE at top of frame. At 90 a single tilted blue CELL (mid-tip), other blue CELL not visible. At 135 both red CELLs are tipped/inverted (tag markers showing); at 180 all four CELLs tipped. Tipped upper CELLs touch the frame top; lower tipped CELLs partly behind the BIOBUZZ sign."
+}

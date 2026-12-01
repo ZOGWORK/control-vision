@@ -1,0 +1,199 @@
+{
+ "event": "USMOKSKCMM2",
+ "label": "Q4",
+ "size": [
+  1280,
+  720
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      432,
+      3,
+      559,
+      73
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      419,
+      98,
+      559,
+      223
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      583,
+      3,
+      708,
+      74
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      587,
+      97,
+      725,
+      223
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      405,
+      0,
+      566,
+      118
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      583,
+      3,
+      708,
+      74
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      587,
+      97,
+      725,
+      223
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      405,
+      0,
+      566,
+      118
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      583,
+      3,
+      708,
+      74
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      587,
+      97,
+      725,
+      223
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      432,
+      3,
+      559,
+      74
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      418,
+      97,
+      559,
+      226
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      583,
+      3,
+      708,
+      74
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      587,
+      97,
+      725,
+      223
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Static elevated camera, score overlay at bottom. Stacked HIVE with upper CELLs raised high, roof peaks touching the top frame edge. At t90/t135 red is in a raised/tipped pose (one large red CELL, top cut by frame edge; full of balls at 90, empty at 135); the other red CELL is not visible anywhere. A small red tube frame below the raised CELL (~443-495, 105-142) looks like lift hardware and was not boxed. Back to normal at t180."
+}

@@ -1,0 +1,31 @@
+{"event": "USCALAESS1", "label": "Q16", "crop": [450, 260, 1350, 935],
+ "windows": [[151, 162], [188, 196]],
+ "shots": [
+  {"t": 156.0, "t_end": 156.85, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red",
+   "shooter_where": "robot 31452 (red number plate, yellow top) bottom-centre near x=880,y=1000, below HIVE", "count": 1, "conf": "low"},
+  {"t": 156.5, "t_end": 157.5, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red",
+   "shooter_where": "same robot 31452, bottom-centre; one of the two balls fell out of the red upper CELL at ~157.15 and landed on field", "count": 1, "conf": "low"},
+  {"t": 157.13, "t_end": 157.9, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue",
+   "shooter_where": "robot 26169 (blue plate) right side near x=1430,y=760; arcs up-left toward blue upper CELL, bounces off, row unchanged", "count": 1, "conf": "high"},
+  {"t": 157.35, "t_end": 158.15, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue",
+   "shooter_where": "robot 26169 right side; low arc left, falls to field near x=1160,y=720", "count": 1, "conf": "high"},
+  {"t": 157.4, "t_end": 158.3, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue",
+   "shooter_where": "robot 26169 right side; goes nearly straight up to y~370 at x~1430 and falls back", "count": 1, "conf": "low"}
+ ],
+ "cells": [
+  {"colour": "red", "level": "upper", "box": [728, 308, 945, 500], "t": 151},
+  {"colour": "red", "level": "lower", "box": [728, 500, 945, 600], "t": 151},
+  {"colour": "blue", "level": "upper", "box": [975, 278, 1185, 465], "t": 150},
+  {"colour": "blue", "level": "lower", "box": [987, 465, 1200, 660], "t": 150},
+  {"colour": "red", "level": "upper", "box": [728, 278, 938, 465], "t": 190},
+  {"colour": "red", "level": "lower", "box": [730, 465, 945, 660], "t": 190},
+  {"colour": "blue", "level": "upper", "box": [975, 278, 1185, 465], "t": 190},
+  {"colour": "blue", "level": "lower", "box": [987, 465, 1200, 660], "t": 190}
+ ],
+ "tips_seen": [{"t": 160.0, "cell": "red"}],
+ "cell_counts": [
+  {"window": [151, 162], "red_start": 5, "red_end": 6, "blue_start": 4, "blue_end": 4},
+  {"window": [188, 196], "red_start": 0, "red_end": 0, "blue_start": 5, "blue_end": 5}
+ ],
+ "notes": "Clip is 1920x1080 @60fps; all coordinates in clip pixels. Stacked HIVE (upper+lower CELL per colour). Window 1: red upper CELL row 2 pollen + 3 red nectar at start (the red nectar sit behind the AprilTag strip and are only visible once the cell lifts at ~159.8; 2Y visible 151-155.5), 3 pollen + 3 red nectar at 158.4-160.4, so +1. Red volley of 2 pollen from 31452 at 156.0/156.5; one dropped out of the CELL bottom at ~157.15, which one is a guess (both conf low). Red CELL lifts/tips from ~159.8, cells swap by ~162 (red counter 0->1/4 by 190); red_end=6 is the tipping cell still holding its balls at 162. Blue 26169 volley of 3 pollen at 157.13-157.4, all missed the blue upper CELL (row stayed B Y B B = 4); third ball partly ambiguous. Shooter alliances from number-plate colour (bumpers not readable). Control window 188-196 is after match end (0:00): no shots, both red CELLs empty, blue upper 5 (2B... B Y Y B B), blue lower 0. Blue upper went 4->5 between windows (not labeled). Crop for pages was 450,260,1350,935; shooters are near/below the crop bottom so extra crops down to y=1080 and right to x=1540 were used."
+}

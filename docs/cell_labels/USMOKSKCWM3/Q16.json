@@ -1,0 +1,187 @@
+{
+ "event": "USMOKSKCWM3",
+ "label": "Q16",
+ "size": [
+  1280,
+  720
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      488,
+      0,
+      607,
+      77
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      481,
+      95,
+      608,
+      213
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      627,
+      0,
+      745,
+      78
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      633,
+      97,
+      762,
+      213
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      488,
+      0,
+      607,
+      78
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      481,
+      95,
+      608,
+      213
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      627,
+      0,
+      745,
+      80
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      633,
+      96,
+      762,
+      212
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      473,
+      0,
+      612,
+      140
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      628,
+      0,
+      766,
+      142
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      489,
+      0,
+      607,
+      80
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      481,
+      93,
+      609,
+      212
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      628,
+      0,
+      766,
+      142
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Far-end camera; stacked HIVE at top edge of frame, upper CELLs cut by frame top (marked occluded). At 135 both lower CELLs are raised/tilted back (static from 125-145) with the upper CELLs pushed out of frame; labelled as lower, cut at frame top. At 180 red is back to normal stack, blue lower still raised, blue upper not visible."
+}

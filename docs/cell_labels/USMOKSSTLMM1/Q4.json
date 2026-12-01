@@ -1,0 +1,151 @@
+{
+ "event": "USMOKSSTLMM1",
+ "label": "Q4",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      830,
+      360,
+      970,
+      467
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      987,
+      322,
+      1105,
+      430
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      993,
+      462,
+      1127,
+      573
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      832,
+      358,
+      972,
+      467
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      990,
+      327,
+      1107,
+      433
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      995,
+      447,
+      1132,
+      563
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      832,
+      358,
+      972,
+      467
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      990,
+      355,
+      1137,
+      482
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      833,
+      362,
+      973,
+      475
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      990,
+      357,
+      1138,
+      482
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Wide fixed camera, no score overlay in video. Only one blue CELL visible all match (mid-height); red has two stacked at 45/90 but only one (mid-height, doubled outline) at 135/180. Second CELL of each colour not located, so not boxed."
+}

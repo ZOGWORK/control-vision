@@ -1,0 +1,23 @@
+{"event": "USWABON1", "label": "Q4", "size": [1920, 1080],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "red", "level": "upper", "box": [741, 27, 950, 200], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [770, 133, 948, 276], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [987, 27, 1198, 200], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [980, 130, 1155, 273], "occluded": true, "unsure": false}]},
+  {"t": 90, "cells": [
+    {"colour": "red", "level": "upper", "box": [741, 27, 950, 200], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [770, 133, 948, 276], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [987, 27, 1198, 200], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [980, 130, 1155, 273], "occluded": true, "unsure": false}]},
+  {"t": 135, "cells": [
+    {"colour": "red", "level": "upper", "box": [741, 25, 949, 198], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [770, 133, 948, 278], "occluded": true, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [980, 12, 1161, 168], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [989, 177, 1195, 361], "occluded": false, "unsure": false}]},
+  {"t": 180, "cells": [
+    {"colour": "red", "level": "upper", "box": [767, 14, 944, 170], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [742, 175, 949, 360], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "upper", "box": [980, 12, 1161, 169], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [989, 177, 1195, 360], "occluded": false, "unsure": false}]}],
+ "notes": "Stacked HIVE, end-on camera, HIVE near top of frame. At t=45/90 both lower CELLs sit tucked behind the upper CELLs and the BIOBUZZ sign (roof tops estimated). By t=135 the blue pair is re-arranged (upper raised, lower swung down in front); by t=180 the red pair is too."}

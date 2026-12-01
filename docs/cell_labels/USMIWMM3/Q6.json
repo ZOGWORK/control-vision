@@ -1,0 +1,223 @@
+{
+ "event": "USMIWMM3",
+ "label": "Q6",
+ "size": [
+  1920,
+  1080
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      805,
+      0,
+      998,
+      85
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      792,
+      137,
+      1000,
+      320
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1044,
+      0,
+      1270,
+      150
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1031,
+      40,
+      1215,
+      178
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      805,
+      0,
+      998,
+      85
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      790,
+      137,
+      1000,
+      320
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1042,
+      0,
+      1270,
+      150
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1031,
+      40,
+      1215,
+      178
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      805,
+      0,
+      998,
+      90
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      791,
+      136,
+      1000,
+      320
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1045,
+      0,
+      1270,
+      150
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "moving",
+     "box": [
+      1031,
+      37,
+      1215,
+      180
+     ],
+     "occluded": true,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      802,
+      0,
+      995,
+      92
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      790,
+      131,
+      1000,
+      320
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      1035,
+      0,
+      1229,
+      92
+     ],
+     "occluded": true,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      1044,
+      134,
+      1258,
+      320
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  }
+ ],
+ "notes": "Fixed high end-on camera, same venue style as MM7. level convention: 'upper'/'lower' = CELL hanging straight in its normal spot; 'moving' = upper CELL tilted toward the camera (a larger tilted pentagon) or lower CELL swung back/up behind it (a smaller pentagon partly seen through the upper). Upper CELLs run off the top of the frame; boxes are clipped at y=0 and marked occluded. The red pair stays tilted and swung back from t=45 to t=135, then is back in its normal hanging position at t=180."
+}

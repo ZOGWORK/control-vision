@@ -1,0 +1,223 @@
+{
+ "event": "USWISHQ",
+ "label": "Q25",
+ "size": [
+  1280,
+  720
+ ],
+ "frames": [
+  {
+   "t": 45,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      559,
+      101,
+      649,
+      212
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      691,
+      161,
+      778,
+      266
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      664,
+      44,
+      746,
+      138
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      550,
+      100,
+      640,
+      195
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 90,
+   "cells": [
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      549,
+      101,
+      628,
+      176
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      539,
+      160,
+      625,
+      266
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      664,
+      44,
+      746,
+      116
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      666,
+      95,
+      756,
+      210
+     ],
+     "occluded": false,
+     "unsure": false
+    }
+   ]
+  },
+  {
+   "t": 135,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      559,
+      101,
+      649,
+      209
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      689,
+      162,
+      775,
+      266
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      664,
+      44,
+      746,
+      134
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      550,
+      100,
+      640,
+      195
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  },
+  {
+   "t": 180,
+   "cells": [
+    {
+     "colour": "red",
+     "level": "upper",
+     "box": [
+      604,
+      161,
+      704,
+      246
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "red",
+     "level": "lower",
+     "box": [
+      569,
+      251,
+      675,
+      341
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "upper",
+     "box": [
+      688,
+      191,
+      793,
+      276
+     ],
+     "occluded": false,
+     "unsure": false
+    },
+    {
+     "colour": "blue",
+     "level": "lower",
+     "box": [
+      720,
+      252,
+      810,
+      315
+     ],
+     "occluded": true,
+     "unsure": true
+    }
+   ]
+  }
+ ],
+ "notes": "Overhead far-end camera for t=45-135; HIVE is a rotating/tilted 4-CELL arrangement whose CELLs appear swapped in position between frames (levels assigned by on-screen height per frame). At 45/135 one blue CELL is almost fully behind the left red CELL. t=180 is a different camera (post-match, side view of HIVE, 0:00 on clock); lower blue CELL there is mostly hidden behind the upper blue CELL and sign."
+}

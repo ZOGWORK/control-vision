@@ -1,0 +1,22 @@
+{"event": "USALATQ", "label": "Q12", "crop": [380, 170, 1100, 710],
+ "windows": [[52, 60], [77, 88]],
+ "shots": [
+  {"t": 82.27, "t_end": 83.55, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "red",
+   "shooter_where": "robot 27305 (red plate) parked just in front of / under the blue lower CELL, x~790; ball rises behind the lower blue CELL, goes above the crop top, drops into the upper blue CELL from the upper right",
+   "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 83.27, "t_end": 84.2, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red",
+   "shooter_where": "same robot 27305 under the blue CELLs; ball rises at x~775, peaks near crop top ~83.75, falls straight down past the upper blue CELL's ball row (in front of it) and onto the robot / field",
+   "count": 1, "conf": "low", "launch_hidden": true}
+ ],
+ "cells": [
+  {"colour": "red", "level": "upper", "box": [544, 204, 671, 306], "t": 77},
+  {"colour": "red", "level": "lower", "box": [557, 306, 671, 353], "t": 77},
+  {"colour": "blue", "level": "upper", "box": [697, 179, 810, 285], "t": 77},
+  {"colour": "blue", "level": "lower", "box": [697, 293, 825, 404], "t": 77}
+ ],
+ "tips_seen": [{"t": 86.4, "cell": "blue"}],
+ "cell_counts": [
+  {"window": [52, 60], "red_start": 0, "red_end": 0, "blue_start": 5, "blue_end": 5},
+  {"window": [77, 88], "red_start": 0, "red_end": 0, "blue_start": 5, "blue_end": 0}
+ ],
+ "notes": "All coordinates (crop, cells) are in this clip's own 1280x720 pixels, not 1920x1080. Score overlay is at the top (y<~170); crop starts at y=170, so high shot arcs leave the crop top briefly. Control window 52-60 is the auto-to-teleop transition (field clock 2:08-2:01): robots stationary, no shots, blue upper CELL holds 5 (blue, pollen, pollen, blue, blue), red CELLs empty. 77-88: only one volley, two pollen from red robot 27305 (red number plate; overlay lists 27305 on red), both into/at the BLUE upper CELL. Blue upper row went 5 -> 6 (pollen 2 -> 3, measured by row width at 82.8 vs 84.6 and confirmed by 3 pollen visible at 86.0 during the tip), so exactly one of the two balls scored. Per-frame tracking says the first (82.27) went in from the upper right and the second (83.27) fell straight down past the row at x~770 to the field, so the second is the miss; marked low because the fall is in front of the row and could be confused. Blue tip: cells start swapping ~85.3, upper blue CELL dumps ~86.4, balls hit the field ~86.8; after tip both blue CELLs empty (blue_end 0). Balls dumped by the tip are not counted as shots. Red lower CELL is mostly hidden behind the BIOBUZZ sign; its box is approximate. Robots moving 77-82 and 85-88 made no shots (checked with trail images and 0.25 s pages)."}

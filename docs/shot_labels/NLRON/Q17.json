@@ -1,0 +1,44 @@
+{"event": "NLRON", "label": "Q17", "crop": [520, 70, 1420, 745],
+ "windows": [[29, 40], [107, 118], [150, 161], [134, 142]],
+ "shots": [
+  {"t": 35.6, "launch_hidden": true, "t_end": 36.8, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown",
+   "shooter_where": "dark/black robot parked directly under/behind the raised red upper CELL (full-res ~x1000-1080, y150-230); balls go up out of frame and drop into the upper red CELL",
+   "count": 4, "conf": "high"},
+  {"t": 108.3, "t_end": 109.5, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red",
+   "shooter_where": "red-bumper robot bottom-centre of crop (full-res ~x880, y720), shooting up-field at the HIVE",
+   "count": 1, "conf": "low"},
+  {"t": 108.4, "t_end": 109.1, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red",
+   "shooter_where": "red-bumper robot bottom-centre of crop (full-res ~x880, y720)",
+   "count": 1, "conf": "high"},
+  {"t": 108.5, "t_end": 109.4, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red",
+   "shooter_where": "red-bumper robot bottom-centre of crop (full-res ~x880, y720)",
+   "count": 1, "conf": "high"},
+  {"t": 137.7, "launch_hidden": true, "t_end": 138.6, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown",
+   "shooter_where": "dark/black robot under the raised red upper CELL (full-res ~x1000-1080, y150-230); ball drops from top of frame past the blue CELL's right side onto the field",
+   "count": 1, "conf": "low"},
+  {"t": 157.3, "launch_hidden": true, "t_end": 157.9, "ball": "red_nectar", "outcome": "red_cell", "shooter_alliance": "unknown",
+   "shooter_where": "dark/black robot under the raised red upper CELL (full-res ~x980-1080, y150-230)",
+   "count": 1, "conf": "high"},
+  {"t": 157.4, "launch_hidden": true, "t_end": 158.3, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown",
+   "shooter_where": "dark/black robot under the raised red upper CELL (full-res ~x980-1080, y150-230)",
+   "count": 1, "conf": "high"},
+  {"t": 157.6, "launch_hidden": true, "t_end": 158.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown",
+   "shooter_where": "dark/black robot under the raised red upper CELL (full-res ~x980-1080, y150-230)",
+   "count": 1, "conf": "low"}
+ ],
+ "cells": [
+  {"colour": "blue", "level": "single", "box": [740, 82, 925, 243], "t": 110},
+  {"colour": "red", "level": "single", "box": [935, 90, 1102, 250], "t": 110},
+  {"colour": "blue", "level": "single", "box": [745, 82, 925, 240], "t": 36.5},
+  {"colour": "red", "level": "upper", "box": [948, 12, 1105, 145], "t": 36.5},
+  {"colour": "red", "level": "lower", "box": [940, 228, 1102, 350], "t": 36.5}
+ ],
+ "tips_seen": [{"t": 39.5, "cell": "red"}, {"t": 115.0, "cell": "red"}, {"t": 160.2, "cell": "red"}],
+ "cell_counts": [
+  {"window": [29, 40], "red_start": 3, "red_end": null, "blue_start": 3, "blue_end": 3},
+  {"window": [107, 118], "red_start": 5, "red_end": 0, "blue_start": 3, "blue_end": 3},
+  {"window": [150, 161], "red_start": 5, "red_end": 0, "blue_start": 3, "blue_end": 3},
+  {"window": [134, 142], "red_start": 3, "red_end": 3, "blue_start": 3, "blue_end": 3}
+ ],
+ "notes": "Window [29,40] is autonomous (clock 2:30 at t~30); first ~5 s robots idle. The red side of this HIVE is a stacked pair that alternates: in 'raised' state (t 29-39, 118-160) the red CELL holding balls sits high (upper box, top edge ~y12, partly above my crop top y=70) with an empty red frame below; in 'normal' state (t 40-115, 160+) it sits beside the blue CELL. Each tip is the full CELL dropping/swapping and dumping its balls (39.5, 115.0, 160.2); red counter 0/4 at 36.5, 1/4 at 110, 2/4 at 118, 3/4 at 162. Red counts are row balls; red_start for [29,40] is 3 red nectar (pre-loaded?), red_end null because the CELL was mid-tip/dumping at 40. In [107,118] one red nectar sits stuck high in the CELL (not in the row), not counted. Black robot shots (35.6, 137.7, 157.x): launch is hidden - the robot sits behind/under the raised CELL and the balls leave the top of the video frame and fall back in, so t is the first frame the ball is visible, not the release. Its bumpers are dark and unreadable, so shooter_alliance is unknown; by elimination (two robots with clearly red bumpers/red '23452' numbers elsewhere at those times) it is probably blue. 108.3-108.5: three pollen in one volley from the red robot; row grew 5->7, the third ball overshot to the right of the red CELL and fell onto the white red-alliance robot at ~109.5 and bounced toward the right wall (109.6-110.2) - I treated that bounce as not a shot. Which of the three balls missed is a guess (the leading, highest one). 157.3-157.6: row grew 5 pollen -> 7 pollen + 1 red nectar, so 3 balls; balls are hard to separate as they fall, the 2-pollen split is from the final row count. 137.7 miss: single pollen seen dropping from the top of frame past the blue CELL; low conf it was shot rather than knocked. Red balls appearing near the blue CELL at ~137.2 were rolled/dropped by the red-bumper robot on the floor, not shots. Blue CELL holds 3 blue nectar the whole match; a bright glare blob inside it can look like a ball. Balls dumped by tips (116-117, 160.8-162) are not shots."
+}

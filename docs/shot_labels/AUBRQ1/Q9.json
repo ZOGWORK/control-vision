@@ -1,0 +1,37 @@
+{"event": "AUBRQ1", "label": "Q9", "crop": [640, 0, 1400, 570],
+ "windows": [[30, 41], [80, 88], [100, 111], [128, 139]],
+ "shots": [
+  {"t": 30.2, "t_end": 31.3, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "robot behind/under HIVE, ball first seen mid-height inside raised blue CELL", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 31.3, "t_end": 31.5, "ball": "blue_nectar", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "not seen in flight; appears at left end of raised blue CELL row", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 32.2, "t_end": 33.4, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "from behind HIVE, arcs over raised blue CELL roof and drops in", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 39.4, "t_end": 39.9, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "robot under HIVE, ball rises to underside of blue CELL and falls back", "count": 1, "conf": "low"},
+  {"t": 40.0, "t_end": 40.7, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "robot under HIVE, ball rises to blue CELL tag bar and falls back", "count": 1, "conf": "low"},
+  {"t": 82.1, "t_end": 82.9, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "robot under HIVE (number plate 36984), ball goes over raised blue CELL", "count": 1, "conf": "low"},
+  {"t": 82.6, "t_end": 83.7, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "robot under HIVE, ball bounces in/over raised blue CELL and falls left", "count": 1, "conf": "low"},
+  {"t": 85.9, "t_end": 87.1, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "robot lower-left of crop, ball flies over raised red CELL and falls", "count": 1, "conf": "high"},
+  {"t": 101.8, "t_end": 102.4, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown", "shooter_where": "robot lower-left (plate 36984), lob into raised red CELL", "count": 1, "conf": "low"},
+  {"t": 107.7, "t_end": 108.9, "ball": "pollen", "outcome": "unclear", "shooter_alliance": "unknown", "shooter_where": "robot right of HIVE legs, volley of about 4 up into raised blue CELL; balls seen falling below it afterwards", "count": 4, "conf": "low"},
+  {"t": 134.9, "t_end": 136.0, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "robot below crop near camera, volley into raised blue CELL", "count": 3, "conf": "low", "launch_hidden": true},
+  {"t": 135.0, "t_end": 136.2, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "same volley; one ball carries over to the left above the red CELLs and falls", "count": 1, "conf": "low", "launch_hidden": true}
+ ],
+ "cells": [
+  {"colour": "blue", "level": "upper", "box": [985, 55, 1160, 310], "t": 31},
+  {"colour": "red", "level": "upper", "box": [779, 14, 957, 183], "t": 80},
+  {"colour": "red", "level": "lower", "box": [821, 183, 961, 328], "t": 80},
+  {"colour": "blue", "level": "upper", "box": [989, 19, 1167, 150], "t": 80},
+  {"colour": "blue", "level": "lower", "box": [985, 183, 1163, 323], "t": 80},
+  {"colour": "red", "level": "upper", "box": [776, 30, 955, 194], "t": 100},
+  {"colour": "blue", "level": "upper", "box": [985, 30, 1163, 179], "t": 100},
+  {"colour": "red", "level": "upper", "box": [817, 57, 958, 166], "t": 134},
+  {"colour": "red", "level": "lower", "box": [779, 153, 952, 306], "t": 134},
+  {"colour": "blue", "level": "upper", "box": [990, 19, 1162, 140], "t": 134}
+ ],
+ "tips_seen": [{"t": 37.3, "cell": "blue"}, {"t": 107.5, "cell": "red"}, {"t": 137.2, "cell": "blue"}],
+ "cell_counts": [
+  {"window": [30, 41], "red_start": null, "red_end": null, "blue_start": 2, "blue_end": 0},
+  {"window": [80, 88], "red_start": 0, "red_end": 0, "blue_start": 0, "blue_end": 0},
+  {"window": [100, 111], "red_start": null, "red_end": 0, "blue_start": 0, "blue_end": null},
+  {"window": [128, 139], "red_start": null, "red_end": null, "blue_start": 2, "blue_end": 0}
+ ],
+ "notes": "Camera zooms/pans between windows, so cell boxes are given per window. Counts are for the raised (upper) CELLs; the lower CELLs sit behind the BIOBUZZ banner and people and could not be counted. Blue raised CELL held about 5-6 balls just before the 37.3 tip (Y Y B Y B visible) and about 5 before the 137.2 tip; both tips leave it empty. Red raised CELL held ~6 (4 red nectar + yellow) before the ~107.5 tip; red start counts in windows 1 and 4 not readable. Window 30-41: most launches are hidden behind the HIVE; one blue nectar appeared in the row without a visible flight; blue_start=2 is low confidence. Window 100-111: the 101.8 red_cell outcome rests on the ball dropping inside the cell, row growth not verified; the 107.7 volley outcome is unclear (balls go up into the raised blue CELL then are seen falling beneath it, possibly into the hidden lower blue CELL). Shooter alliances: bumpers never readable (robots mostly hidden under/behind HIVE or below crop), so all are unknown. Control window: no row changes in either raised CELL; three airborne pollen, all misses."
+}

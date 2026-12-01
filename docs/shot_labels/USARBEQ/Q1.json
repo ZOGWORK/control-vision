@@ -1,0 +1,58 @@
+{"event": "USARBEQ", "label": "Q1", "crop": [600, 0, 1400, 600],
+ "windows": [[31, 42], [68, 76], [80, 97], [131, 142], [166, 177]],
+ "shots": [
+  {"t": 34.2, "t_end": 34.9, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "robot hidden behind spectator head, lower right of crop (auto)", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 34.5, "t_end": 35.3, "ball": "pollen", "outcome": "miss", "shooter_alliance": "unknown", "shooter_where": "same robot behind head, lower right", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 35.4, "t_end": 35.9, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "same robot behind head, lower right", "count": 1, "conf": "high", "launch_hidden": true},
+  {"t": 36.2, "t_end": 36.8, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "same robot behind head, lower right", "count": 1, "conf": "high", "launch_hidden": true},
+
+  {"t": 72.5, "t_end": 72.8, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "blue team sign on robot, bumpers not visible", "shooter_where": "green robot left of HIVE by the left pillar", "count": 1, "conf": "low"},
+  {"t": 72.8, "t_end": 73.1, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "blue team sign on robot, bumpers not visible", "shooter_where": "green robot left of HIVE", "count": 1, "conf": "low"},
+  {"t": 73.2, "t_end": 73.5, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "blue team sign on robot, bumpers not visible", "shooter_where": "green robot left of HIVE", "count": 1, "conf": "low"},
+  {"t": 73.5, "t_end": 73.8, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "blue team sign on robot, bumpers not visible", "shooter_where": "green robot left of HIVE", "count": 1, "conf": "low"},
+
+  {"t": 88.7, "t_end": 89.5, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "same green robot as control window", "shooter_where": "green robot left-centre in front of HIVE legs; high lob", "count": 1, "conf": "high"},
+  {"t": 89.7, "t_end": 90.5, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "same green robot as control window", "shooter_where": "green robot left-centre", "count": 1, "conf": "high"},
+  {"t": 91.7, "t_end": 92.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "same green robot as control window", "shooter_where": "green robot left of HIVE", "count": 1, "conf": "high"},
+  {"t": 92.1, "t_end": 92.6, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "same green robot as control window", "shooter_where": "green robot left of HIVE", "count": 1, "conf": "low"},
+  {"t": 92.8, "t_end": 93.4, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "alliance_by": "same green robot as control window", "shooter_where": "green robot left of HIVE", "count": 1, "conf": "high"},
+
+  {"t": 132.1, "t_end": 133.8, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "red", "alliance_by": "team sign 20120 (red in overlay), bumpers not visible", "shooter_where": "robot with 20120 sign, lower right of HIVE behind spectator; very high lob", "count": 1, "conf": "low"},
+  {"t": 133.0, "t_end": 133.6, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "alliance_by": "team sign 20120", "shooter_where": "20120 robot lower right of HIVE", "count": 1, "conf": "low"},
+  {"t": 133.9, "t_end": 135.5, "ball": "pollen", "outcome": "miss", "shooter_alliance": "red", "alliance_by": "team sign 20120", "shooter_where": "20120 robot right of HIVE near red tape", "count": 1, "conf": "low"},
+  {"t": 135.0, "t_end": 135.7, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "red", "alliance_by": "team sign 20120", "shooter_where": "20120 robot right of HIVE", "count": 1, "conf": "high"},
+  {"t": 135.8, "t_end": 136.5, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "red", "alliance_by": "team sign 20120", "shooter_where": "20120 robot under right side of HIVE", "count": 1, "conf": "high"},
+  {"t": 136.8, "t_end": 137.7, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "gold-frame robot with red LED number, bottom centre near spectator head", "count": 1, "conf": "low"},
+
+  {"t": 172.6, "t_end": 172.9, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "robot far left of HIVE (green robot / dark robot with LED number)", "count": 1, "conf": "high"},
+  {"t": 173.0, "t_end": 173.4, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "robot left of HIVE", "count": 1, "conf": "high"},
+  {"t": 173.4, "t_end": 173.7, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "robot left of HIVE", "count": 1, "conf": "high"},
+  {"t": 173.7, "t_end": 174.1, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "unknown", "shooter_where": "robot left of HIVE", "count": 1, "conf": "high"}
+ ],
+ "cells": [
+  {"colour": "red", "level": "upper", "box": [872, 9, 1042, 102], "t": 35},
+  {"colour": "blue", "level": "upper", "box": [864, 68, 1017, 213], "t": 35},
+  {"colour": "blue", "level": "lower", "box": [762, 110, 881, 221], "t": 35},
+  {"colour": "red", "level": "lower", "box": [966, 153, 1119, 281], "t": 35},
+  {"colour": "blue", "level": "upper", "box": [770, 26, 906, 170], "t": 92},
+  {"colour": "red", "level": "upper", "box": [880, 34, 1085, 170], "t": 92},
+  {"colour": "blue", "level": "lower", "box": [880, 153, 1017, 298], "t": 92},
+  {"colour": "blue", "level": "single", "box": [762, 43, 991, 213], "t": 135},
+  {"colour": "red", "level": "single", "box": [948, 26, 1093, 145], "t": 135}
+ ],
+ "tips_seen": [
+  {"t": 38.5, "cell": "blue"},
+  {"t": 89.5, "cell": "red"},
+  {"t": 95.2, "cell": "blue"},
+  {"t": 141.0, "cell": "blue"},
+  {"t": 175.5, "cell": "blue"}
+ ],
+ "cell_counts": [
+  {"window": [31, 42], "red_start": 0, "red_end": 0, "blue_start": 3, "blue_end": 0, "note": "blue upper cell: ~3 blue nectar at start, +3 pollen to ~6, tipped at 38.5 so empty at end"},
+  {"window": [68, 76], "red_start": null, "red_end": null, "blue_start": null, "blue_end": null, "note": "not countable; blue upper cell gained about 4 pollen"},
+  {"window": [80, 97], "red_start": null, "red_end": 0, "blue_start": null, "blue_end": 0, "note": "rows too dense/blurred to count; red cell (red nectar) tipped 89.5, blue cell tipped 95.2"},
+  {"window": [131, 142], "red_start": 1, "red_end": 1, "blue_start": 4, "blue_end": 0, "note": "blue cell ~4 at 131, ~5 at 134, ~7 at 137.8, tipped ~141; counts +-1"},
+  {"window": [166, 177], "red_start": 2, "red_end": 2, "blue_start": 7, "blue_end": 0, "note": "blue upper cell ~7 at 166, ~8 at 172.3, ~11 at 174.6, tipped ~175.5; counts +-1"}
+ ],
+ "notes": "Handheld camera pans, zooms and rotates a lot, so cell boxes are only valid near their t. HIVE layout changes as cells tip. Pages made with crop 600,0,1400,600; fine pages used tighter crops. Bumpers almost never readable; alliance from team-number signs where noted (alliance_by). Window 1 shots are in auto from a robot hidden behind a spectator's head. Window 3: the 133.9 ball's path is unclear (went over the red cells, then a ball fell out of the blue cell at 135.1). The blue cell count rose only ~+3 for 5 in-cell shots in 131-137.8, so one low-conf blue_cell entry may be a miss. The red tip at 89.5 dumped red nectar already in the cell; no red-cell shots seen in 80-97. Window 4: a referee blocks part of the view after 174.5; no shots seen 174.5-177."
+}

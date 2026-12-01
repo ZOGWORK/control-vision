@@ -1,0 +1,46 @@
+{"event": "USCALACAS1", "label": "Q10", "crop": [280, 0, 960, 520],
+ "windows": [[23, 34], [53, 64], [88, 96], [97, 108], [153, 164]],
+ "shots": [
+  {"t": 57.7, "t_end": 58.3, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 32151 at bottom centre of crop (audience side), steep lob over the blue CELL, leaves top of frame", "count": 1, "conf": "high"},
+  {"t": 58.4, "t_end": 59.1, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre, lob through/over blue CELL, row did not grow", "count": 1, "conf": "low"},
+  {"t": 58.8, "t_end": 59.5, "ball": "pollen", "outcome": "miss", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre, lob over blue CELL out of top of frame", "count": 1, "conf": "low"},
+  {"t": 59.3, "t_end": 59.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "teal robot 37079 just in front of HIVE, shooting straight up", "count": 1, "conf": "high"},
+  {"t": 59.6, "t_end": 59.9, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "teal robot 37079 in front of HIVE", "count": 1, "conf": "low"},
+  {"t": 60.0, "t_end": 60.7, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "red", "shooter_where": "teal robot 37079 in front of HIVE; ball rolls along top of red CELL then drops in", "count": 1, "conf": "low"},
+  {"t": 60.9, "t_end": 61.2, "ball": "pollen", "outcome": "unclear", "shooter_alliance": "red", "shooter_where": "teal robot 37079 while turning away from HIVE; short streak, not seen to reach a CELL", "count": 1, "conf": "low"},
+  {"t": 90.4, "t_end": 90.9, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 near bottom centre of field by green/orange post", "count": 1, "conf": "high"},
+  {"t": 90.6, "t_end": 91.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre", "count": 1, "conf": "high"},
+  {"t": 91.6, "t_end": 92.0, "ball": "pollen", "outcome": "unclear", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre; ball seen high then rolling mid-field", "count": 1, "conf": "low"},
+  {"t": 93.7, "t_end": 94.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre", "count": 1, "conf": "high"},
+  {"t": 93.9, "t_end": 94.8, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre", "count": 1, "conf": "low"},
+  {"t": 95.3, "t_end": 95.7, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre", "count": 1, "conf": "low"},
+  {"t": 95.5, "t_end": 96.0, "ball": "pollen", "outcome": "unclear", "shooter_alliance": "blue", "shooter_where": "robot 32151 bottom centre; ball inside blue CELL top at window end", "count": 1, "conf": "low"},
+  {"t": 99.0, "t_end": 99.7, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 mid-field below HIVE legs, lob over then into blue CELL", "count": 1, "conf": "high"},
+  {"t": 99.6, "t_end": 100.0, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 mid-field", "count": 1, "conf": "low"},
+  {"t": 100.2, "t_end": 100.4, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 mid-field", "count": 1, "conf": "low"},
+  {"t": 100.3, "t_end": 100.5, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 mid-field", "count": 1, "conf": "low"},
+  {"t": 100.6, "t_end": 101.0, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "robot 32151 mid-field", "count": 1, "conf": "low"},
+  {"t": 101.9, "t_end": 102.4, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown", "shooter_where": "ball rises behind/left of the raised red CELL, launcher not visible; lands in upper red CELL", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 153.7, "t_end": 153.9, "ball": "pollen", "outcome": "red_cell", "shooter_alliance": "unknown", "shooter_where": "ball appears above upper red CELL during blue tip, launcher not seen (teal red robot was under HIVE)", "count": 1, "conf": "low", "launch_hidden": true},
+  {"t": 155.8, "t_end": 157.2, "ball": "pollen", "outcome": "blue_cell", "shooter_alliance": "blue", "shooter_where": "white robot with blue plate, centre-right of field", "count": 1, "conf": "high"}
+ ],
+ "cells": [
+  {"colour": "red", "level": "single", "box": [497, 60, 613, 170], "t": 25},
+  {"colour": "blue", "level": "single", "box": [627, 60, 750, 175], "t": 25},
+  {"colour": "red", "level": "upper", "box": [518, 38, 615, 128], "t": 100},
+  {"colour": "red", "level": "lower", "box": [505, 150, 608, 248], "t": 100},
+  {"colour": "blue", "level": "single", "box": [630, 68, 743, 162], "t": 100},
+  {"colour": "red", "level": "upper", "box": [495, 38, 585, 128], "t": 160},
+  {"colour": "red", "level": "lower", "box": [477, 150, 585, 248], "t": 160},
+  {"colour": "blue", "level": "single", "box": [608, 68, 717, 180], "t": 160}
+ ],
+ "tips_seen": [{"t": 62.3, "cell": "red"}, {"t": 105.2, "cell": "blue"}, {"t": 153.3, "cell": "blue"}],
+ "cell_counts": [
+  {"window": [23, 34], "red_start": 4, "red_end": 4, "blue_start": 0, "blue_end": 0},
+  {"window": [53, 64], "red_start": 4, "red_end": 0, "blue_start": 0, "blue_end": 0},
+  {"window": [88, 96], "red_start": 0, "red_end": 0, "blue_start": 3, "blue_end": 6},
+  {"window": [97, 108], "red_start": 0, "red_end": 1, "blue_start": 6, "blue_end": 0},
+  {"window": [153, 164], "red_start": 2, "red_end": 3, "blue_start": null, "blue_end": 1}
+ ],
+ "notes": "Clip is 1280x720; all boxes/crop in those pixels. Window 23-34 is idle (no robot moves, no shots). 53-64: red CELL went from about 4 (R,R,Y,R) to about 6-7 after the teal robot's burst, then tipped at ~62.3; red_end 0 is after the tip. Blue lobs at 57.7-59.5 rose above the blue CELL and out of the top of the frame; blue row never grew, so they are marked miss. 88-96 and 97-108: more blue_cell entries than the row growth (88-96 +3 vs 4-5 entries; 97-108 ~+2-3 before tip vs 5 entries); balls overlap in the row and the far part of the row is hard to count, so the low-conf entries may include double counts. The 100.9-101.4 low diagonal ball is a bounce, not a shot. Blue CELL tips at 105.2 and 153.3 dump many balls in front of the HIVE (not shots). Red CELL shows as stacked upper/lower pair after the first tip; upper red CELL is where 101.9 and 153.7 balls landed. Robot 32151 identified by number plate; teal robot 37079 has red bumper plate. Upper/lower stack and occlusion by referees make blue_start at 153 uncountable (null)."
+}

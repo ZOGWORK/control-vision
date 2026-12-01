@@ -1,0 +1,23 @@
+{"event": "USWALAM2", "label": "Q3", "size": [1920, 1080],
+ "frames": [
+  {"t": 45, "cells": [
+    {"colour": "blue", "level": "upper", "box": [762, 187, 965, 352], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [762, 252, 965, 420], "occluded": true, "unsure": true},
+    {"colour": "red", "level": "upper", "box": [977, 167, 1158, 332], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [990, 321, 1198, 499], "occluded": false, "unsure": false}]},
+  {"t": 90, "cells": [
+    {"colour": "blue", "level": "upper", "box": [762, 155, 940, 320], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [761, 330, 960, 505], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [997, 184, 1200, 347], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [968, 300, 1150, 432], "occluded": true, "unsure": true}]},
+  {"t": 135, "cells": [
+    {"colour": "blue", "level": "upper", "box": [762, 155, 940, 320], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [761, 330, 960, 505], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [997, 184, 1200, 347], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [968, 300, 1150, 432], "occluded": true, "unsure": true}]},
+  {"t": 180, "cells": [
+    {"colour": "blue", "level": "upper", "box": [160, 160, 360, 333], "occluded": false, "unsure": false},
+    {"colour": "blue", "level": "lower", "box": [171, 341, 389, 530], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "upper", "box": [410, 182, 618, 356], "occluded": false, "unsure": false},
+    {"colour": "red", "level": "lower", "box": [392, 300, 583, 426], "occluded": true, "unsure": true}]}],
+ "notes": "Stacked HIVE, side camera behind the HIVE. Red lower sits behind red upper and the BIOBUZZ sign (top estimated) except at t=45 where it hangs lower and in front; at t=45 blue lower is mostly hidden behind blue upper. Camera pans left by t=180."}
