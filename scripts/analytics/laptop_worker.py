@@ -66,5 +66,5 @@ for clip in sorted(p for p in (ROOT / "clips").glob("*/*.mp4") if not p.name.end
     done_ok += 1
 if n_clips == 0:
     sys.exit(f"no clips found under {ROOT / 'clips'}")
-if done_ok == 0:
-    sys.exit(f"all {n_clips} clips failed")
+if done_ok < n_clips:  # any failed clip: a scheduler or tune run must not read this as complete
+    sys.exit(f"{n_clips - done_ok} of {n_clips} clips failed")

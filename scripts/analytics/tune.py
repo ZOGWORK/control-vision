@@ -196,7 +196,10 @@ def main_once():
     # one swap publishes reports and params together; no separate top-level copy that a kill between two writes could
     # leave out of step (a stale one from older runs is removed, so nothing reads it)
     swap_dir(ROOT / "final.new", ROOT / "final")
-    (ROOT / "best_params.json").unlink(missing_ok=True)
+    try:  # published above; removing the stale top-level copy is cleanup only
+        (ROOT / "best_params.json").unlink(missing_ok=True)
+    except OSError as exc:
+        print(f"warning: final/ published, but the old {ROOT / 'best_params.json'} remains: {exc}", flush=True)
     print(time.ctime(), src, len(items), "matches; best", res[0], flush=True)
 
 

@@ -48,6 +48,10 @@ def _get(r):
     # untagged clips predate tagging and were cut from the manifest row then current
     if out.exists() and out.stat().st_size > 1e6 and cache_tagged(out, src, src):
         return r, "have"
+    # a clip that is here but rejected (short, or cut from another manifest row) goes now, so a failed download
+    # cannot leave the wrong footage under this label for laptop_worker to detect
+    out.unlink(missing_ok=True)
+    out.with_name(out.name + ".tag").unlink(missing_ok=True)
     out.parent.mkdir(parents=True, exist_ok=True)
     part = out.with_name(out.stem + ".dl.mp4")  # renamed to `out` only after a clean exit, so "have" is complete
     end = r["end"] or r["t"] + 240
@@ -88,8 +92,10 @@ with ThreadPoolExecutor(8) as ex:
         if st in ("ok", "have"):
             got += 1
             done[(r["event"], r["label"])] = r
-            recs = list(done.values())
-            write_atomic(ROOT / "data" / "clips.json", lambda f: json.dump(recs, f))
+        elif done.pop((r["event"], r["label"]), None) is None:
+            continue  # no record to drop
+        recs = list(done.values())  # a failed pick's old record goes with its (rejected, removed) clip
+        write_atomic(ROOT / "data" / "clips.json", lambda f: json.dump(recs, f))
 print("done", len(done), "recorded;", got, "of", len(pick), "picked clips present")
 if pick and got == 0:  # every pick failed (no yt-dlp, no network): not a successful run
     sys.exit(f"all {len(pick)} downloads failed")

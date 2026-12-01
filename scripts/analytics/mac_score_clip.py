@@ -29,7 +29,11 @@ if "--out" in args:
         sys.exit("--out given twice; usage: " + __doc__)
 if len(args) < 5:
     sys.exit(__doc__)
-clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])
+try:
+    imgsz = int(args[4])
+except ValueError:
+    sys.exit(f"IMGSZ must be an integer (got {args[4]!r}); usage: " + __doc__)
+clip, ev, lab, weights = Path(args[0]), args[1], args[2], args[3]
 out.mkdir(parents=True, exist_ok=True)
 _lock = single_instance(out / ".verify.lock")  # two runs would unlink each other's caches and share one report path
 if _lock is None:
