@@ -1,0 +1,804 @@
+---
+name: Control Vision
+description: Local-first FTC match video analyzer, in the Control Scout v8 family, sized for a dense desktop tool.
+colors:
+  bg: "#0a0a0b"
+  surface-1: "#0e0e10"
+  surface-2: "#141416"
+  surface-3: "#1b1b1e"
+  canvas: "#000000"
+  line: "rgba(255, 255, 255, 0.08)"
+  line-strong: "rgba(255, 255, 255, 0.14)"
+  text: "#f4f4f5"
+  text-muted: "#a1a1aa"
+  text-faint: "#71717a"
+  accent-slate: "#a3b6e0"
+  accent-slate-hover: "#b8c8ea"
+  accent-ink: "#141a2b"
+  live: "#f2555a"
+  red-alliance: "#f43f5e"
+  blue-alliance: "#38bdf8"
+  success: "#34d399"
+  review-amber: "#fbbf24"
+  danger: "#fb7185"
+  phase-auto: "#93c5fd"
+  phase-teleop: "#fdba74"
+  phase-endgame: "#6ee7b7"
+  phase-total: "#c4b5fd"
+  phase-penalty: "#fca5a5"
+  wash-slate: "#5a76ad"
+  wash-dusk: "#5f5785"
+  wash-mauve: "#91689c"
+typography:
+  caption: { fontFamily: "Inter", fontSize: "11px", fontWeight: 500, lineHeight: "14px" }
+  small: { fontFamily: "Inter", fontSize: "12px", fontWeight: 400, lineHeight: "16px" }
+  label: { fontFamily: "Inter", fontSize: "12px", fontWeight: 500, lineHeight: "16px" }
+  body: { fontFamily: "Inter", fontSize: "13px", fontWeight: 400, lineHeight: "18px" }
+  body-strong: { fontFamily: "Inter", fontSize: "13px", fontWeight: 500, lineHeight: "18px" }
+  title: { fontFamily: "Inter", fontSize: "15px", fontWeight: 600, lineHeight: "20px" }
+  page-title: { fontFamily: "Inter", fontSize: "20px", fontWeight: 600, lineHeight: "26px", letterSpacing: "-0.2px" }
+  kpi: { fontFamily: "Space Grotesk", fontSize: "24px", fontWeight: 600, lineHeight: "28px", fontFeature: "tnum" }
+  score: { fontFamily: "Space Grotesk", fontSize: "32px", fontWeight: 600, lineHeight: "36px", fontFeature: "tnum" }
+  code: { fontFamily: "JetBrains Mono", fontSize: "12px", fontWeight: 400, lineHeight: "16px" }
+rounded:
+  control: "6px"
+  card: "12px"
+  pill: "999px"
+spacing:
+  "1": "4px"
+  "2": "8px"
+  "3": "12px"
+  "4": "16px"
+  "5": "20px"
+  "6": "24px"
+  "8": "32px"
+components:
+  button-primary: { backgroundColor: "rgba(255, 255, 255, 0.10)", textColor: "{colors.text}", rounded: "{rounded.control}", height: "32px", padding: "0 14px" }
+  button-primary-hover: { backgroundColor: "rgba(255, 255, 255, 0.14)" }
+  button-outline: { backgroundColor: "transparent", textColor: "{colors.text}", rounded: "{rounded.control}", height: "32px", padding: "0 14px" }
+  button-plain: { backgroundColor: "transparent", textColor: "{colors.text-muted}", rounded: "{rounded.control}", height: "32px", padding: "0 14px" }
+  button-danger: { backgroundColor: "transparent", textColor: "{colors.danger}", rounded: "{rounded.control}", height: "32px", padding: "0 14px" }
+  nav-item: { backgroundColor: "transparent", textColor: "{colors.text-muted}", rounded: "{rounded.control}", height: "32px", padding: "0 8px 0 10px" }
+  nav-item-selected: { backgroundColor: "rgba(255, 255, 255, 0.08)", textColor: "{colors.text}" }
+  card: { backgroundColor: "{colors.surface-1}", rounded: "{rounded.card}", padding: "16px" }
+  table-row: { height: "32px", padding: "0 12px" }
+  table-header: { textColor: "{colors.text-faint}", typography: "{typography.label}", height: "30px" }
+  pill-status: { backgroundColor: "transparent", rounded: "{rounded.pill}", height: "20px", padding: "0 8px" }
+  count-pill: { backgroundColor: "rgba(255, 255, 255, 0.08)", textColor: "{colors.text-muted}", rounded: "{rounded.pill}", height: "18px", padding: "0 6px" }
+  count-pill-review: { backgroundColor: "rgba(251, 191, 36, 0.14)", textColor: "{colors.review-amber}" }
+  input: { backgroundColor: "{colors.surface-3}", textColor: "{colors.text}", rounded: "{rounded.control}", height: "32px", padding: "0 10px" }
+  progress-inline: { backgroundColor: "rgba(255, 255, 255, 0.08)", rounded: "{rounded.pill}", height: "4px", width: "140px" }
+---
+
+# Control Vision design system
+
+**Status:** spec, 2026-12-01. Nothing here is built yet. The app still runs the volt theme in
+`control_vision/app/theme.py`; the [implementation plan](#implementation-plan) at the end turns this on in five
+phases. The numbers in this file are the ones in [`control_vision/ui/tokens.py`](../control_vision/ui/tokens.py),
+and `tests/test_design_tokens.py` keeps them honest (contrast in every theme, and parity with Control Scout).
+
+**Read this with:** the mockups in [`docs/design/mockups/`](design/mockups/) (open any `.html` in a browser; the
+pill in the corner switches Dark, Dim and Light), the rendered shots in [`docs/design/after/`](design/after/), and
+today's app in [`docs/design/before/`](design/before/).
+
+---
+
+## Overview
+
+### What Control Vision is, and what the UI is for
+
+Control Vision is a desktop tool a scout runs at a laptop in a pit or at home: import match video, calibrate the
+field, let it detect and track robots, then **review** what it proposes and export a score. Most of a session is
+spent on three screens: the processing queue (waiting), the review queue (judging, at speed, with the keyboard)
+and the match results (reading). It is an **Operate** surface: the visitor succeeds when they finish a task
+quickly and trust the numbers. Brand lives in precise details, not in decoration.
+
+### The family: Control Scout v8
+
+Control Scout (controlscout.org) is the stats site from the same owner. Its v8 look took a lot of work and is
+the reference. What makes it look the way it does, measured from its source (`src/index.css` `html[data-v8]`,
+`src/shared/wash.ts`, `src/components/layout/Wash.tsx`, `src/lib/v8colour.ts`, `docs/design/v8-revamp-brief.md`):
+
+1. **Near-black graphite, in four steps.** `#0a0a0b` page, `#0e0e10` cards and sidebar, `#141416` menus,
+   `#1b1b1e` inputs. Separation is a surface step plus a 6% white hairline; there are no big shadows.
+2. **Three text steps.** White-ish `#f4f4f5` for names and numbers, zinc `#a1a1aa` for labels, `#71717a` for
+   captions and units. The data gets the contrast; frames and labels step back.
+3. **One accent, earned.** A light slate blue, `#a3b6e0` (Light: `#3f5a96`). It marks progress, the selected
+   tab, the #1 rank and the one number a page is about. It is **never a button fill** and never a chip fill.
+4. **Fixed colour meanings.** Red `#f43f5e` and blue `#38bdf8` are the alliances and nothing else; green is a
+   win/right; red `#f2555a` is "live" only; phase hues (Auto blue, TeleOp orange, Endgame green, Penalty red,
+   total/OPR purple) appear only as small text, dots and thin marks.
+5. **The wash.** A dusky slate → violet → mauve glow (`#5a76ad`, `#5f5785`, `#91689c`) across the top of a page:
+   three wide radial glows with an eased fall-off (no visible ring), drifting slowly out of step (13 s, 16 s,
+   19 s), rising in once on load over 1.4 s. It is the one expressive thing on the page.
+6. **Type.** Inter for everything, Space Grotesk for big numbers and the wordmark, JetBrains Mono for match codes
+   and key hints. Weights 400/500/600. Sentence case everywhere. Every number in tabular figures.
+7. **Quiet controls.** Buttons are plain, outlined, or a white-10% fill with a hairline. 8px control radius,
+   14px cards, pills fully round. Presses shrink to 0.97; keyboard focus gets a ring, mouse focus does not.
+8. **Motion only when it explains something.** No page transitions. Hover is colour only, 150 ms. Strong
+   ease-out curves, no ease-in anywhere. Reduced motion removes everything that moves.
+9. **Sized at "90%".** The root is 0.9×, so the content breathes instead of the chrome.
+
+### What carries over, and what changes for the desktop
+
+| Scout v8 | Control Vision | Why |
+|---|---|---|
+| Surfaces `#0a0a0b / 0e0e10 / 141416 / 1b1b1e`, Dim and Light palettes | Same values | Family resemblance starts here |
+| Hairline 6% white | **8%** (Dim 10%, Light 10%) | A desktop tool stacks panels on a flat page with no wash behind most of them; 6% disappears between two cards. The UI skill already requires visible borders |
+| Slate-blue accent, never a fill | Same, same rule | Volt yellow is retired |
+| Body 14px at a 0.9 root (≈12.6px effective) | **Body 13px**, px scale | Qt has no rem; 13px matches Scout's effective size and fits dense tables |
+| 44px rows (touch) | **32px rows**, 28px compact | Mouse and keyboard only; the review list must show more at once |
+| Wash on every top-level page, drifting always | Wash on **overview pages only**; drift **pauses while the queue is processing** and when the window is in the background | The GPU and CPU belong to the tracker; video panes must never sit under a tint |
+| Lucide icons, 16/18px, stroke 1.75 | Same, bundled SVGs wrapped as a `FluentIconBase` | Fluent's default icons are a different family |
+| Press: scale 0.97 | **Colour step only** (ink 10% → 18%) | Scaling a QWidget means a graphics effect per button; not worth it in a tool |
+| Live dot red `#f2555a` | Same; Dim lifts it to `#f76369` | 4.2:1 on Dim's menus otherwise |
+| Dim faint text `#71717a` | **`#8b8b94`** | 2.8:1 on Dim's inputs otherwise |
+| Left "bracket" in a phase colour on stat tiles | **A 6px phase dot before the label** | A one-sided border on a rounded box is a costume; Qt also draws it badly at the corner |
+
+### Calls made (judgment, recorded so they can be revisited)
+
+- **The accent is slate blue `#a3b6e0`, not mint.** Scout's v8 brief named a mint `#7fd1ae`, and some comments in
+  its source still say "mint", but what shipped (and what Control Point also adopted) is the wash's slate blue.
+  The live site is the reference. Swapping to mint is one token change in `tokens.py` if wanted.
+- **Primary buttons are not filled with the accent.** Scout's rule. The primary action is the white-10% button with
+  a hairline and a leading icon; there is at most one per page. It still reads as a button (fill + edge + hover).
+- **The review colour is amber `#fbbf24`**, not orange. Orange is TeleOp; a flagged event in the TeleOp band must
+  not look like part of the band.
+- **No Endgame period in BIOBUZZ.** The game is Auto 30 s → 8 s transition → TeleOp 120 s, with flowers opening
+  for the last 60 s and an end-state assessment. Scout's green "Endgame" hue is used for **End state** points and
+  the **Flowers open** marker.
+- **Volt and the UI skill.** `docs/CONTROL_VISION_UI_SKILL.md` and `.claude/skills/control-vision-ui` still say
+  "volt". This spec supersedes that line; phase 1 updates both files in the same PR that flips the theme.
+
+### Personality in three words
+
+Quiet, exact, trustworthy. The interface steps back so the video and the numbers can be judged.
+
+---
+
+## Colors
+
+Hex values are canonical. `line`, `line-strong` and `accent-soft` are rgba because they sit over different
+surfaces. `ink` is the colour hover and selected fills are mixed from (white on the dark themes, `#18181b` on
+Light), so one rule ("ink at 8%") reads in every theme.
+
+### Neutrals and surfaces
+
+| Token | Dark | Dim | Light | Use |
+|---|---|---|---|---|
+| `bg` | `#0a0a0b` | `#1e1f23` | `#fafafa` | Window, page |
+| `surface_1` | `#0e0e10` | `#232428` | `#ffffff` | Sidebar, title bar, cards, tables |
+| `surface_2` | `#141416` | `#2a2b30` | `#ffffff` | Menus, popovers, dialogs, tooltips |
+| `surface_3` | `#1b1b1e` | `#2d2e33` | `#f4f4f5` | Inputs, hover fill on solid areas |
+| `canvas` | `#000000` | `#000000` | `#000000` | Video and frame canvases, always |
+| `line` | white 8% | white 10% | black 10% | Hairlines between things, card edges |
+| `line_strong` | white 14% | white 16% | black 16% | Inputs, outlined buttons, chips |
+| `text` | `#f4f4f5` | `#e4e4e7` | `#18181b` | Names, numbers, headings |
+| `text_muted` | `#a1a1aa` | `#b4b4bd` | `#52525b` | Labels, secondary lines |
+| `text_faint` | `#71717a` | `#8b8b94` | `#71717a` | Captions, units, table headers, group headers |
+
+### The accent
+
+| Token | Dark / Dim | Light | Use |
+|---|---|---|---|
+| `accent` | `#a3b6e0` | `#3f5a96` | Progress fill, the nav selection marker, the playhead, focus ring (60%), the one number a page is about, the running spinner |
+| `accent_hover` | `#b8c8ea` | `#344b7f` | Links on hover |
+| `accent_ink` | `#141a2b` | `#ffffff` | Text on an accent fill (rare: a label inside a wide bar, text selection) |
+| `accent_soft` | slate 10% (Dim 12%) | slate 10% | Selected table row |
+
+**Never:** a button fill, a chip fill, a status, a chart's second series, a badge. If more than one thing on a
+screen is slate blue besides progress, one of them is wrong.
+
+### Meaning colours
+
+| Meaning | Dark | Dim | Light fill / text | Where |
+|---|---|---|---|---|
+| Red alliance | `#f43f5e` | `#f43f5e` / text `#fb7185` | `#e11d48` / `#be123c` | Boxes on video, team chips, score, bars, lanes |
+| Blue alliance | `#38bdf8` | `#38bdf8` | `#0284c7` / `#0369a1` | Same |
+| Live | `#f2555a` | `#f76369` | `#c81e1e` | Livestream splitter's live source, a live run. Nothing else |
+| Confirmed / done | `#34d399` | `#34d399` | `#059669` / `#047857` | Status text and icon, a done progress bar |
+| Needs review | `#fbbf24` | `#fbbf24` | `#d97706` / `#b45309` | Status, the review count pill, the reviewed-event ring on the timeline, the focus box on video |
+| Failed / destructive | `#fb7185` | `#fb7185` | `#e11d48` / `#be123c` | Status text, destructive button text |
+
+Status colour goes on **text, icons, dots and 8–14% tints**, never on a filled control, and always with a word
+and an icon (`tokens.STATUS` is the one table: queued, processing, paused, needs review, done, confirmed,
+rejected, failed, cancelled, live). There is no "info" colour: an informational callout is a neutral surface
+with an icon.
+
+### Phase hues
+
+Two sets, because a label and a chart mark have different jobs.
+
+| Phase | Text / dot (Dark, Dim) | Text (Light) | Chart fill (Dark, Dim) | Chart fill (Light) |
+|---|---|---|---|---|
+| Auto | `#93c5fd` | `#2563eb` | `#3b82f6` | `#2563eb` |
+| TeleOp | `#fdba74` | `#c2410c` | `#ea580c` | `#c2410c` |
+| End state (Scout's Endgame) | `#6ee7b7` | `#047857` | `#059669` | `#047857` |
+| Total / rating | `#c4b5fd` | `#7c3aed` | `#8b5cf6` | `#7c3aed` |
+| Penalty | `#fca5a5` | `#dc2626` | not a series | not a series |
+
+- Text/dot values are Scout's `V8_PHASE` steps. As fills they fail the dataviz checks (too light, Auto reads grey,
+  pink and green collapse for deuteranopes), so charts use the fill set, which passes all six checks of the
+  dataviz palette validator on `#0e0e10`, `#232428` and white (lightness band, chroma floor, CVD ΔE ≥ 10,
+  normal-vision ΔE ≥ 25, 3:1 against the surface).
+- Penalty is never stacked with the others. It is a figure with a sign, in penalty text, and "—" when it is a
+  referee call the video cannot see.
+- **Phase hue vs alliance hue.** Auto blue and the blue alliance are different jobs. On any surface that shows
+  alliances (the timeline, the video, the score) colour belongs to the alliance; phases are neutral bands with a
+  2px top rule and a dot in the phase hue.
+
+### The wash
+
+`#5a76ad` slate (left), `#5f5785` dusk violet (middle), `#91689c` mauve (right), mixed into the page at 100%
+(Dark, Light) or 82% (Dim), grain 12% / 10% / 5%. Details under [Elevation & Depth](#the-wash-1).
+
+### Retired
+
+Volt `#DFFF1A` and its `#2D3311` selection; red-filled destructive buttons; the green-filled field map
+(`#1a5c35`-ish tiles); the navy video placeholder; the amber recolour of the whole "Review queue (11)" row.
+
+---
+
+## Typography
+
+### Families, and why
+
+| Family | Weights bundled | Used for | Why |
+|---|---|---|---|
+| **Inter** (static 400, 500, 600) | 3 | Everything | Scout's face. Tall x-height and open apertures stay readable at 11–13px on Windows ClearType; true tabular figures (`tnum`) and a slashed-zero alternate |
+| **Space Grotesk** (600, 700) | 2 | Wordmark, alliance scores, KPI values, big team numbers | Scout's display face. Its squarer numerals make a score read as a score, apart from the UI text |
+| **JetBrains Mono** (400) | 1 | Match codes (`Q-12`), keyboard hints, log lines, file hashes | Code and measurement only, never decoration |
+
+All three are SIL OFL 1.1. Ship them under `control_vision/assets/fonts/` with their licence texts added to
+`licenses/` and `docs/THIRD_PARTY_NOTICES.md`, and register them with `QFontDatabase.addApplicationFont` before
+the first window. Use the **static** instances: Qt's variable-font weight axis behaves differently on Windows
+(DirectWrite) and macOS (CoreText). Fallback: `Segoe UI Variable Text`, `Segoe UI`, `SF Pro Text`.
+
+### Scale (px, before the user's text size)
+
+| Role | Size / line | Weight | Tracking | Notes |
+|---|---|---|---|---|
+| `caption` | 11 / 14 | 500 | 0 | Units, hints under a KPI, timestamps in lists |
+| `small` | 12 / 16 | 400 | 0 | Secondary lines in rows (file name, reason) |
+| `label` | 12 / 16 | 500 | 0 | Form labels, table headers, sidebar group headers, pills |
+| `body` | 13 / 18 | 400 | 0 | Everything else |
+| `body_strong` | 13 / 18 | 500 | 0 | Selected nav item, event names, emphasised cells |
+| `title` | 15 / 20 | 600 | 0 | Dialog titles. Card titles use body-strong 600 at 13 |
+| `page_title` | 20 / 26 | 600 | −0.2px | One per page |
+| `number` | 13 / 18 | 400 | 0 | Every number in a table or status line: `tnum` on |
+| `kpi` | 24 / 28 | 600 Space Grotesk | 0 | Stat tiles, `tnum` |
+| `score` | 32 / 36 | 600 Space Grotesk | −0.5px | Alliance scores, `tnum` |
+| `wordmark` | 15 / 20 | 700 Space Grotesk | −0.1px | Title bar only |
+| `code` | 12 / 16 | 400 JetBrains Mono | 0 | Match codes, kbd, log |
+
+Text size in Settings → Appearance: S 0.9, M 1.0 (default), L 1.1, XL 1.2, multiplied into every role.
+
+### Rules
+
+- **Sentence case everywhere.** Group headers are "Match workflow", not "MATCH WORKFLOW"; table headers are
+  "Added", not "ADDED". No letter-spaced uppercase labels (today's `role="label"` with `letter-spacing: 1px`
+  goes).
+- **Three weights.** 400, 500, 600. Today's 700 on titles, section labels, badges and every primary button goes
+  to 600 or 500; only the wordmark keeps 700.
+- **Tabular figures on every number**, in tables, timecodes, counts, progress percentages and scores:
+  `font.setFeature(QFont.Tag("tnum"), 1)` (Qt 6.7+, available in the pinned 6.11). A table column that jitters
+  when a value updates is a bug.
+- **Numbers right-aligned** in tables; the header aligns with them.
+- **Missing is "—"** (an em dash with a label beside it), never 0 and never blank.
+
+---
+
+## Layout
+
+### Window anatomy
+
+```
+┌──────────────────────────────────────────────────────────────────────────────────────┐
+│ ◈ Control Vision   Worlds practice › Q-13 › Review queue   ●Model cells-v6  🔒Local only  [Search  Ctrl K]  ⚙  – □ × │ 48px title bar (surface_1, hairline below)
+├───────────────┬──────────────────────────────────────────────────────────────────────┤
+│ Projects      │  ░░░░░░░░░░░ wash (overview pages only, 180–300px, behind the header) ░░░░░░░░ │
+│  ⌂ Home       │  Page title                                            [Outline] [Primary] │ 20px top padding
+│  ▭ Projects   │  One plain sentence of context                                           │
+│ Match setup   │                                                                          │
+│  …            │  content: cards, tables, panes on a 4px grid, 12px gaps                 │ 24px side padding
+│ Match workflow│                                                                          │
+│ ▍⚑ Review  11 │                                                                          │
+│  …            │                                                                          │
+└───────────────┴──────────────────────────────────────────────────────────────────────┘
+  232px sidebar (48px compact)
+```
+
+- **Shell:** `FluentWindow`. Its title bar (48px) carries the breadcrumb and the badges, so there is no second
+  top bar: today's 48px `TopBar` frame merges into it. Insert widgets with `titleBar.hBoxLayout.insertWidget`.
+- **Sidebar:** `NavigationInterface`, `setExpandWidth(232)`, compact at 48px below a 1100px window width, groups
+  via `addItemHeader`.
+- **Content:** `page_pad_x` 24, `page_pad_top` 20, bottom 32. Cards 16px padding. 12px between cards, 8px inside
+  a card between rows of controls, 4px between a label and its control.
+- **Page header:** title (page_title) + one sentence (body, muted) on the left; the page's own actions on the right,
+  bottom-aligned with the sentence. Primary rightmost. No eyebrow above the title, no stat line in the header.
+- **Minimum window:** 1100 × 700. Below 1280 wide, side panels (review list, stages) keep their width and the video
+  or table flexes; below 1100 the sidebar goes compact.
+- **Density:** 32px rows and controls by default; a "Compact" toggle in Settings drops rows to 28px for laptops.
+
+### Spacing scale
+
+4, 8, 12, 16, 20, 24, 32, 40. Nothing else. Tight inside a group (4–8), generous between groups (16–24), more
+above a heading than below it.
+
+---
+
+## Elevation & Depth
+
+### Surfaces, not shadows
+
+Depth comes from the surface ladder (`bg` → `surface_1` → `surface_2` → `surface_3`) plus `line`. Cards have
+no shadow. Menus, dialogs, tooltips and toasts get one soft shadow (Fluent's own: `0 8 24 −12 rgba(0,0,0,.6)`
+on dark) and `surface_2`. Nothing is lifted on hover; hover is a fill.
+
+### The wash
+
+The one expressive element, carried over from Scout and kept to the places it belongs.
+
+**Where:** Home, Projects, Match results, Cycles and stats, Models: overview pages a scout lands on. **Not**
+behind the processing queue's live preview, the review queue, the scoring timeline, calibration, robots, or any
+page whose top area is a video or canvas. The video is evidence; nothing tints it.
+
+**Geometry** (`tokens.WASH`): a band across the top of the content area, height
+`clamp(180px, 28% of the page, 300px)`, behind the page header, under the title bar. Three radial glows,
+each anchored to the band's top edge:
+
+| Glow | Colour | Radii (of band w × h) | Centre |
+|---|---|---|---|
+| a | `#5a76ad` | 48% × 84% | 12%, 0 |
+| b | `#5f5785` | 44% × 80% | 52%, 0 |
+| c | `#91689c` | 48% × 84% | 90%, 0 |
+
+**Soft stops:** each glow fades with `alpha = (1 − smoothstep(t))^1.4` at 11 stops (`tokens.wash_falloff()`), so
+neither the centre nor the rim shows as a ring. A two-stop gradient is linear and the eye finds its edge. The
+band itself fades to the page with an eased mask (`#000` 0% → 97% at 20% → 88% at 40% → 70% at 55% → 46% at 70%
+→ 22% at 84% → 6% at 94% → 0). Grain: a tiled 128px noise PNG at `WASH_GRAIN` opacity, so the gradient doesn't
+band on 8-bit panels.
+
+**Drift:** each glow on its own loop, alternating: 13 s, 16 s (−6 s), 19 s (−11 s). Translate up to 7% / 5%,
+scale up to 1.12, opacity 0.68–1.0 (`tokens.WASH_DRIFT`). Never a pulse.
+
+**Rise:** once, when the app opens, the band pours down from the top edge: opacity 0 → 1 and
+`translateY(−4vh) scaleY(0.8)` → none, 1400 ms, `cubic-bezier(0.22, 1, 0.36, 1)`. Not on page changes; the
+band just appears.
+
+**In Qt:** a `WashLayer(QWidget)` sits under the page's widgets (pages paint no background of their own above
+it). Render each glow once into a cached `QPixmap` per size and theme (`QRadialGradient` + the 11 stops, then the
+fade mask with `CompositionMode_DestinationIn`). Drift moves and fades the three cached pixmaps with `QPainter`
+transforms at **30 fps**, driven by one `QVariantAnimation`. Drift stops (and the band rests at its 0% frame)
+when: reduced motion is on, the window is not active, the processing queue is running, or the page is scrolled
+past the band. Cost target: under 1% CPU on a 2020 laptop while drifting.
+
+---
+
+## Shapes
+
+- **Radii: three.** 6px controls and rows (buttons, inputs, nav items, chips' inner hit area), 12px cards,
+  menus, dialogs, the video pane, 999px pills, count badges, avatars. Scout uses 8 / 14 at its 0.9 root
+  (7.2 / 12.6px effective); 6 / 12 is the same proportion at desktop density.
+- **Borders:** 1px `line` on cards and between rows; 1px `line_strong` on inputs, outlined buttons and chips.
+  No dashed borders except two meanings: an absent thing (an unseeded robot slot, a drop zone) and a predicted
+  thing on a canvas (the hive outline, an inferred zone). Disabled is not dashed.
+- **Focus:** keyboard focus only. A 2px ring in `accent` at 60%, 2px outside the control's radius. Qt QSS can't
+  tell keyboard from mouse focus, so an application event filter sets a `focusVisible` property on
+  `FocusIn` with reason `Tab`/`Backtab`/`Shortcut` and clears it on mouse press; QSS draws the ring on
+  `[focusVisible="true"]`. Fluent's own widgets get it through `setCustomStyleSheet`.
+- **Video boxes:** 2px stroke in the alliance colour, 2px radius, with a 16px label tab (R1, B2) filled in the
+  alliance colour, white 600 11px. A box needing review is 2px `review` with a 4px radius and dims the rest of
+  the frame to 35% black.
+
+---
+
+## Components
+
+Library first. Every row names the `qfluentwidgets` class; overrides go through `setCustomStyleSheet` on that
+class (never a hand-styled `QPushButton`, per the UI skill). Custom painting only for the five Vision canvases:
+video player, field map, scoring timeline, labelling canvas, calibration canvas.
+
+### Title bar
+
+- Left: the mark (22px rounded square with the wash's three colours, a white aperture glyph) + "Control Vision"
+  in the wordmark style. Then the breadcrumb: `Project › Match › Page`, muted, the last part in text 500.
+  `BreadcrumbBar`.
+- Right, in order: **Model pill** (`Model cells-v6`, a 6px dot: green when loaded, amber "No model" when none,
+  clicking opens Models), **Local only pill** (lock icon, neutral; tooltip "Nothing leaves this computer"),
+  search (`SearchLineEdit`, 240px, `Ctrl K` hint inside), settings icon button, then the window buttons.
+- Pills are outlined: 24px tall in the title bar, 1px `line_strong`, label 12/500 muted with the value in text.
+  They are status, not buttons: no hover fill unless clickable (the model pill is; it gets ink 6%).
+
+### Sidebar navigation
+
+- `NavigationInterface` with groups from `addItemHeader`: **Projects** (Home, Projects), **Match setup** (Import
+  videos, Livestream splitter, Calibrate field, Robots), **Match workflow** (Processing queue, Review queue, Match
+  results, Scoring timeline, Field map, Cycles and stats, Highlights, Score and export), **Training** (Datasets,
+  Models), **Reference** (BIOBUZZ rules). "Set up and process" becomes the Processing queue plus a per-match
+  setup checklist on Match results; "Current project" moves into the breadcrumb.
+- Group header: label role at 11/500, `text_faint`, sentence case, 14px above, 4px below.
+- Item: 32px, 6px radius, 18px icon in `text_faint`, label 13 muted. Hover: ink 5%, text. Selected: ink 8% fill,
+  text 500, icon in text, and Fluent's own 3 × 16px indicator pill in `accent` (a separate element inside the
+  item, moved with `--ease-in-out` 200 ms).
+- Disabled (no video processed yet): faint text, no hover, tooltip says what unlocks it.
+- **Count pills** (`InfoBadge.custom`): right-aligned, 18px tall, min 18px wide, 6px side padding, 11/600 tabular.
+  Neutral (ink 8%, muted text) for the processing queue's active count. **Review queue** uses the review tone:
+  `review` at 14% fill, `review_text` number. The row's label never changes colour; today's amber
+  "Review queue (11)" row becomes a normal row with an amber pill. Accessible name: "Review queue, 11 waiting".
+- `Ctrl+1…9` shortcuts stay, shown in item tooltips.
+
+### Buttons
+
+At most one primary per page. Order in a group: plain, outline, primary (primary rightmost). Leading icon 16px
+on primary and outline buttons that start something.
+
+| Variant | Fluent class | Rest | Hover | Pressed | Use |
+|---|---|---|---|---|---|
+| Primary | `PrimaryPushButton` + override | ink 10% fill, 1px ink 12% edge, text 600 | ink 14% | ink 18% | The page's one main action: Process 3 queued, Export for Scout |
+| Outline | `PushButton` + override | transparent, 1px `line_strong`, text 500 | ink 6% | ink 10% | Every other action that is a button |
+| Plain | `TransparentPushButton` | transparent, muted 500 | ink 6%, text | ink 10% | Toolbars, row actions, Shortcuts, Hide preview |
+| Danger | `TransparentPushButton` + override | transparent, `danger_text` 500 | danger 10% | danger 14% | Delete, Discard, Remove. In a confirm dialog: danger 14% fill with `danger_text`, label says what is lost ("Delete 3 clips") |
+| Icon | `TransparentToolButton` | 32 × 32 (28 small), muted icon | ink 6% | ink 10% | Transport, row actions, settings |
+
+Sizes: 32px default (14px side padding), 28px small (10px, 12px text), 36px large (dialogs' main action only).
+Disabled: 50% opacity, no hover, a tooltip saying why ("Score and export opens when the queue is empty").
+Today's "Cancel" in solid red and "Process match" in volt side by side become a plain "Cancel" and a primary
+"Process match".
+
+### Chips and pills
+
+- **Filter chips** (`PillPushButton`): 28px, full radius, 1px `line_strong`, 12px side padding, muted 500 label with
+  the count in text 600 tabular. Selected: ink 10% fill + ink 12% edge, text. A status chip leads with its 6px
+  dot. One row above the content they filter. No accent chip, ever.
+- **Status pill:** 20px, outlined, dot + word, 12/500 in the status colour. In tables use the bare form: icon +
+  word, no outline (`.st` in the mockups).
+- **Keyboard hint** (`kbd`): 18px tall, 4px radius, 1px `line_strong`, JetBrains Mono 11, muted.
+
+### Cards
+
+`CardWidget`/`SimpleCardWidget` restyled: `surface_1`, 1px `line`, 12px radius, no shadow, no hover lift. Header
+row 44px: title 13/600, an optional faint count, actions right; a hairline below. Body 16px padding. Cards never
+nest; inside a card, group with hairlines and spacing. An interactive card (a project tile) gets ink 3% on hover
+and its whole surface is the hit area.
+
+### Tables
+
+`TableView` (model/view; the processing queue and review lists are models, not `QTableWidget`s). One delegate,
+`VisionTableDelegate`, draws every cell so tables look the same everywhere.
+
+- Header: 30px, `surface_1`, label role in `text_faint`, sentence case, left-aligned text / right-aligned numbers,
+  a hairline below, sticky. The sorted column's header turns `text` and shows a 12px chevron; nothing else marks it.
+- Rows: 32px (compact 28; a row with a second line, like a failure reason, 52px). 12px cell padding. Hairline
+  between rows, **no vertical grid, no zebra stripes**. Hover ink 3%. Selected `accent_soft` (no side bar).
+- Text: first column text 500 for the row's name (`Q-14` in JetBrains Mono + file name in small faint); other
+  text muted; numbers text, tabular, right-aligned, with a faint denominator (`6,065 / 9,480`).
+- Row actions: icon buttons on the right, shown on hover and selection; a single needed action (Review, Retry) is
+  always visible as a small outline button.
+- Empty table: never an empty grid. The table is replaced by an empty-state card (below).
+- `setBorderVisible(True)` with the card's 12px radius; the table is the card's body, not a card in a card.
+
+### Progress
+
+| Form | Spec |
+|---|---|
+| In a row | 140px × 4px track (ink 8%, full radius), `accent` fill, value 13 tabular right of it (36px column), then ETA in small faint ("about 2 min left"). Width eases 240 ms ease-out; updates come at most 4×/s |
+| Done / needs review / failed | The same bar at 100% (or where it stopped) in `success` / `review` / `danger`, so a column of bars reads as a status column too |
+| Standalone | 6px, full width of its card, label row above ("Reviewed · 4 of 15") |
+| Unknown length | `IndeterminateProgressBar`, 4px, accent; or the 16px spinner (600 ms per turn) beside a word. Never a percentage that isn't real |
+| Stages | A list of steps: done (green check), current (accent spinner + text 500 + %), pending (faint circle). Each with its duration, tabular faint |
+
+The number is never drawn inside the bar. "—" until a run starts. A paused run keeps its bar and shows
+"Paused" in muted with a pause icon.
+
+### Review queue counts and the gate
+
+- The count lives in three places, one meaning: the sidebar pill, the queue row's status ("Needs review · 11"),
+  and the Review queue's own header ("Needs review 11"). All amber, all the same number, all from the one store.
+- **The gate** (UI skill rule 4: a match can't be scored until its review queue is empty, and the UI says so).
+  Score and export is a disabled outline button in the review page header with a tooltip; and a review-tone
+  callout under the review panes: lock icon, "Score and export opens when the queue is empty. 11 events left in
+  Q-13.", and a "Next event N" outline button. On the Score and export page itself the same callout replaces the
+  form until the queue is empty.
+- Progress: "Reviewed 4 of 15" with a 6px accent bar at the top of the list.
+
+### Video pane (custom)
+
+- `canvas` black, 16:9, 12px radius on its card, never on the wash, never tinted by the theme.
+- Overlays: alliance boxes and labels (see Shapes); a match clock top-right on a 60% black chip, white 500 12
+  tabular ("TeleOp 0:56 left"); a stamp bottom-left in JetBrains Mono 11 at 75% white when useful (frame number).
+- Transport strip below (48px, `surface_1`, hairline above): back 5 s, previous frame, play/pause (the primary
+  icon button), next frame, forward 5 s, timecode `1:42.30 / 2:38.00` (text + faint total, tabular), then speed
+  chip, Loop event, boxes toggle. Keys: J K L, comma/period for frames, shown in tooltips.
+
+### Scoring timeline (custom)
+
+- Width = the match (158 s with the transition). Phase bands on top: 18px rows with a 2px top rule and a 6px dot in
+  the phase hue, labelled "Auto", "TeleOp"; the 8 s transition is faint and labelled "8 s".
+- Alliance lanes (22px, ink 3% fill, 4px radius), labelled Red and Blue in faint at the left.
+- Events: 12px dots in the alliance colour with a 2px `surface_1` ring. **Needs review:** a hollow dot with a
+  2px `review` ring. **Current:** an extra 2px `review` halo.
+- Markers: "Flowers open · last 60 s" as a 1px dashed line in the End state hue with its label.
+- Playhead: 2px `accent` with a 10px round head. Scrubbing follows the pointer 1:1, no easing.
+- Ticks: 11 faint tabular at 0:00, 0:30, 0:38, then every 30 s.
+
+### Field map (custom)
+
+12 × 12 ft, six tiles a side drawn as `line` hairlines on ink 2%, 1px `line_strong` border, 6px radius. No green
+fill. Structures (hive, flowers, gardens) in faint dashed outlines. Trails: 2px (at 1:1) alliance-coloured
+paths, robot 1 at 90% opacity, robot 2 at 55%, each ending in a 4.4px dot ringed in `surface_1`. A legend row
+below names every line (direct labels, never colour alone). Calibration uses the same drawing with the four
+corner handles in `accent`.
+
+### KPI tiles
+
+Used sparingly (Match results, Cycles and stats), four at most in a row, never all zeros: before data exists the
+row isn't shown. `surface_1` card, 12px radius, 12/16px padding. Label row: 14px icon in faint + label 12/500
+muted (a phase tile gets a 6px phase dot instead of the icon). Value: kpi role in `text` (a phase tile's value
+in its phase text hue). Hint: caption faint. The one number a page is about may take `accent`; on Match results
+that number is the score, which is alliance-coloured, so no tile is accent.
+
+### Charts
+
+Follow the dataviz method. Zero-based bars, 12px thick with a 4px rounded data end; the value beside each bar
+in text, tabular; axis labels 11 faint; gridlines `line`, no chart borders. Colour follows the entity: bars for
+robots take their alliance colour; phase stacks take the phase fill set, in the fixed order Auto, TeleOp,
+End state, Total, with a 2px surface gap between segments and direct labels. One axis only. A table view
+("Show as table") on every chart. Hover: a tooltip in `surface_2` with the exact value.
+
+### Inputs
+
+`LineEdit`, `SearchLineEdit`, `ComboBox`, `SpinBox`: 32px, `surface_3`, 1px `line_strong`, 6px radius, 10px side
+padding. Focus: 1px accent edge + the keyboard focus ring when focus came from the keyboard. Placeholder faint.
+Label above (label role, muted), 4px gap; help text below in small faint; an error replaces the help text in
+`danger_text` with an icon and says how to fix it.
+
+### Menus, dialogs, tooltips, toasts
+
+- `RoundMenu`: `surface_2`, 12px radius, one soft shadow, 32px items, 16px icons, shortcuts right in mono faint.
+- `MessageBoxBase` dialogs: `surface_2`, 12px radius, title role, body, actions right (plain Cancel, then primary
+  or danger). 420px wide by default.
+- `ToolTip`: `surface_2`, 6px radius, small text, 150 ms delay, instant when moving from one to the next.
+- `InfoBar` for toasts: bottom-right, `surface_2`, status icon in its colour, text in text. Success auto-hides at
+  4 s; errors stay until dismissed and carry the action that fixes them ("Retry", "Open log").
+
+### Empty, loading and error states
+
+One pattern (UI skill rule 4: never a full-page centred box). A small card **at the top of the real layout**:
+an icon (20px, faint), one line in body-strong saying what's missing in the project's own words, one line muted
+saying what happens next, and **one** button. The rest of the page keeps its structure (headers, empty table
+header row or skeleton) so nothing jumps when data arrives.
+
+| Where | Line | Action |
+|---|---|---|
+| Home, no projects | No projects yet. A project holds the videos and calibration for one event. | New project (primary) |
+| Match results, not processed | No results yet for Q-12. Process this match to see its score. | Set up and process |
+| Review queue, empty | Nothing to review for Q-13. Every proposed event is confirmed or rejected. | Score and export |
+| Processing queue, empty | The queue is empty. Add match videos to process them one after another. | Add videos |
+| Models, none | No detector model yet. Add one to start processing. | Add model |
+
+**Loading:** skeleton rows/blocks in ink 6%, a slow shimmer (1.6 s), none under reduced motion; nothing shown at
+all for waits under 150 ms. **Error:** a danger-tone line with the icon, what failed in plain words, and the
+recovery ("Frames stop at 0:05. The file may be cut short." → Retry, Open file location).
+
+### Icons
+
+Lucide (ISC licence), bundled as SVGs, 16px in rows and buttons, 18px in the sidebar, stroke 1.75, `currentColor`
+recoloured per theme. Wrap them as `VisionIcon(FluentIconBase, Enum)` whose `path()` returns the SVG, so
+`NavigationInterface` and every Fluent button accept them. Icons inherit text colour and are never decorative
+colour. No emoji or unicode glyphs as icons (today's "⚑" and "✓" in status labels become the flag and check icons).
+
+| Screen / thing | Icon |
+|---|---|
+| Home, Projects | `house`, `folder-open` |
+| Import videos, Livestream splitter, Calibrate field, Robots | `file-video`, `scissors`, `scan`, `bot` |
+| Processing queue, Review queue, Match results, Scoring timeline, Field map, Cycles and stats, Highlights, Score and export | `list-video`, `flag`, `trophy`, `chart-gantt`, `map`, `repeat`, `clapperboard`, `file-output` |
+| Datasets, Models, BIOBUZZ rules | `database`, `box`, `book-open` |
+| Status: queued, processing, paused, needs review, done, failed, live | `clock`, `loader-circle`, `pause`, `flag`, `check`, `circle-alert`, `radio` |
+
+---
+
+## Motion
+
+### Tokens (`tokens.EASE`, `tokens.DURATION_MS`)
+
+| Curve | Bezier | For |
+|---|---|---|
+| `out` | 0.23, 1, 0.32, 1 | Presses, menus, things appearing, progress width |
+| `in_out` | 0.77, 0, 0.175, 1 | Things moving on screen: the nav indicator, a tab marker |
+| `drawer` | 0.32, 0.72, 0, 1 | Side sheets (settings sheet, clip preview) |
+| `rise` | 0.22, 1, 0.36, 1 | The wash's rise |
+
+No ease-in anywhere. Durations: hover/press/tooltip 150, menu open 180 / close 120, marker and number 200,
+dialog 220, panel and progress 240, sheet 380, wash rise 1400, spinner 600 per turn. Nothing else over 300 ms.
+In Qt: `QEasingCurve(QEasingCurve.BezierSpline)` with `addCubicBezierSegment`; one helper `tokens_curve(name)`.
+
+### What moves, and what never does
+
+| Thing | How often | Motion |
+|---|---|---|
+| Page change | Constantly | **None.** The page appears |
+| Hover on rows, nav, chips, buttons | Constantly | Colour only, 150 ms |
+| Press | Often | Colour step, 150 ms |
+| Nav indicator, tab marker | Often | Slides 200 ms `in_out` |
+| Menus, combo popups | Often | Fluent's fade + slide, 180 ms; close 120 ms |
+| Tooltips | Often | 150 ms after the delay; instant to the next one |
+| Dialogs | Occasional | Fade + 0.96 → 1, 220 ms |
+| Progress bar width | While processing | 240 ms `out`, at most 4 updates per second |
+| Live counts during processing (frames, %) | Many times a second | **None.** Tabular figures so they don't jitter |
+| A score or KPI changing after review | Occasional | 200 ms crossfade |
+| Video, timeline scrubbing | Constantly | **None.** 1:1 with the pointer and the frame |
+| Spinner | While working | 600 ms per turn |
+| The wash | Once per launch, then ambient | Rise 1400 ms; drift 13/16/19 s, paused per the rules above |
+
+### Reduced motion
+
+A setting in Settings → Appearance: **System** (default), **Reduce**, **Full**. System reads Windows' "Show
+animations" (`SystemParametersInfo(SPI_GETCLIENTAREAANIMATION)`) and macOS's
+`NSWorkspace.accessibilityDisplayShouldReduceMotion`. Reduced: no wash rise or drift (the band rests still), no
+indicator slide (it jumps), no dialog scale, spinners slow to 1.6 s, skeletons don't shimmer; opacity and colour
+changes stay, under 150 ms. Every state change still happens; it just doesn't move.
+
+---
+
+## Do's and Don'ts
+
+**Do**
+
+- Use the tokens by name (`tokens.palette(theme).text_muted`), never a hex in a page file.
+- Give every status a word and an icon as well as a colour.
+- Show missing data as "—" with a label, and the official score next to ours, never merged.
+- Keep one primary button per page, rightmost.
+- Put tabular figures on every number and right-align them.
+- Keep video and canvases pure black in every theme.
+- Pause ambient motion whenever the machine is working.
+- Check every new colour pair with `tokens.contrast()` and add it to `tests/test_design_tokens.py`.
+
+**Don't**
+
+- Fill a button, chip or badge with the accent, or use the accent for a status.
+- Use red or blue for anything but the alliances (and live red for live only).
+- Recolour a whole row or nav item to show a state; use a pill, an icon or a tint.
+- Use ALL CAPS, letter-spaced labels, or weight 700 outside the wordmark.
+- Put a coloured bar down one side of a card, row or callout.
+- Centre an empty state in a full-page box, or show four zero-value stat tiles.
+- Put the wash behind video, a canvas or the review queue.
+- Animate a page change, a live counter or the scrubber.
+- Use monospace for anything that isn't a code, a key or a log line.
+- Use the phase text hues as chart fills, or a phase hue where alliances are shown.
+
+---
+
+## Screens: before and after
+
+Before shots are the current app (offscreen Qt, 1440 × 900, no project open). After shots are the HTML mockups
+in `docs/design/mockups/`, which use the exact token values; their data is illustrative and labelled as such.
+
+### Shell (every screen)
+
+| Before | After |
+|---|---|
+| ![Home today](design/before/before-home.png) | ![Processing queue](design/after/processing-queue-dark.png) |
+
+- Grey `#0C0D0F` sidebar with ALL CAPS 700 group headers and no icons → `surface_1` sidebar, sentence-case faint
+  headers, Lucide icons, ink 8% selection with the slate indicator pill.
+- Volt-filled selected item → neutral fill + 3px accent pill.
+- Separate 48px top bar with "No model" / "Local only" grey badges and three outlined text buttons (Settings,
+  Rules, ?) → one Fluent title bar: mark + wordmark, breadcrumb, outlined Model and Local only pills with a dot
+  and a lock, search with `Ctrl K`, a settings icon. Rules moves to the sidebar's Reference group; `?` becomes
+  `F1` and the Shortcuts button on pages that have shortcuts.
+- Status bar "No project open" → gone; the breadcrumb says it.
+
+### Home
+
+- Two volt buttons and a dashed disabled one in the header row → one primary ("New project"), one outline
+  ("Import video"); "Resume last project" becomes the first project card's action instead of a disabled button.
+- Four hero tiles showing 0 / — / 0.0 → hidden until there is data; then four KPI tiles in the spec above.
+- Full-page centred "No projects yet — Create your first project" → the empty-state card at the top of the real
+  layout, with the wash behind the header.
+
+### Set up and process → Processing queue
+
+| Before | After |
+|---|---|
+| ![Set up and process today](design/before/before-process.png) | ![Processing queue, Light](design/after/processing-queue-light.png) |
+
+- Five numbered step cards with a grid of identical outlined buttons, a volt "Process match" beside a solid red
+  "Cancel", a navy video box and a saturated green field grid → setup becomes a checklist on the match (calibrate,
+  robots, zones), and processing becomes a queue: filter chips with counts, a table with inline progress, status
+  with icon and word, a "Now processing" preview on black and a stage list with timings and a mono log.
+- One video at a time is still true and said in the page's sentence.
+
+### Review queue
+
+| Before | After |
+|---|---|
+| ![Review queue today](design/before/before-review.png) | ![Review queue](design/after/review-queue-dark.png) |
+
+- A full-width amber banner, an empty bold-header table and a form row ending in grey "Confirm" and solid red
+  "Reject" → video on the left with the event under review boxed in amber and the rest of the frame dimmed;
+  transport and a match timeline with phase bands, alliance lanes and amber review rings; a "Needs review 11"
+  list on the right with "Reviewed 4 of 15", the current event expanded with Confirm `C`, Reject `X`,
+  Change `E`, Skip `N`.
+- The orange "Review queue (11)" sidebar row → a normal row with an amber count pill.
+- The rule that unconfirmed events don't count moves from a warning banner into the page's one-line description;
+  the gate to Score and export becomes the review-tone callout.
+
+### Match results
+
+![Match results](design/after/match-results-dark.png)
+
+- Alliance scores in Space Grotesk 32 in their colours, each with the official score beside it and the difference
+  explained in words ("5 more than ours: fouls are referee calls, not read from video").
+- Four KPI tiles, points by phase with phase-dot headers and "—" for referee-only penalties, cycles per robot as
+  alliance-coloured bars with direct values, and the field map with trails and a legend. Wash behind the header.
+
+Dim variants: `design/after/processing-queue-dim.png`, `design/after/match-results-dim.png`.
+
+---
+
+## Implementation plan
+
+Five phases, each one PR, each shippable on its own. Each keeps every feature and test that exists; the
+smoke test and `tests/test_fluent_ui.py` / `tests/test_modern_ui.py` are updated, not deleted.
+
+### Phase 1: Foundations (highest value, lowest risk)
+
+- **Files:** `control_vision/ui/theme.py`, `control_vision/app/theme.py`, `control_vision/ui/tokens.py`,
+  `control_vision/assets/fonts/*` (new), `licenses/`, `docs/THIRD_PARTY_NOTICES.md`,
+  `docs/CONTROL_VISION_UI_SKILL.md`, `.claude/skills/control-vision-ui/SKILL.md`, `tests/test_fluent_ui.py`,
+  `tests/test_modern_ui.py`, `control_vision.spec` (bundle fonts).
+- **Does:** register Inter / Space Grotesk / JetBrains Mono; `ui.theme.apply()` sets `setThemeColor(accent)`,
+  `FluentWindow.setCustomBackgroundColor`, and a generated QSS from `tokens.py` (replacing `app/theme.py`'s DARK
+  and LIGHT with views of `tokens.PALETTES`, adding Dim); the type roles as `QFont` factories with `tnum`; the
+  keyboard-only focus filter; the theme setting becomes Light / Dim / Dark / System; text size S–XL; motion
+  System / Reduce / Full. Update the UI skill's "volt" line to point here.
+- **Done when:** every existing page renders in the new palette in three themes; no hex outside `tokens.py`
+  (a test greps `control_vision/app` and `control_vision/ui` for `#[0-9a-fA-F]{6}`); `test_fluent_ui` asserts the
+  slate accent instead of volt; contrast tests green.
+
+### Phase 2: Shell
+
+- **Files:** `control_vision/app/main_window.py` (`_build_shell`, `_build_top_bar`, `NAV_ENTRIES`, the review
+  count), `control_vision/ui/icons.py` (new, Lucide `VisionIcon`), `control_vision/assets/icons/*`.
+- **Does:** move to `FluentWindow` + `NavigationInterface` with the groups above, `addItemHeader`, Lucide icons,
+  count pills via `InfoBadge`; merge the top bar into the title bar (breadcrumb, Model and Local only pills,
+  search); drop the status bar; keep `Ctrl+1…9`.
+- **Done when:** navigation, shortcuts, disabled-until-processed behaviour and tooltips work as today
+  (existing tests), and the review count is a pill, not a recoloured row.
+
+### Phase 3: Components
+
+- **Files:** `control_vision/ui/components.py`, new `control_vision/ui/table.py` (`VisionTableDelegate`, status and
+  progress cells), `control_vision/ui/states.py` (empty/loading/error card), `control_vision/app/widgets.py`.
+- **Does:** the button variants (primary override, outline, plain, danger), chips, status pills, cards, the table
+  delegate with inline progress, KPI tile, empty-state card, callout. Replace `set_badge`/`set_tone` callers.
+- **Done when:** a `/preview`-style gallery window (`python -m control_vision --gallery`) shows every component in
+  every state in three themes, and screenshots of it are attached to the PR.
+
+### Phase 4: Screens, in order of use
+
+1. **Processing queue** (new page from "Set up and process" + the run log), with the setup checklist.
+2. **Review queue**: video pane, timeline, side list, keyboard flow, the gate.
+3. **Match results** + Score and export gate.
+4. **Home / Projects** with the wash and the empty state.
+5. Calibrate field, Robots, Import videos, Livestream splitter.
+6. Cycles and stats, Highlights, Scoring timeline, Field map.
+7. Training: Datasets, Models.
+
+One PR per item; each attaches before/after offscreen shots at 1440 × 900 in Dark and Light (the same
+`QT_QPA_FONTDIR` offscreen approach used for `docs/design/before/`).
+
+### Phase 5: The wash and motion
+
+- **Files:** `control_vision/ui/wash.py` (new `WashLayer`), `control_vision/ui/motion.py` (curves, reduced-motion
+  detection, the shared animation helpers).
+- **Does:** the wash on overview pages with cached glows, drift rules and the rise; nav indicator easing; the
+  crossfade for changed scores.
+- **Done when:** drifting costs under 1% CPU (measured, in the PR); drift stops while processing, when the
+  window is inactive, and under reduced motion (tests drive the conditions); a short screen recording in the PR.
+
+### Not in scope
+
+Packaging, Tauri, any change to analysis, scoring or exports. The UI never invents data; this spec doesn't
+change that.

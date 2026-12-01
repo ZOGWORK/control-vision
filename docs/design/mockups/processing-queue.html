@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Processing queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="vision.css">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="vision.js"></script>
+<style>
+  .split { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+  .preview { aspect-ratio: 16 / 9; background: var(--canvas); border-radius: 6px; position: relative; overflow: hidden; }
+  .preview .box { position: absolute; border: 2px solid var(--c); border-radius: 2px; }
+  .preview .box span { position: absolute; top: -18px; left: -2px; height: 16px; padding: 0 5px; background: var(--c); color: #fff; font: 600 11px/16px "Inter", sans-serif; border-radius: 2px; font-variant-numeric: tabular-nums; }
+  .preview .field { position: absolute; inset: 18% 14% 8% 14%; border: 1px solid rgba(255,255,255,.18); transform: perspective(600px) rotateX(38deg); }
+  .preview .stamp { position: absolute; left: 10px; bottom: 8px; color: rgba(255,255,255,.75); font: 400 11px/14px "JetBrains Mono", monospace; }
+  .stages { display: flex; flex-direction: column; gap: 0; }
+  .stage { display: grid; grid-template-columns: 20px 1fr auto; align-items: center; gap: 10px; height: 34px; border-bottom: 1px solid var(--line); }
+  .stage:last-child { border-bottom: 0; }
+  .stage .lbl { color: var(--text-muted); }
+  .stage.done .lbl { color: var(--text); }
+  .stage.now .lbl { color: var(--text); font-weight: 500; }
+  .stage svg.i { width: 16px; height: 16px; }
+  .log { font: 400 12px/18px "JetBrains Mono", monospace; color: var(--text-muted); padding: 10px 16px; max-height: 92px; overflow: hidden; border-top: 1px solid var(--line); }
+  .log b { color: var(--text-faint); font-weight: 400; }
+  table.t { table-layout: fixed; }
+  table.t td { overflow: hidden; text-overflow: ellipsis; }
+  td .why { display: block; margin-top: 1px; white-space: normal; line-height: 14px; }
+  .rowacts { display: flex; gap: 2px; justify-content: flex-end; opacity: .0; transition: opacity 150ms ease; }
+  tr:hover .rowacts, tr.sel .rowacts { opacity: 1; }
+</style>
+</head>
+<body data-screen="queue" data-crumbs="Worlds practice|Processing queue">
+<div class="window">
+  <main class="content">
+    <div class="wash" aria-hidden="true"></div>
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1>Processing queue</h1>
+          <p>Runs one video at a time on this computer. Closing the app pauses the queue.</p>
+        </div>
+        <div class="actions">
+          <button class="btn outline"><i data-lucide="plus" class="i"></i>Add videos</button>
+          <button class="btn primary"><i data-lucide="play" class="i"></i>Process 3 queued</button>
+        </div>
+      </div>
+
+      <div class="chips" role="toolbar" aria-label="Filter by status">
+        <span class="chip on" tabindex="0">All <b>21</b></span>
+        <span class="chip" tabindex="0"><span class="dot" style="color:var(--accent)"></span>Processing <b>1</b></span>
+        <span class="chip" tabindex="0">Queued <b>3</b></span>
+        <span class="chip" tabindex="0"><span class="dot" style="color:var(--review)"></span>Needs review <b>2</b></span>
+        <span class="chip" tabindex="0">Done <b>14</b></span>
+        <span class="chip" tabindex="0"><span class="dot" style="color:var(--danger)"></span>Failed <b>1</b></span>
+      </div>
+
+      <section class="card" style="margin-top:12px">
+        <table class="t">
+          <thead><tr>
+            <th style="width:27%">Match</th><th style="width:13%">Stage</th><th style="width:250px">Progress</th><th style="width:19%">Status</th>
+            <th class="n" style="width:120px">Frames</th><th class="n sorted" style="width:84px">Added <i data-lucide="chevron-down" class="i" style="width:12px;height:12px;vertical-align:-2px"></i></th><th style="width:76px"></th>
+          </tr></thead>
+          <tbody>
+            <tr class="sel">
+              <td><span class="mono">Q-14</span>&ensp;<span class="sub">worlds-day2-field1.mp4 · 2:38</span></td>
+              <td class="muted">Tracking robots</td>
+              <td><div class="prog"><div class="bar"><span style="width:64%"></span></div><span class="pct">64%</span><span class="sub">about 2 min left</span></div></td>
+              <td><span class="st accent"><i data-lucide="loader-circle" class="i spin"></i>Processing</span></td>
+              <td class="n">6,065 <span class="faint">/ 9,480</span></td>
+              <td class="n faint">10:42</td>
+              <td><div class="rowacts"><button class="btn icon sm plain" title="Pause"><i data-lucide="pause" class="i"></i></button><button class="btn icon sm plain" title="More"><i data-lucide="ellipsis" class="i"></i></button></div></td>
+            </tr>
+            <tr>
+              <td><span class="mono">Q-15</span>&ensp;<span class="sub">worlds-day2-field1.mp4 · 2:38</span></td>
+              <td class="faint">Waiting</td>
+              <td><div class="prog"><div class="bar"><span style="width:0"></span></div><span class="pct faint">—</span><span class="sub">next</span></div></td>
+              <td><span class="st faint"><i data-lucide="clock" class="i"></i>Queued</span></td>
+              <td class="n faint">— <span>/ 9,480</span></td>
+              <td class="n faint">10:42</td>
+              <td><div class="rowacts"><button class="btn icon sm plain" title="Move up"><i data-lucide="arrow-up" class="i"></i></button><button class="btn icon sm plain" title="More"><i data-lucide="ellipsis" class="i"></i></button></div></td>
+            </tr>
+            <tr>
+              <td><span class="mono">Q-16</span>&ensp;<span class="sub">worlds-day2-field1.mp4 · 2:38</span></td>
+              <td class="faint">Waiting</td>
+              <td><div class="prog"><div class="bar"><span style="width:0"></span></div><span class="pct faint">—</span><span class="sub">3rd</span></div></td>
+              <td><span class="st faint"><i data-lucide="clock" class="i"></i>Queued</span></td>
+              <td class="n faint">— <span>/ 9,480</span></td>
+              <td class="n faint">10:42</td>
+              <td><div class="rowacts"><button class="btn icon sm plain" title="Move up"><i data-lucide="arrow-up" class="i"></i></button><button class="btn icon sm plain" title="More"><i data-lucide="ellipsis" class="i"></i></button></div></td>
+            </tr>
+            <tr>
+              <td><span class="mono">Q-13</span>&ensp;<span class="sub">worlds-day2-field1.mp4 · 2:38</span></td>
+              <td class="muted">Scored</td>
+              <td><div class="prog"><div class="bar review"><span style="width:100%"></span></div><span class="pct">100%</span></div></td>
+              <td><span class="st review"><i data-lucide="flag" class="i"></i>Needs review · 11</span></td>
+              <td class="n">9,480</td>
+              <td class="n faint">10:31</td>
+              <td><div class="rowacts" style="opacity:1"><button class="btn sm outline">Review</button></div></td>
+            </tr>
+            <tr>
+              <td><span class="mono">Q-12</span>&ensp;<span class="sub">worlds-day2-field1.mp4 · 2:38</span></td>
+              <td class="muted">Scored</td>
+              <td><div class="prog"><div class="bar success"><span style="width:100%"></span></div><span class="pct">100%</span></div></td>
+              <td><span class="st success"><i data-lucide="check" class="i"></i>Done</span></td>
+              <td class="n">9,480</td>
+              <td class="n faint">10:20</td>
+              <td><div class="rowacts"><button class="btn icon sm plain" title="Open results"><i data-lucide="arrow-up-right" class="i"></i></button><button class="btn icon sm plain" title="More"><i data-lucide="ellipsis" class="i"></i></button></div></td>
+            </tr>
+            <tr>
+              <td><span class="mono">Q-11</span>&ensp;<span class="sub">phone-upload-0412.mov · 2:41</span></td>
+              <td class="muted">Reading video</td>
+              <td><div class="prog"><div class="bar danger"><span style="width:3%"></span></div><span class="pct">3%</span></div></td>
+              <td style="height:52px"><span class="st danger"><i data-lucide="circle-alert" class="i"></i>Failed</span><span class="sub why">Frames stop at 0:05. The file may be cut short.</span></td>
+              <td class="n">288</td>
+              <td class="n faint">10:09</td>
+              <td><div class="rowacts" style="opacity:1"><button class="btn sm outline">Retry</button></div></td>
+            </tr>
+          </tbody>
+        </table>
+      </section>
+
+      <div class="split">
+        <section class="card">
+          <header><h2>Now processing</h2><span class="q mono">Q-14</span>
+            <div class="right"><span class="sub">Every 30th frame</span><button class="btn sm plain"><i data-lucide="eye-off" class="i"></i>Hide preview</button></div></header>
+          <div class="body">
+            <div class="preview" aria-label="Preview of the frame being tracked">
+              <div class="field"></div>
+              <div class="box" style="--c:var(--red); left:22%; top:44%; width:9%; height:16%"><span>R1</span></div>
+              <div class="box" style="--c:var(--red); left:40%; top:62%; width:10%; height:18%"><span>R2</span></div>
+              <div class="box" style="--c:var(--blue); left:60%; top:40%; width:9%; height:15%"><span>B1</span></div>
+              <div class="box" style="--c:var(--blue); left:73%; top:58%; width:10%; height:18%"><span>B2</span></div>
+              <span class="stamp">1:41.07 · frame 6,065</span>
+            </div>
+          </div>
+        </section>
+        <section class="card">
+          <header><h2>Stages</h2><div class="right"><span class="sub tnum">Started 10:42</span></div></header>
+          <div class="body" style="padding-top:4px;padding-bottom:4px">
+            <div class="stages">
+              <div class="stage done"><i data-lucide="check" class="i" style="color:var(--success-text)"></i><span class="lbl">Read video</span><span class="sub tnum">0:04</span></div>
+              <div class="stage done"><i data-lucide="check" class="i" style="color:var(--success-text)"></i><span class="lbl">Find the field</span><span class="sub tnum">0:01</span></div>
+              <div class="stage done"><i data-lucide="check" class="i" style="color:var(--success-text)"></i><span class="lbl">Detect robots and elements</span><span class="sub tnum">2:58</span></div>
+              <div class="stage now"><i data-lucide="loader-circle" class="i spin" style="color:var(--accent)"></i><span class="lbl">Track robots</span><span class="sub tnum">64%</span></div>
+              <div class="stage"><i data-lucide="circle" class="i" style="color:var(--text-faint)"></i><span class="lbl">Propose scoring events</span><span class="sub">—</span></div>
+            </div>
+          </div>
+          <div class="log" aria-label="Run log"><b>10:45:02</b> R2 lost behind the hive, kept by appearance<br><b>10:45:09</b> B1 back on screen at 1:38.4<br><b>10:45:16</b> 6,000 frames tracked</div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

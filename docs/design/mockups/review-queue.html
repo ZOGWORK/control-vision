@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Review queue</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="vision.css">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="vision.js"></script>
+<style>
+  .page { padding-bottom: 20px; }
+  .reviewgrid { display: grid; grid-template-columns: minmax(0, 1fr) 380px; gap: 12px; }
+  /* Video pane: pure black, never on the wash, controls on a solid strip below it. */
+  .player { background: var(--surface-1); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; }
+  .video { position: relative; aspect-ratio: 16 / 9; background: var(--canvas); }
+  .video .field { position: absolute; inset: 16% 12% 6% 12%; border: 1px solid rgba(255,255,255,.18); transform: perspective(700px) rotateX(40deg); }
+  .video .hive { position: absolute; left: 47%; top: 38%; width: 6%; height: 18%; border: 1px dashed rgba(255,255,255,.28); }
+  .video .box { position: absolute; border: 2px solid var(--c); border-radius: 2px; }
+  .video .box span { position: absolute; top: -18px; left: -2px; height: 16px; padding: 0 5px; background: var(--c); color: #fff; font: 600 11px/16px "Inter", sans-serif; border-radius: 2px; }
+  .video .focus { position: absolute; border: 2px solid var(--review); border-radius: 4px; box-shadow: 0 0 0 9999px rgba(0,0,0,.35); }
+  .video .focus span { position: absolute; bottom: -22px; left: -2px; height: 18px; padding: 0 6px; background: var(--review); color: #1a1200; font: 600 11px/18px "Inter", sans-serif; border-radius: 3px; white-space: nowrap; }
+  .video .clock { position: absolute; right: 12px; top: 10px; height: 22px; padding: 0 8px; border-radius: 4px; background: rgba(0,0,0,.6); color: #fff; font: 500 12px/22px "Inter", sans-serif; font-variant-numeric: tabular-nums; }
+  .transport { display: flex; align-items: center; gap: 6px; height: 48px; padding: 0 10px; border-top: 1px solid var(--line); }
+  .time { font-variant-numeric: tabular-nums; color: var(--text); margin: 0 8px; }
+  .time span { color: var(--text-faint); }
+  /* Timeline: phase bands are neutral and labelled; colour belongs to the alliance events on it. */
+  .timeline { padding: 10px 16px 14px; border-top: 1px solid var(--line); }
+  .tl-lanes { position: relative; height: 92px; }
+  .band { position: absolute; top: 0; height: 18px; display: flex; align-items: center; gap: 6px; font: 500 11px/14px "Inter", sans-serif; color: var(--text-muted); border-top: 2px solid var(--pc); padding-top: 3px; }
+  .band .d { width: 6px; height: 6px; border-radius: 50%; background: var(--pc); }
+  .band.trans { --pc: var(--text-faint); color: var(--text-faint); }
+  .lane { position: absolute; left: 0; right: 0; height: 22px; border-radius: 4px; background: rgb(var(--ink) / 0.03); }
+  .lane b { position: absolute; left: -2px; transform: translateX(-100%); padding-right: 8px; font: 500 11px/22px "Inter", sans-serif; color: var(--text-faint); }
+  .ev { position: absolute; top: 5px; width: 12px; height: 12px; margin-left: -6px; border-radius: 50%; background: var(--c); box-shadow: 0 0 0 2px var(--surface-1); }
+  .ev.flag { background: var(--surface-1); box-shadow: inset 0 0 0 2px var(--review), 0 0 0 2px var(--surface-1); }
+  .ev.cur { box-shadow: 0 0 0 2px var(--surface-1), 0 0 0 4px var(--review); }
+  .unlock { position: absolute; top: 18px; bottom: 0; border-left: 1px dashed var(--ph-end); }
+  .unlock span { position: absolute; top: -2px; right: 6px; font: 500 11px/14px "Inter", sans-serif; color: var(--ph-end); white-space: nowrap; }
+  .playhead { position: absolute; top: 18px; bottom: -4px; width: 2px; margin-left: -1px; background: var(--accent); border-radius: 1px; }
+  .playhead::before { content: ""; position: absolute; top: -5px; left: -4px; width: 10px; height: 10px; border-radius: 50%; background: var(--accent); }
+  .ticks { position: relative; height: 14px; margin-top: 4px; }
+  .ticks span { position: absolute; transform: translateX(-50%); font: 400 11px/14px "Inter", sans-serif; color: var(--text-faint); font-variant-numeric: tabular-nums; }
+  /* Side panel */
+  .side { display: flex; flex-direction: column; min-height: 0; }
+  .side .meter { padding: 12px 16px; border-bottom: 1px solid var(--line); }
+  .side .meter .row { display: flex; justify-content: space-between; margin-bottom: 8px; color: var(--text-muted); }
+  .side .meter .row b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .events { list-style: none; margin: 0; padding: 4px 0; overflow: auto; }
+  .event { display: grid; grid-template-columns: 52px 1fr auto; gap: 2px 10px; align-items: center; padding: 8px 16px; border-bottom: 1px solid var(--line); }
+  .event:hover { background: rgb(var(--ink) / 0.03); }
+  .event.cur { background: color-mix(in srgb, var(--review) 7%, transparent); }
+  .event .t { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+  .event .what { font-weight: 500; }
+  .event .meta { grid-column: 2 / 4; display: flex; white-space: nowrap; gap: 10px; align-items: center; color: var(--text-faint); font-size: 12px; }
+  .event .pts { font-variant-numeric: tabular-nums; color: var(--text); font-weight: 500; }
+  .decide { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; grid-column: 1 / -1; margin-top: 8px; }
+  .decide .btn { width: 100%; justify-content: space-between; }
+  .done-row .what { color: var(--text-muted); font-weight: 400; }
+</style>
+</head>
+<body data-screen="review" data-crumbs="Worlds practice|Q-13|Review queue">
+<div class="window">
+  <main class="content">
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1>Review queue</h1>
+          <p>Each proposed event counts only after you confirm it. Robot and the alliance that scores are set separately.</p>
+        </div>
+        <div class="actions">
+          <button class="btn plain"><i data-lucide="keyboard" class="i"></i>Shortcuts</button>
+          <button class="btn outline" disabled><i data-lucide="file-output" class="i"></i>Score and export</button>
+        </div>
+      </div>
+
+      <div class="reviewgrid">
+        <section class="player">
+          <div class="video" aria-label="Match video at 1:42.3">
+            <div class="field"></div><div class="hive"></div>
+            <div class="box" style="--c:var(--red); left:24%; top:46%; width:9%; height:16%"><span>R1</span></div>
+            <div class="box" style="--c:var(--red); left:36%; top:62%; width:10%; height:18%"><span>R2</span></div>
+            <div class="box" style="--c:var(--blue); left:63%; top:44%; width:9%; height:15%"><span>B1</span></div>
+            <div class="box" style="--c:var(--blue); left:74%; top:60%; width:10%; height:18%"><span>B2</span></div>
+            <div class="focus" style="left:44.5%; top:33%; width:11%; height:28%"><span>Hive tip? · low confidence</span></div>
+            <span class="clock">TeleOp 0:56 left</span>
+          </div>
+          <div class="transport">
+            <button class="btn icon plain" title="Back 5 s (J)"><i data-lucide="rewind" class="i"></i></button>
+            <button class="btn icon plain" title="Previous frame (,)"><i data-lucide="step-back" class="i"></i></button>
+            <button class="btn icon primary" title="Play (K)"><i data-lucide="play" class="i"></i></button>
+            <button class="btn icon plain" title="Next frame (.)"><i data-lucide="step-forward" class="i"></i></button>
+            <button class="btn icon plain" title="Forward 5 s (L)"><i data-lucide="fast-forward" class="i"></i></button>
+            <span class="time">1:42.30 <span>/ 2:38.00</span></span>
+            <span class="spacer"></span>
+            <span class="chip" style="height:26px">0.5×</span>
+            <button class="btn sm plain"><i data-lucide="repeat" class="i"></i>Loop event</button>
+            <button class="btn icon sm plain" title="Boxes on"><i data-lucide="scan-eye" class="i"></i></button>
+          </div>
+          <div class="timeline" aria-label="Match timeline">
+            <div class="tl-lanes" style="margin-left:44px">
+              <div class="band" style="--pc:var(--ph-auto); left:0; width:19%"><span class="d"></span>Auto</div>
+              <div class="band trans" style="left:19%; width:5%">8 s</div>
+              <div class="band" style="--pc:var(--ph-teleop); left:24%; width:76%"><span class="d"></span>TeleOp</div>
+              <div class="lane" style="top:26px"><b>Red</b>
+                <span class="ev" style="--c:var(--red); left:4%"></span><span class="ev" style="--c:var(--red); left:15%"></span>
+                <span class="ev" style="--c:var(--red); left:33%"></span><span class="ev flag" style="left:48%"></span>
+                <span class="ev" style="--c:var(--red); left:57%"></span><span class="ev flag" style="left:79%"></span>
+              </div>
+              <div class="lane" style="top:56px"><b>Blue</b>
+                <span class="ev" style="--c:var(--blue); left:6%"></span><span class="ev" style="--c:var(--blue); left:28%"></span>
+                <span class="ev flag" style="left:41%"></span><span class="ev flag cur" style="left:64.7%"></span>
+                <span class="ev" style="--c:var(--blue); left:70%"></span><span class="ev flag" style="left:91%"></span>
+              </div>
+              <div class="unlock" style="left:62%"><span>Flowers open · last 60 s</span></div>
+              <div class="playhead" style="left:64.7%"></div>
+            </div>
+            <div class="ticks" style="margin-left:44px">
+              <span style="left:0">0:00</span><span style="left:19%">0:30</span><span style="left:24%">0:38</span><span style="left:43%">1:08</span>
+              <span style="left:62%">1:38</span><span style="left:81%">2:08</span><span style="left:100%">2:38</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="card side">
+          <header><h2>Needs review</h2><span class="q">11</span>
+            <div class="right"><span class="chip" style="height:24px;padding:0 10px">Low confidence first</span></div></header>
+          <div class="meter">
+            <div class="row"><span>Reviewed</span><b>4 of 15</b></div>
+            <div class="bar block"><span style="width:26.7%"></span></div>
+          </div>
+          <ul class="events">
+            <li class="event cur">
+              <span class="t">1:42.3</span><span class="what">Hive tip</span><span class="pts">+20</span>
+              <span class="meta"><span class="team b">B2</span><span>scores for Blue</span><span class="st review" style="font-size:12px"><i data-lucide="flag" class="i"></i>Low confidence</span></span>
+              <div class="decide">
+                <button class="btn sm outline"><span style="display:inline-flex;gap:6px;align-items:center"><i data-lucide="check" class="i"></i>Confirm</span><kbd>C</kbd></button>
+                <button class="btn sm plain"><span style="display:inline-flex;gap:6px;align-items:center"><i data-lucide="x" class="i"></i>Reject</span><kbd>X</kbd></button>
+                <button class="btn sm plain"><span style="display:inline-flex;gap:6px;align-items:center"><i data-lucide="pencil" class="i"></i>Change</span><kbd>E</kbd></button>
+                <button class="btn sm plain"><span style="display:inline-flex;gap:6px;align-items:center"><i data-lucide="skip-forward" class="i"></i>Skip</span><kbd>N</kbd></button>
+              </div>
+            </li>
+            <li class="event">
+              <span class="t">1:55.0</span><span class="what">Nectar in flower</span><span class="pts">+2</span>
+              <span class="meta"><span class="team r">R1</span><span>owner unclear</span><span class="st review" style="font-size:12px"><i data-lucide="flag" class="i"></i>Low</span></span>
+            </li>
+            <li class="event">
+              <span class="t">2:13.6</span><span class="what">Hive tip</span><span class="pts">+20</span>
+              <span class="meta"><span class="team r">R2</span><span>scores for Red</span></span>
+            </li>
+            <li class="event">
+              <span class="t">2:24.1</span><span class="what">Pollen in garden</span><span class="pts">+1</span>
+              <span class="meta"><span class="faint">Robot —</span><span>Blue garden</span></span>
+            </li>
+            <li class="event">
+              <span class="t">2:36.8</span><span class="what">Park</span><span class="pts">+5</span>
+              <span class="meta"><span class="team b">B1</span><span>end of TeleOp</span></span>
+            </li>
+            <li class="event done-row">
+              <span class="t">0:29.4</span><span class="what">Leave</span><span class="pts">+3</span>
+              <span class="meta"><span class="team r">R1</span><span class="st success" style="font-size:12px"><i data-lucide="check" class="i"></i>Confirmed</span></span>
+            </li>
+          </ul>
+        </section>
+      </div>
+
+      <div class="callout review" style="margin-top:12px">
+        <i data-lucide="lock" class="i"></i>
+        <span>Score and export opens when the queue is empty. 11 events left in Q-13.</span>
+        <button class="btn sm outline">Next event<kbd style="margin-left:6px">N</kbd></button>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
