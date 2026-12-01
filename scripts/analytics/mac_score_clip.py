@@ -21,8 +21,12 @@ args = [a for a in sys.argv[1:]]
 out = HERE / "verify"
 if "--out" in args:
     k = args.index("--out")
+    if k + 1 >= len(args) or args[k + 1].startswith("--"):
+        sys.exit("--out needs a directory; usage: " + __doc__)
     out = Path(args[k + 1])
     del args[k:k + 2]
+    if "--out" in args:
+        sys.exit("--out given twice; usage: " + __doc__)
 if len(args) < 5:
     sys.exit(__doc__)
 clip, ev, lab, weights, imgsz = Path(args[0]), args[1], args[2], args[3], int(args[4])

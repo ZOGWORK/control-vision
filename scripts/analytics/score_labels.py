@@ -344,8 +344,17 @@ if __name__ == "__main__":
                                                         if p.is_dir() and "." not in p.name))
     if CELL_MODEL and not Path(CELL_MODEL).exists():  # else every match would fail and look like missing caches
         sys.exit(f"CELL weights not found: {CELL_MODEL}")
+    user_params = None
+    if a.params:  # checked before a long --build, and named in the error (not left to fail every match)
+        try:
+            user_params = tuple(float(v) for v in a.params.split(","))
+        except ValueError:
+            sys.exit(f"--params must be 4 to 6 numbers separated by commas (got {a.params!r})")
+        if not 4 <= len(user_params) <= 6:
+            sys.exit(f"--params must be 4 to 6 numbers separated by commas (got {len(user_params)}: {a.params!r})")
     if a.build:
         build_labeled()
+
     def norm(p):
         return (p[0], p[1], p[2], int(p[3])) + tuple(p[4:])
 
@@ -356,10 +365,13 @@ if __name__ == "__main__":
         FINAL_PARAMS = norm((b["MIN_SHOT_SPEED_FPS"], b["MIN_RISE_DIAM"], b["ZONE_RADIUS_FRAC"], b["MIN_FLIGHT_PTS"],
                              b.get("MIN_LAUNCH_ANGLE_DEG", ENGINE_DEFAULTS[0]),
                              int(b.get("REQUIRE_OWNER", ENGINE_DEFAULTS[1]))))
-    if a.params:
-        p = norm(tuple(float(v) for v in a.params.split(",")))
+    if user_params is not None:
+        p = norm(user_params)
     elif FINAL_PARAMS is not None:  # the current weak-supervision best
         p = FINAL_PARAMS
+    elif a.build:  # a build-only run on a fresh tree: the caches are built, nothing to score with yet
+        print(f"track caches built; no --params and no {pf}, so nothing scored")
+        sys.exit(0)
     else:
         sys.exit(f"no --params and no {pf}")
     if a.grid:

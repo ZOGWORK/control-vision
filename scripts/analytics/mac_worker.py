@@ -19,7 +19,12 @@ from control_vision.analytics.io import (file_stamp, cache_tagged, file_digest, 
                                         write_atomic)
 from analyze import analyze
 
-shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+if len(sys.argv) < 5:
+    sys.exit(__doc__)
+try:
+    shard, nshards, weights, imgsz = int(sys.argv[1]), int(sys.argv[2]), sys.argv[3], int(sys.argv[4])
+except ValueError:
+    sys.exit(f"SHARD, NSHARDS and IMGSZ must be integers (got {sys.argv[1:5]}); usage: {__doc__}")
 if not 0 <= shard < nshards:  # an out-of-range shard would select nothing and report "complete"
     sys.exit(f"shard must be in 0..{nshards - 1} (got {shard} of {nshards})")
 if not Path(weights).exists():  # before the lock and the clip cleanup

@@ -16,7 +16,10 @@ if not (math.isfinite(t0) and math.isfinite(t1)):
     sys.exit("T0 and T1 must be finite seconds; " + USAGE)
 if t1 <= t0:
     sys.exit("t1 must be after t0")
-dets, fps, size = load_detections(sys.argv[1])
+try:
+    dets, fps, size = load_detections(sys.argv[1])
+except Exception as exc:  # missing, truncated or not a detections file
+    sys.exit(f"cannot read detections {sys.argv[1]}: {type(exc).__name__}: {exc}")
 try:  # iter_frames lands on the frame at t0 (it decodes forward when a seek is refused or lands elsewhere)
     f = next(iter_frames(sys.argv[2], 1, t0, t1))[2]
 except (StopIteration, OSError) as exc:
