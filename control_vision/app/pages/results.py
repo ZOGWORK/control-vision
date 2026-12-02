@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QScr
                                QVBoxLayout, QWidget)
 
 from control_vision.app.fieldmap import FieldMap
+from control_vision.app.pages.analysis import AnalysisResultsView
 from control_vision.game.scoreboard import classify_match_time
 from control_vision.ui import theme
 from control_vision.ui.components import MISSING, Callout, Dot, KpiTile, TokenLabel, VisionCard, make_button, qcolor
@@ -200,6 +201,7 @@ class AllianceScore(QWidget):
         self.setAccessibleName(f"{self.alliance} score {self.score.text()}, official {official}, {note}{dq}")
 
 
+# TODO(brand pass): opt Match results into the overview wash once claude/ui-brand-pass exposes it.
 class MatchResultsPage(QWidget):
     open_queue = Signal()
     open_review = Signal()
@@ -242,6 +244,11 @@ class MatchResultsPage(QWidget):
         self.gate.setAccessibleName("Score and export gate")
         self.gate.set_action("Open review queue", self.open_review.emit)
         layout.addWidget(self.gate)
+
+        # An analysed video (Analyse video / Record) shows its own results in place of the review-based ones.
+        self.analysis = AnalysisResultsView()
+        self.analysis.hide()
+        layout.addWidget(self.analysis)
 
         self.score_card = VisionCard()
         scores = QHBoxLayout()
@@ -319,8 +326,19 @@ class MatchResultsPage(QWidget):
     def results(self) -> MatchResults:
         return self._results
 
+    def showing_analysis(self) -> bool:
+        return not self.analysis.isHidden()
+
+    def show_analysis(self, result: dict) -> None:
+        """Show an analysed video's results (shots, score, tips) instead of the review-based results."""
+        for widget in (self.empty, self.gate, self.score_card, self.kpis, self.lower):
+            widget.hide()
+        self.analysis.show()
+        self.analysis.show_result(result)
+
     def show_results(self, results: MatchResults) -> None:
         self._results = results
+        self.analysis.hide()
         match = results.match or MISSING
         empty = {
             "no_project": ("No project open", "Open or create a project, then process a match to see its score.",

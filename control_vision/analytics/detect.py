@@ -144,17 +144,7 @@ def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float =
     buf: list[tuple[int, float, np.ndarray]] = []
 
     def flush():
-        res = model.predict([b[2] for b in buf], imgsz=imgsz, conf=conf, iou=0.5, verbose=False, device=device,
-                            half=half, max_det=300)
-        from .engine import alliance_of
-        for (i, t, frame), r in zip(buf, res):
-            b = r.boxes
-            boxes, cls = b.xyxy.cpu().numpy().astype(np.float32), b.cls.cpu().numpy().astype(np.int16)
-            col = np.zeros(len(cls), np.int8)
-            for k in np.flatnonzero(cls == ROBOT):
-                a = alliance_of(frame, boxes[k])
-                col[k] = 1 if a == "red" else 2 if a == "blue" else 0
-            yield FrameDetections(i, t, boxes, b.conf.cpu().numpy().astype(np.float32), cls, col)
+        yield from detect_batch(model, buf, imgsz=imgsz, conf=conf, device=device, half=half)
         buf.clear()
 
     for i, t, frame in iter_frames(video, stride, start_s, end_s):
@@ -163,6 +153,26 @@ def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float =
             yield from flush()
     if buf:
         yield from flush()
+
+
+def detect_batch(model, frames: list[tuple[int, float, np.ndarray]], *, imgsz: int = 960, conf: float = 0.15,
+                 device=None, half: bool = True) -> list[FrameDetections]:
+    """Run `model` on a batch of (index, t, bgr) frames -> one FrameDetections per frame, robots coloured by bumper."""
+    if not frames:
+        return []
+    res = model.predict([b[2] for b in frames], imgsz=imgsz, conf=conf, iou=0.5, verbose=False, device=device,
+                        half=half, max_det=300)
+    from .engine import alliance_of
+    out = []
+    for (i, t, frame), r in zip(frames, res):
+        b = r.boxes
+        boxes, cls = b.xyxy.cpu().numpy().astype(np.float32), b.cls.cpu().numpy().astype(np.int16)
+        col = np.zeros(len(cls), np.int8)
+        for k in np.flatnonzero(cls == ROBOT):
+            a = alliance_of(frame, boxes[k])
+            col[k] = 1 if a == "red" else 2 if a == "blue" else 0
+        out.append(FrameDetections(i, t, boxes, b.conf.cpu().numpy().astype(np.float32), cls, col))
+    return out
 
 
 def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, size: tuple[int, int]) -> str:

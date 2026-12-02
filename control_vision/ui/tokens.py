@@ -153,6 +153,8 @@ STATUS = {
     "failed": Status("Failed", "danger", "circle-alert"),
     "cancelled": Status("Cancelled", "faint", "ban"),
     "live": Status("Live", "live", "radio"),
+    "made": Status("Made", "success", "check"),
+    "missed": Status("Missed", "neutral", "x"),
 }
 
 

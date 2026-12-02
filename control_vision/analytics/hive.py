@@ -169,15 +169,19 @@ def detect_cells(model, video, every_s: float = 1.0, imgsz: int = 960, conf: flo
             ok, f = cap.retrieve()
             if not ok:
                 break
-            r = model.predict(f, imgsz=imgsz, conf=conf, verbose=False, device=device)[0]
-            cells = [(CELL_NAMES.get(int(c), "?"), tuple(float(v) for v in b), float(s))
-                     for b, c, s in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy())]
-            out.append((i / fps, cells))
+            out.append((i / fps, cells_in_frame(model, f, imgsz=imgsz, conf=conf, device=device)))
         i += 1
     cap.release()
     if not out:
         raise OSError(f"no frames decoded from {video}")
     return out
+
+
+def cells_in_frame(model, frame, imgsz: int = 960, conf: float = 0.3, device=None) -> list:
+    """CELLs the learned detector finds in one frame -> [(colour, (x0, y0, x1, y1), score), ...]."""
+    r = model.predict(frame, imgsz=imgsz, conf=conf, verbose=False, device=device)[0]
+    return [(CELL_NAMES.get(int(c), "?"), tuple(float(v) for v in b), float(s))
+            for b, c, s in zip(r.boxes.xyxy.cpu().numpy(), r.boxes.cls.cpu().numpy(), r.boxes.conf.cpu().numpy())]
 
 
 def parse_cell_track(raw) -> list:

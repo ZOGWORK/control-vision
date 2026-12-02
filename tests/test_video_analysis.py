@@ -1,0 +1,427 @@
+"""A video goes in, the analysis comes out: the pipeline, its worker and the app's Analyse video / Record flow.
+
+The video is a tiny synthetic clip and the models are stubs (tests/analysis_fixtures.py), so this runs without YOLO
+weights or a GPU. The real models are exercised on a labelled match by hand (docs/DESIGN.md "Phase 4: as built")."""
+import json
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analysis_fixtures import FPS, FRAMES, StubCells, StubDetector, write_video  # noqa: E402
+
+
+def qt_app():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+class TempDir(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        self.video = write_video(self.folder / "practice.mp4")
+        old = os.environ.get("CONTROL_VISION_CONFIG_DIR")
+        os.environ["CONTROL_VISION_CONFIG_DIR"] = str(self.folder / "config")
+        self.addCleanup(lambda: os.environ.pop("CONTROL_VISION_CONFIG_DIR") if old is None
+                        else os.environ.__setitem__("CONTROL_VISION_CONFIG_DIR", old))
+
+
+class PipelineTests(TempDir):
+    def run_video(self, **kwargs):
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        options = kwargs.pop("options", AnalysisOptions())
+        return analyze_video(self.video, options, detector=kwargs.pop("detector", StubDetector()), **kwargs)
+
+    def test_a_video_without_a_score_overlay_is_analysed_whole(self):
+        result = self.run_video(cell_model=StubCells(hit=True))
+        self.assertFalse(result["overlay_present"])
+        self.assertEqual(result["score_source"], "estimate")
+        self.assertEqual(result["frames_analysed"], FRAMES)
+        self.assertEqual(result["window"], [0.0, round(FRAMES / FPS, 2)])
+        self.assertEqual(len(result["shots"]), 1)
+        shot = result["shots"][0]
+        self.assertEqual((shot["alliance"], shot["outcome"]), ("blue", "made"))
+        self.assertAlmostEqual(shot["t"], 10 / FPS, delta=0.1)
+        self.assertGreater(len(shot["path"]), 10)
+        self.assertEqual(result["score"], {"red": 0, "blue": 2})  # 2 points per made shot, no tips seen
+        self.assertEqual(result["timeline"]["blue"], [(shot["t_end"], 2)])
+        self.assertEqual(result["size"], [320, 180])
+
+    def test_a_flight_that_misses_the_cells_is_a_miss_for_the_launching_robot(self):
+        result = self.run_video(cell_model=StubCells(hit=False))
+        shot = result["shots"][0]
+        self.assertEqual((shot["robot"], shot["alliance"], shot["outcome"]), ("R1", "red", "missed"))
+        self.assertEqual(result["robots"]["R1"]["missed"], 1)
+        self.assertEqual(result["score"], {"red": 0, "blue": 0})
+
+    def test_without_a_cell_model_the_shot_is_still_found(self):
+        result = self.run_video()
+        self.assertEqual(len(result["shots"]), 1)
+        self.assertIsNone(result["models"]["cell_model"])
+        self.assertIsNone(result["cells_sampled"])
+
+    def test_a_chosen_start_and_end_limit_the_frames(self):
+        from control_vision.analytics.run import AnalysisOptions
+        detector = StubDetector()
+        result = self.run_video(detector=detector, options=AnalysisOptions(start_s=1.0, end_s=1.5))
+        self.assertEqual(result["window"], [1.0, 1.5])
+        self.assertLessEqual(result["frames_analysed"], 17)
+        self.assertGreaterEqual(result["frames_analysed"], 14)
+        with self.assertRaises(ValueError):
+            self.run_video(options=AnalysisOptions(start_s=1.5, end_s=1.0))
+
+    def test_progress_is_reported_and_cancel_stops_the_run(self):
+        from control_vision.analytics.run import STAGE_DETECT, STAGE_MODELS, STAGE_SCORE
+        stages = []
+        self.run_video(progress=lambda stage, frac, detail: stages.append(stage))
+        self.assertEqual([s for i, s in enumerate(stages) if i == 0 or stages[i - 1] != s],
+                         [STAGE_MODELS, STAGE_DETECT, STAGE_SCORE])
+        with self.assertRaises(InterruptedError):
+            self.run_video(cancelled=lambda: True)
+
+    def test_no_detector_is_a_clear_error(self):
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        with self.assertRaisesRegex(ValueError, "no detector model"):
+            analyze_video(self.video, AnalysisOptions())
+        with self.assertRaises(OSError):
+            analyze_video(self.folder / "missing.mp4", AnalysisOptions(), detector=StubDetector())
+
+    def test_results_are_saved_and_read_back(self):
+        from control_vision.analytics.run import load_result, result_path, save_result
+        result = self.run_video(cell_model=StubCells())
+        path = save_result(result, result_path(self.folder, 7))
+        self.assertEqual(path, self.folder / "analysis" / "video-7.json")
+        back = load_result(path)
+        self.assertEqual(back["score"], result["score"])
+        self.assertEqual(len(back["shots"]), 1)
+        data = json.loads(path.read_text(encoding="utf-8"))
+        data["version"] = 99
+        path.write_text(json.dumps(data), encoding="utf-8")
+        self.assertIsNone(load_result(path))
+        self.assertIsNone(load_result(self.folder / "nothing.json"))
+
+    def test_estimated_points_count_made_shots_and_tips(self):
+        from control_vision.analytics.run import estimate_points, summary
+        shots = [{"t_end": 5.0, "alliance": "red", "outcome": "made"},
+                 {"t_end": 6.0, "alliance": "red", "outcome": "missed"},
+                 {"t_end": 9.0, "alliance": "red", "outcome": "made"}]
+        tips = [{"t": 7.0, "alliance": "red"}]
+        self.assertEqual(estimate_points(shots, tips, "red"), [(5.0, 2), (7.0, 22), (9.0, 24)])
+        self.assertEqual(estimate_points(shots, tips, "blue"), [])
+        totals = summary({"shots": [dict(s, alliance=s["alliance"]) for s in shots], "tips": tips})
+        self.assertEqual(totals["red"], {"shots": 3, "made": 2, "missed": 1, "tips": 1})
+
+
+class SettingsAndWorkerTests(TempDir):
+    def test_model_settings_are_saved_for_the_app(self):
+        from control_vision.app.analysis import AnalysisSettings
+        settings = AnalysisSettings.load()
+        self.assertEqual(settings.detector, "")
+        self.assertIn("Choose the ball and robot model", settings.problem())
+        weights = self.folder / "best.pt"
+        weights.write_bytes(b"x")
+        settings.detector, settings.stride = str(weights), 2
+        settings.save()
+        again = AnalysisSettings.load()
+        self.assertEqual((again.detector, again.stride), (str(weights), 2))
+        self.assertIsNone(again.problem())
+        again.cell_model = str(self.folder / "missing.pt")
+        self.assertIn("CELL model is missing", again.problem())
+        options = again.options(3.0, 9.0)
+        self.assertEqual((options.start_s, options.end_s, options.stride, options.cell_model),
+                         (3.0, 9.0, 2, str(self.folder / "missing.pt")))
+
+    def test_worker_emits_the_result_or_the_reason_it_stopped(self):
+        qt_app()
+        from control_vision.analytics.run import AnalysisOptions
+        from control_vision.app.analysis import AnalysisWorker
+        worker = AnalysisWorker(self.video, AnalysisOptions(), {"detector": StubDetector()})
+        done, failed = [], []
+        worker.done.connect(done.append)
+        worker.failed.connect(failed.append)
+        worker.run()
+        self.assertEqual((len(done), failed), (1, []))
+        worker = AnalysisWorker(self.video, AnalysisOptions(), {"detector": StubDetector()})
+        worker.failed.connect(failed.append)
+        worker.cancel()
+        worker.run()
+        self.assertEqual(failed, ["Analysis was cancelled."])
+
+
+class PageTests(TempDir):
+    def setUp(self):
+        super().setUp()
+        qt_app()
+
+    def result(self):
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        return analyze_video(self.video, AnalysisOptions(), detector=StubDetector(), cell_model=StubCells())
+
+    def test_time_window_reads_minutes_and_seconds(self):
+        from control_vision.app.pages.analysis import AnalyzeVideoPage, parse_time
+        self.assertEqual(parse_time("1:05"), 65.0)
+        self.assertEqual(parse_time("1:00:02"), 3602.0)
+        self.assertEqual(parse_time("83.5"), 83.5)
+        self.assertIsNone(parse_time(" "))
+        for bad in ("1::2", "a", "1:2:3:4"):
+            with self.assertRaises(ValueError):
+                parse_time(bad)
+        page = AnalyzeVideoPage()
+        self.assertEqual(page.time_window(), (0.0, None))
+        page.whole.setChecked(False)
+        page.set_video("practice.mp4", "", 120.0)
+        page.start_edit.setText("0:30")
+        page.end_edit.setText("1:10")
+        self.assertEqual(page.time_window(), (30.0, 70.0))
+        page.end_edit.setText("0:20")
+        with self.assertRaisesRegex(ValueError, "after the start"):
+            page.time_window()
+        page.start_edit.setText("3:00")
+        page.end_edit.setText("")
+        with self.assertRaisesRegex(ValueError, "after the end of the video"):
+            page.time_window()
+
+    def test_page_states_and_progress(self):
+        from control_vision.analytics.run import STAGE_DETECT
+        from control_vision.app.pages.analysis import AnalyzeVideoPage
+        page = AnalyzeVideoPage()
+        self.assertFalse(page.empty.isHidden())
+        self.assertFalse(page.analyze_btn.isEnabled())
+        page.set_project(True)
+        self.assertTrue(page.empty.isHidden())
+        self.assertFalse(page.analyze_btn.isEnabled())
+        page.set_video("practice.mp4", "320×180", 2.0)
+        self.assertTrue(page.analyze_btn.isEnabled())
+        page.set_running(True)
+        self.assertFalse(page.analyze_btn.isEnabled())
+        self.assertFalse(page.cancel_btn.isHidden())
+        page.set_progress(STAGE_DETECT, 0.5, "0:01 of 0:02")
+        states = [state for _, state, _ in page.stage_list.stages()]
+        self.assertEqual(states, ["done", "current", "pending", "pending"])
+        self.assertEqual(page.progress_bar.value(), round(100 * (0.02 + 0.93 * 0.5)))
+        page.finish("The camera file is damaged.")
+        self.assertIn("failed", [state for _, state, _ in page.stage_list.stages()])
+        self.assertEqual(page.error.text(), "The camera file is damaged.")
+        self.assertTrue(page.cancel_btn.isHidden())
+
+    def test_choosing_models_saves_them(self):
+        from control_vision.app.analysis import AnalysisSettings
+        from control_vision.app.pages.analysis import AnalyzeVideoPage
+        page = AnalyzeVideoPage()
+        self.assertEqual(page.detector_label.text(), "Not chosen")
+        page.set_model("detector", str(self.folder / "biobuzz.pt"))
+        page.speed.setCurrentIndex(1)
+        self.assertEqual(page.detector_label.text(), "biobuzz.pt")
+        saved = AnalysisSettings.load()
+        self.assertEqual((saved.detector, saved.stride), (str(self.folder / "biobuzz.pt"), 2))
+
+    def test_results_view_lists_shots_robots_and_seeks_to_a_shot(self):
+        from control_vision.app.pages.analysis import AnalysisResultsView
+        result = self.result()
+        view = AnalysisResultsView()
+        asked = []
+        view.frame_at = lambda t: (asked.append(t), None)[1]
+        seeks = []
+        view.seek.connect(seeks.append)
+        view.show_result(result)
+        self.assertEqual(view.blue.score.text(), "2")
+        self.assertIn("estimate", view.blue.detail.text())
+        self.assertIn("Estimated", view.source_note.text())
+        self.assertEqual(view.shots_table.rowCount(), 1)
+        self.assertEqual(view.shots_table.item(0, 4).text(), "Made")
+        self.assertEqual(view.kpi_made.value.text(), "1")
+        self.assertGreaterEqual(view.robots_table.rowCount(), 1)
+        self.assertEqual(view.tips_table.rowCount(), 0)
+        self.assertIn("no tips", view.tips_note.text())
+        view.shots_table.selectRow(0)
+        self.assertEqual(view.preview.selected, 0)
+        self.assertEqual(asked, [result["shots"][0]["t_end"]])
+        self.assertEqual(seeks, [result["shots"][0]["t"]])
+        self.assertIn("Blue", view.preview_caption.text())
+
+    def test_timeline_click_seeks(self):
+        from PySide6.QtCore import QPoint, Qt
+        from PySide6.QtTest import QTest
+        from control_vision.app.pages.analysis import ScoreTimeline
+        timeline = ScoreTimeline()
+        timeline.resize(400, 180)
+        timeline.set_result(self.result())
+        seeks = []
+        timeline.seek.connect(seeks.append)
+        QTest.mouseClick(timeline, Qt.MouseButton.LeftButton, pos=QPoint(timeline.PAD_L, 50))
+        self.assertEqual(seeks, [0.0])
+        self.assertIn("blue at 2", timeline.accessibleName())
+        timeline.grab()  # paints without error
+
+    def test_shot_view_selects_the_shot_landing_under_the_click(self):
+        from PySide6.QtCore import Qt
+        from PySide6.QtTest import QTest
+        from control_vision.app.pages.analysis import ShotView
+        result = self.result()
+        view = ShotView()
+        view.resize(640, 360)
+        view.set_shots(result["shots"], result["size"])
+        clicked = []
+        view.shot_clicked.connect(clicked.append)
+        end = view.to_widget(*result["shots"][0]["end"]).toPoint()
+        QTest.mouseClick(view, Qt.MouseButton.LeftButton, pos=end)
+        self.assertEqual(clicked, [0])
+        view.grab()
+
+
+class RecordPageTests(TempDir):
+    def setUp(self):
+        super().setUp()
+        qt_app()
+
+    def test_no_camera_shows_an_empty_state(self):
+        from control_vision.app.pages.record import RecordPage
+        page = RecordPage(lambda: self.folder, list_cameras=lambda: [])
+        self.assertFalse(page.no_project.isHidden())
+        page.set_project(True)
+        self.assertTrue(page.no_project.isHidden())
+        self.assertFalse(page.no_camera.isHidden())
+        self.assertTrue(page.camera_card.isHidden())
+        self.assertFalse(page.record_btn.isEnabled())
+
+    def test_a_camera_shows_the_camera_card(self):
+        from control_vision.app.pages.record import RecordPage
+
+        class Device:
+            def description(self):
+                return "Field camera"
+
+        page = RecordPage(lambda: self.folder, list_cameras=lambda: [Device()])
+        page.set_project(True)
+        self.assertTrue(page.no_camera.isHidden())
+        self.assertFalse(page.camera_card.isHidden())
+        self.assertEqual(page.device_combo.itemText(0), "Field camera")
+        self.assertTrue(page.record_btn.isEnabled())
+        self.assertTrue(page.analyse_after.isChecked())
+
+    def test_recordings_are_named_by_time(self):
+        from datetime import datetime
+        from control_vision.app.pages.record import recording_path
+        self.assertEqual(recording_path(self.folder, datetime(2026, 12, 2, 9, 5, 7)).name,
+                         "recording-20261202-090507.mp4")
+
+
+class WindowFlowTests(TempDir):
+    """The whole flow in the window: choose a video, analyse it, see the results, find them again."""
+
+    def setUp(self):
+        super().setUp()
+        self.app = qt_app()
+        from control_vision.app import main_window as mw
+        from control_vision.storage.database import ProjectDatabase
+        self.mw = mw
+        db = ProjectDatabase(self.folder / "project.sqlite")
+        db.add_project("Practice")
+        db.close()
+        self.window = mw.MainWindow()
+        self.addCleanup(self.close)
+        self.assertTrue(self.window._open_project_file(self.folder / "project.sqlite"))
+
+    def close(self):
+        from PySide6.QtCore import QCoreApplication, QEvent
+        if self.window.db:
+            self.window.db.close()
+            self.window.db = None
+        self.window.close()
+        self.window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def wait_for_analysis(self, timeout=30.0):
+        from PySide6.QtTest import QTest
+        end = time.monotonic() + timeout
+        while self.window._analysis_active and time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(0.02)  # releases the GIL so the worker thread runs (QTest.qWait holds it)
+        self.assertFalse(self.window._analysis_active, "analysis did not finish")
+        QTest.qWait(50)
+
+    def test_sidebar_has_analyse_video_and_record(self):
+        mw = self.mw
+        keys = [key for key, _, _ in mw.NAV_ENTRIES]
+        self.assertLess(keys.index(mw.ANALYZE_TAB), keys.index(mw.IMPORT_TAB))
+        self.assertEqual(self.window._nav_labels[mw.ANALYZE_TAB], "Analyse video")
+        self.assertEqual(self.window._nav_labels[mw.RECORD_TAB], "Record")
+
+    def test_video_in_analysis_out(self):
+        mw, window = self.mw, self.window
+        window._go_to_tab(mw.ANALYZE_TAB)
+        self.assertTrue(window.analyze_page.empty.isHidden())
+        video_id = window.add_analysis_video(self.video)
+        self.assertIsNotNone(video_id)
+        self.assertEqual(window.analyze_page.video_name.text(), "practice.mp4")
+        self.assertEqual(window.add_analysis_video(self.video), video_id)  # the same file is not added twice
+        window.start_analysis({"detector": StubDetector(), "cell_model": StubCells()})
+        self.assertTrue(window._analysis_active)
+        self.wait_for_analysis()
+        self.assertEqual(window.tabs.currentIndex(), mw.RESULTS_TAB)
+        page = window.results_page
+        self.assertTrue(page.showing_analysis())
+        self.assertTrue(page.empty.isHidden())
+        self.assertEqual(page.analysis.shots_table.rowCount(), 1)
+        saved = self.folder / "analysis" / f"video-{video_id}.json"
+        self.assertTrue(saved.is_file())
+        # Field map opens for an analysed video and draws its shots.
+        self.assertTrue(window.tabs.isTabEnabled(mw.FIELD_MAP_TAB))
+        window._go_to_tab(mw.FIELD_MAP_TAB)
+        self.assertFalse(window.field_map_page.shots_card.isHidden())
+        self.assertEqual(len(window.field_map_page.shot_view.shots), 1)
+        self.assertTrue(window.field_map_page.empty.isHidden())
+        # Opening the video again later finds the saved analysis.
+        window.reset_video_state()
+        self.assertIsNone(window.analysis_result)
+        window.load_saved_video_id(video_id)
+        self.assertEqual(window.analysis_result["score"], {"red": 0, "blue": 2})
+        self.assertIn("Red 0 · Blue 2", window.analyze_page.last.text())
+
+    def test_missing_models_and_bad_times_are_explained(self):
+        window = self.window
+        window.add_analysis_video(self.video)
+        window.start_analysis()
+        self.assertFalse(window._analysis_active)
+        self.assertIn("Choose the ball and robot model", window.analyze_page.error.text())
+        window.analyze_page.whole.setChecked(False)
+        window.analyze_page.start_edit.setText("x")
+        window.start_analysis({"detector": StubDetector()})
+        self.assertFalse(window._analysis_active)
+        self.assertIn("minutes:seconds", window.analyze_page.error.text())
+
+    def test_cancel_stops_the_analysis(self):
+        window = self.window
+        window.add_analysis_video(self.video)
+
+        class Slow(StubDetector):
+            def predict(self, frames, **kwargs):
+                time.sleep(0.2)
+                return super().predict(frames, **kwargs)
+
+        window.start_analysis({"detector": Slow()})
+        window.cancel_analysis()
+        self.wait_for_analysis()
+        self.assertEqual(window.analyze_page.error.text(), "Analysis was cancelled.")
+        self.assertIsNone(window.analysis_result)
+
+    def test_a_recording_is_added_and_analysed(self):
+        mw, window = self.mw, self.window
+        window.record_page.analyse_after.setChecked(False)
+        window._recorded(self.video)
+        self.assertEqual(window.tabs.currentIndex(), mw.ANALYZE_TAB)
+        self.assertEqual(window.video_path, self.video)
+        self.assertFalse(window._analysis_active)
+        window.record_page.analyse_after.setChecked(True)
+        window._recorded(self.video)  # no detector chosen: says so instead of running
+        self.assertIn("Choose the ball and robot model", window.analyze_page.error.text())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -57,6 +57,13 @@ class VisionIcon(FluentIconBase, Enum):
     PLUS = "plus"
     PLAY = "play"
     CIRCLE = "circle"
+    # Video analysis and recording
+    SCAN_SEARCH = "scan-search"
+    VIDEO = "video"
+    VIDEO_OFF = "video-off"
+    TARGET = "target"
+    SQUARE = "square"
+    CIRCLE_DOT = "circle-dot"
     CHEVRON_DOWN = "chevron-down"
     CHEVRON_UP = "chevron-up"
     CHEVRON_RIGHT = "chevron-right"

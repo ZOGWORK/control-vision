@@ -72,7 +72,7 @@ class QueueRowsTests(ProjectFixture):
         self.assertIsNone(rows["Q-11"]["progress"]["value"])
         self.assertEqual(rows["Q-11"]["length"], "2:38")
         self.assertEqual(filter_counts(list(rows.values())),
-                         {"all": 5, "running": 0, "queued": 1, "needs_review": 1, "done": 0, "failed": 2})
+                         {"all": 5, "running": 0, "queued": 2, "needs_review": 1, "done": 0, "failed": 2})
 
     def test_the_match_being_processed_shows_its_stage_and_percent(self):
         from control_vision.app.pages.queue import queue_rows
@@ -353,7 +353,8 @@ class WindowTests(ProjectFixture):
                     (mw.QUEUE_TAB, 3, mw.RESULTS_TAB, 4, mw.FIELD_MAP_TAB, 2, 5, 6)]
         self.assertEqual(workflow, ["Processing queue", "Review queue", "Match results", "Scoring timeline",
                                     "Field map", "Cycles and stats", "Highlights", "Score and export"])
-        self.assertEqual(self.window.nav_items[mw.RESULTS_TAB].toolTip(), "Match results (Ctrl+9)")
+        self.assertEqual(self.window.nav_items[mw.RESULTS_TAB].toolTip(), "Match results")
+        self.assertEqual(self.window.nav_items[mw.ANALYZE_TAB].toolTip(), "Analyse video (Ctrl+3)")
 
     def test_match_results_is_open_without_a_processed_match_and_explains_why(self):
         mw, window = self.mw, self.window

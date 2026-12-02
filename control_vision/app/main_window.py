@@ -62,6 +62,11 @@ from control_vision.app.pages.identity import IdentityPage
 from control_vision.app.pages.queue import ProcessingQueue, queue_rows
 from control_vision.app.pages.results import AllianceResult, MatchResults, MatchResultsPage, points_by_phase
 from control_vision.app.fieldmap import FieldMap, FieldMapPage
+from control_vision.app.analysis import VIDEO_FILTER, AnalysisWorker
+from control_vision.app.media import read_frame
+from control_vision.app.pages.analysis import STAGE_SAVE as ANALYSIS_STAGE_SAVE, AnalyzeVideoPage, clock
+from control_vision.app.pages.record import RecordPage
+from control_vision.analytics.run import load_result, result_path, save_result
 
 # Review and timeline rows keep the stored status and confidence for re-tinting.
 EVENT_STATUS_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -310,10 +315,10 @@ def missing_robot_labels(robots, robot_ids, track_rows) -> list[str]:
 def _video_switch_blocked_quietly(window) -> bool:
     """Whether any run is active (the same runs _video_switch_blocked checks), without telling the user."""
     if (getattr(window, "_processing_active", False) or getattr(window, "_ocr_active", False)
-            or getattr(window, "_live_active", False)):
+            or getattr(window, "_live_active", False) or getattr(window, "_analysis_active", False)):
         return True
     for thread in (getattr(window, "_thread", None), getattr(window, "_ocr_thread", None),
-                   getattr(window, "_live_thread", None)):
+                   getattr(window, "_live_thread", None), getattr(window, "_analysis_thread", None)):
         try:
             if thread is not None and thread.isRunning():
                 return True
@@ -324,12 +329,12 @@ def _video_switch_blocked_quietly(window) -> bool:
 
 def _video_switch_blocked(window) -> bool:
     if (getattr(window, "_processing_active", False) or getattr(window, "_ocr_active", False)
-            or getattr(window, "_live_active", False)):
+            or getattr(window, "_live_active", False) or getattr(window, "_analysis_active", False)):
         QMessageBox.information(window, "Analysis in progress",
                                 "Wait for processing or scoreboard OCR to finish, or cancel processing, before changing projects or videos.")
         return True
     for thread in (getattr(window, "_thread", None), getattr(window, "_ocr_thread", None),
-                   getattr(window, "_live_thread", None)):
+                   getattr(window, "_live_thread", None), getattr(window, "_analysis_thread", None)):
         try:
             if thread is not None and thread.isRunning():
                 QMessageBox.information(window, "Analysis in progress",
@@ -393,6 +398,7 @@ SETTINGS_TAB, RULES_TAB = 7, 8
 HOME_TAB, PROJECTS_TAB, WIZARD_TAB, DATASETS_TAB, MODELS_TAB = 9, 10, 11, 12, 13
 IMPORT_TAB, SPLITTER_TAB, CALIBRATE_TAB, IDENTITY_TAB = 14, 15, 16, 17
 RESULTS_TAB, FIELD_MAP_TAB = 18, 19
+ANALYZE_TAB, RECORD_TAB = 20, 21
 
 # The sidebar (docs/DESIGN.md "Sidebar navigation"): group headers, then (tab, label, Lucide icon). The first nine
 # pages get Ctrl+1..Ctrl+9 in this order. Settings opens from the title bar; the current project's page (tab 0) is
@@ -400,6 +406,8 @@ RESULTS_TAB, FIELD_MAP_TAB = 18, 19
 NAV_ENTRIES = (
     ("section", "Projects", None), (HOME_TAB, "Home", VisionIcon.HOUSE),
     (PROJECTS_TAB, "Projects", VisionIcon.FOLDER_OPEN),
+    ("section", "Analyse", None), (ANALYZE_TAB, "Analyse video", VisionIcon.SCAN_SEARCH),
+    (RECORD_TAB, "Record", VisionIcon.VIDEO),
     ("section", "Match setup", None), (IMPORT_TAB, "Import videos", VisionIcon.FILE_VIDEO),
     (SPLITTER_TAB, "Livestream splitter", VisionIcon.SCISSORS), (CALIBRATE_TAB, "Calibrate field", VisionIcon.SCAN),
     (IDENTITY_TAB, "Robots", VisionIcon.BOT),
@@ -433,6 +441,8 @@ PAGE_SENTENCES = {
     IDENTITY_TAB: "Say which robot is which before a match is processed.",
     RESULTS_TAB: "Scored from video. The official score is shown beside ours, never mixed in.",
     FIELD_MAP_TAB: "Where each robot went, from above, in the loaded match.",
+    ANALYZE_TAB: "Choose a video and get every shot, the score and the tips. Match, practice and phone videos all work.",
+    RECORD_TAB: "Film with a camera on this computer. The recording is analysed when you stop.",
     DATASETS_TAB: "Training data for the detector.",
     MODELS_TAB: "Detector model versions.",
 }
@@ -910,6 +920,15 @@ class MainWindow(FluentWindow):
         self.field_map_page = FieldMapPage()
         self.tabs.addTab(self.results_page, "Match results")
         self.tabs.addTab(self.field_map_page, "Field map")
+        self.analysis_result = None
+        self._analysis_active = False
+        self._analysis_worker = None
+        self._analysis_thread = None
+        self._shot_frame = None
+        self.analyze_page = AnalyzeVideoPage()
+        self.record_page = RecordPage(self.project_dir)
+        self.tabs.addTab(self.analyze_page, "Analyse video")
+        self.tabs.addTab(self.record_page, "Record")
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
         self._build_shell()
@@ -955,6 +974,15 @@ class MainWindow(FluentWindow):
         self.results_page.open_timeline.connect(lambda: self._go_to_tab(4))
         self.results_page.export_scout.connect(self.export_json)
         self.field_map_page.open_queue.connect(lambda: self._go_to_tab(QUEUE_TAB))
+        self.analyze_page.choose_video.connect(self.choose_analysis_video)
+        self.analyze_page.analyze.connect(self.start_analysis)
+        self.analyze_page.cancel.connect(self.cancel_analysis)
+        self.analyze_page.open_projects.connect(lambda: self._go_to_tab(PROJECTS_TAB))
+        self.analyze_page.open_results.connect(lambda: self._go_to_tab(RESULTS_TAB))
+        self.analyze_page.record.connect(lambda: self._go_to_tab(RECORD_TAB))
+        self.record_page.open_projects.connect(lambda: self._go_to_tab(PROJECTS_TAB))
+        self.record_page.recorded.connect(self._recorded)
+        self.results_page.analysis.frame_at = self._analysis_frame
         self.video_btn.clicked.connect(self.import_video)
         self.load_video_btn.clicked.connect(self.load_saved_video)
         self.corner_btn.clicked.connect(self.select_corner)
@@ -1061,7 +1089,8 @@ class MainWindow(FluentWindow):
         # The page's own actions sit on the right of the header, bottom-aligned with the sentence; primary rightmost.
         header = QHBoxLayout(); header.setSpacing(12)
         header.addLayout(text, 1)
-        self.page_actions = {QUEUE_TAB: self.queue_actions, RESULTS_TAB: self.results_page.actions}
+        self.page_actions = {QUEUE_TAB: self.queue_actions, RESULTS_TAB: self.results_page.actions,
+                             ANALYZE_TAB: self.analyze_page.actions, RECORD_TAB: self.record_page.actions}
         for actions in self.page_actions.values():
             header.addWidget(actions, 0, Qt.AlignmentFlag.AlignBottom)
             actions.hide()
@@ -1638,7 +1667,8 @@ class MainWindow(FluentWindow):
         if index in RESULT_TABS and not self.tabs.isTabEnabled(index):
             return f"{self._nav_labels[index]}: process the video to see results"
         if index == 3 and self._review_pending:
-            return f"Review queue: {self._review_pending} event(s) need review ({self._nav_shortcuts[3]})"
+            shortcut = f" ({self._nav_shortcuts[3]})" if 3 in self._nav_shortcuts else ""
+            return f"Review queue: {self._review_pending} event(s) need review{shortcut}"
         return self._nav_tooltips[index]
 
     def _set_review_badge(self, flagged: int):
@@ -1817,6 +1847,10 @@ class MainWindow(FluentWindow):
             preview_only=(row["tracking_mode"] == "seeded_optical_flow"))
 
     def refresh_results(self):
+        if getattr(self, "analysis_result", None) and not self._processing_active:
+            self.results_page.show_analysis(self.analysis_result)
+            self.results_page.actions.setVisible(False)
+            return
         try:
             results = self.match_results()
         except (sqlite3.Error, TypeError, KeyError, ValueError):
@@ -1826,11 +1860,160 @@ class MainWindow(FluentWindow):
         self.results_page.actions.setVisible(self.tabs.currentIndex() == RESULTS_TAB and results.state == "ready")
 
     def _refresh_field_map_page(self):
+        result = getattr(self, "analysis_result", None)
+        self.field_map_page.set_shots(result, self._shots_frame() if result else None)
         if self.video_path is None or not self.db:
             self.field_map_page.set_match(None, {}, {}, {}, {}, 0.0)
             return
         _, tracks, alliances, labels = self._robots_and_tracks() if self.tabs.isTabEnabled(FIELD_MAP_TAB) else ([], {}, {}, {})
         self.field_map_page.set_match(self.match_label(), tracks, alliances, labels, self.zones, self.duration)
+
+    # ----- Analyse video and Record: a video in, the analysis out -----
+
+    def _sync_analysis_pages(self):
+        has_project = self.db is not None and self.project_id is not None
+        self.analyze_page.set_project(has_project)
+        self.record_page.set_project(has_project)
+        self._show_analysis_video()
+
+    def _show_analysis_video(self):
+        if self.video_path is None:
+            self.analyze_page.set_video(None, duration=None)
+            self.analyze_page.set_last(None)
+            return
+        m = self.metadata or {}
+        details = (f"{m.get('width', '?')}×{m.get('height', '?')} · {float(m.get('fps') or 0):.0f} fps · "
+                   f"{clock(self.duration)} long")
+        self.analyze_page.set_video(self.video_path.name, details, self.duration)
+        r = self.analysis_result
+        self.analyze_page.set_last(
+            f"Analysed {r['created'][:16].replace('T', ' ')}: Red {r['score']['red']} · Blue {r['score']['blue']} · "
+            f"{len(r['shots'])} shots" if r else None)
+
+    def _load_analysis(self):
+        """The saved analysis of the loaded video, if any; it opens Field map even without a processed match."""
+        folder = self.project_dir()
+        self.analysis_result = (load_result(result_path(folder, self.video_id))
+                                if folder is not None and self.video_id is not None else None)
+        self._shot_frame = None
+        if self.analysis_result:
+            self.tabs.setTabEnabled(FIELD_MAP_TAB, True)
+            self._sync_nav()
+        self._show_analysis_video()
+
+    def _analysis_frame(self, t: float):
+        return read_frame(self.video_path, t) if self.video_path is not None else None
+
+    def _shots_frame(self):
+        """A frame from the middle of the analysed part, under the shot paths (read once per video)."""
+        if self._shot_frame is None and self.analysis_result and self.video_path is not None:
+            start, end = self.analysis_result["window"]
+            self._shot_frame = self._analysis_frame((start + end) / 2)
+        return self._shot_frame
+
+    def choose_analysis_video(self):
+        if _video_switch_blocked(self) or not self.db or self.project_id is None:
+            return
+        selected, _ = QFileDialog.getOpenFileName(self, "Choose a video to analyse", "", VIDEO_FILTER)
+        if selected:
+            self.add_analysis_video(Path(selected))
+
+    def add_analysis_video(self, path: Path) -> int | None:
+        """Add a video file to the open project (once) and load it. Returns its id, or None when it cannot be read."""
+        if not self.db or self.project_id is None:
+            return None
+        row = self.db.connection.execute("SELECT id FROM videos WHERE project_id=? AND path=?",
+                                         (self.project_id, str(path))).fetchone()
+        if row is not None:
+            video_id = int(row["id"])
+        else:
+            try:
+                metadata = probe_video(path)
+            except Exception as exc:
+                self.analyze_page.show_error(f"Could not read {path.name}: {exc}")
+                return None
+            video_id = self.db.add_video(self.project_id, path, metadata)
+        self.analyze_page.show_error(None)
+        self.load_saved_video_id(video_id)
+        self.refresh_queue()
+        return video_id if self.video_id == video_id else None
+
+    def start_analysis(self, models: dict | None = None):
+        """Analyse the loaded video in the background. `models` (tests) are stubs used instead of the weights."""
+        if self._analysis_active or self.video_path is None or self.video_id is None:
+            return
+        page = self.analyze_page
+        problem = None if models else page.settings.problem()
+        if problem:
+            page.show_error(problem)
+            return
+        try:
+            start, end = page.time_window()
+        except ValueError as exc:
+            page.show_error(str(exc))
+            return
+        self._analysis_video_id = self.video_id
+        self._analysis_worker = AnalysisWorker(self.video_path, page.settings.options(start, end), models)
+        self._analysis_thread = QThread(self)
+        self._analysis_worker.moveToThread(self._analysis_thread)
+        self._analysis_thread.started.connect(self._analysis_worker.run)
+        self._analysis_worker.progress.connect(self._analysis_progress)
+        self._analysis_worker.done.connect(self._analysis_done)
+        self._analysis_worker.failed.connect(self._analysis_failed)
+        self._analysis_worker.done.connect(self._analysis_thread.quit)
+        self._analysis_worker.failed.connect(self._analysis_thread.quit)
+        self._analysis_active = True
+        page.set_running(True)
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysing {self.video_path.name}")
+        self._show_status(f"Analysing {self.video_path.name}…")
+        self._analysis_thread.start()
+
+    def cancel_analysis(self):
+        if self._analysis_worker is not None and self._analysis_active:
+            self._analysis_worker.cancel()
+            self.analyze_page.progress_detail.setText("Cancelling…")
+
+    def _analysis_progress(self, stage: str, fraction: float, detail: str):
+        self.analyze_page.set_progress(stage, fraction, detail)
+        self.status_progress.setValue(round(100 * fraction))
+
+    def _analysis_done(self, result: dict):
+        self.analyze_page.set_progress(ANALYSIS_STAGE_SAVE, 1.0, "")
+        try:
+            save_result(result, result_path(self.project_dir(), self._analysis_video_id))
+        except OSError as exc:
+            self._analysis_failed(f"The analysis finished but could not be saved: {exc}")
+            return
+        self._analysis_active = False
+        self.analyze_page.finish()
+        if self.video_id == self._analysis_video_id:
+            self.analysis_result = result
+            self._shot_frame = None
+            self.tabs.setTabEnabled(FIELD_MAP_TAB, True)
+            self._sync_nav()
+        self._show_analysis_video()
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysis done: {len(result['shots'])} shots, "
+                              f"red {result['score']['red']}, blue {result['score']['blue']}")
+        self._show_status(f"Analysis done: {len(result['shots'])} shots.", "success")
+        if self.video_id == self._analysis_video_id:
+            self._go_to_tab(RESULTS_TAB)
+
+    def _analysis_failed(self, message: str):
+        self._analysis_active = False
+        self.analyze_page.finish(message)
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysis stopped: {message}")
+        self._show_status(message, "danger")
+
+    def _recorded(self, path):
+        """A finished recording: add it to the project, then analyse it when the Record page says so."""
+        video_id = self.add_analysis_video(Path(path))
+        if video_id is None:
+            self._go_to_tab(ANALYZE_TAB)
+            return
+        self.notify(f"Recording saved: {Path(path).name}")
+        self._go_to_tab(ANALYZE_TAB)
+        if self.record_page.analyse_after.isChecked():
+            self.start_analysis()
 
     def _sync_gate(self, flagged: int):
         """The gate on Review queue and Score and export: locked while events wait for review (UI skill rule 4)."""
@@ -2131,6 +2314,7 @@ class MainWindow(FluentWindow):
             if row["is_holdout"]:
                 label += "  ·  ⚑ Holdout"
             item = QListWidgetItem(label); item.setData(Qt.ItemDataRole.UserRole, int(row['id'])); self.home_recent.addItem(item)
+        self._sync_analysis_pages()
         self.home_empty.setText("No videos yet. Import a match video to start.")
         self.home_empty.setVisible(self.home_recent.count() == 0)
         self._refresh_workflow()
@@ -2331,6 +2515,8 @@ class MainWindow(FluentWindow):
             self.capture.release()
         self.capture = None
         self.video_id = self.video_path = self.metadata = None
+        self.analysis_result = None
+        self._shot_frame = None
         self.scoreboard_ocr = None
         self.corners = []
         self.zones = {}
@@ -2520,6 +2706,7 @@ class MainWindow(FluentWindow):
         self.field_map.current_time = 0
         self._show_trails() if results_available else self._clear_trails()
         self.refresh_result_tables()
+        self._load_analysis()
         if not results_available:
             unprocessed = video["analysis_status"] == "unprocessed"
             # A run that did not finish is an error, like the Process step's failed state.
@@ -3234,6 +3421,7 @@ class MainWindow(FluentWindow):
             (self._worker, self._thread, self.processing_done, self.processing_failed),
             (self._ocr_worker, self._ocr_thread, self.scoreboard_ocr_done, self.scoreboard_ocr_failed),
             (self._live_worker, self._live_thread, self.live_score_done, self.live_score_failed),
+            (self._analysis_worker, self._analysis_thread, self._analysis_done, self._analysis_failed),
         ):
             if worker:
                 worker.cancel()

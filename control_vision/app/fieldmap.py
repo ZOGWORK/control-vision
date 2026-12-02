@@ -197,6 +197,17 @@ class FieldMapPage(QWidget):
         self.empty = EmptyStateCard("No match loaded", "Choose a processed match in the Processing queue to see its trails.",
                                     "Processing queue", self.open_queue.emit)
         layout.addWidget(self.empty)
+        from control_vision.app.pages.analysis import ShotView  # the page module imports this one's FieldMap users
+        self.shots_card = VisionCard(title="Shots")
+        self.shot_view = ShotView(minimum=320)
+        self.shot_view.setAccessibleName("Shot paths and landing spots")
+        self.shots_card.body.addWidget(self.shot_view, 1)
+        self.shots_note = TokenLabel("Each flight in its alliance's colour, on a frame of the video. A dot is where a "
+                                     "made shot landed, a cross where a miss came down.", "caption", "text_faint",
+                                     wrap=True)
+        self.shots_card.body.addWidget(self.shots_note)
+        self.shots_card.hide()
+        layout.addWidget(self.shots_card, 2)
         self.card = VisionCard(title="Trails")
         self.whole = FilterChip("Whole match")
         self.whole.setCheckable(True)
@@ -219,7 +230,25 @@ class FieldMapPage(QWidget):
         self.card.body.addLayout(scrub)
         layout.addWidget(self.card, 1)
         self.duration = 0.0
+        self._has_tracks = False
+        self._has_shots = False
         self.set_match(None, {}, {}, {}, {}, 0.0)
+
+    def set_shots(self, result: dict | None, frame=None) -> None:
+        """An analysed video's shot paths and landing spots, drawn on `frame` (BGR) from that video."""
+        self._has_shots = bool(result)
+        if result:
+            made = sum(s["outcome"] == "made" for s in result["shots"])
+            self.shot_view.set_shots(result["shots"], result["size"])
+            self.shot_view.set_frame(frame)
+            self.shots_card.set_count(f"{len(result['shots'])} shots, {made} made")
+        self.shots_card.setVisible(self._has_shots)
+        self._sync_cards()
+
+    def _sync_cards(self) -> None:
+        # Trails need a calibrated, processed match; with only an analysis the shots card stands alone.
+        self.empty.setVisible(not self._has_tracks and not self._has_shots)
+        self.card.setVisible(self._has_tracks or not self._has_shots)
 
     def set_match(self, name: str | None, tracks: dict, alliances: dict, labels: dict, zones: dict,
                   duration: float) -> None:
@@ -229,7 +258,8 @@ class FieldMapPage(QWidget):
             self.empty.set_text("No match loaded", "Choose a processed match in the Processing queue to see its trails.")
         elif not tracks:
             self.empty.set_text(f"No trails yet for {name}", "Process this match to see where each robot went.")
-        self.empty.setVisible(name is None or not tracks)
+        self._has_tracks = name is not None and bool(tracks)
+        self._sync_cards()
         self.card.set_count(name or None)
         self._mode_changed(self.whole.isChecked())
 

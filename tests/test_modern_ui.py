@@ -196,13 +196,15 @@ class ShellWindowTests(unittest.TestCase):
         window = self.window
         self.assertIn("process the video", window.nav_items[4].toolTip())
         window._set_results_enabled(True)
-        self.assertEqual(window.nav_items[4].toolTip(), "Scoring timeline (Ctrl+9)")
+        # Ctrl+1-9 go to the first nine pages: Home to Processing queue (Analyse video and Record come third).
+        self.assertEqual(window.nav_items[4].toolTip(), "Scoring timeline")
+        self.assertEqual(window.nav_items[1].toolTip(), "Processing queue (Ctrl+9)")
         self.assertEqual(window.nav_items[2].toolTip(), "Cycles and stats")
         window._set_review_badge(2)
         window._sync_nav()
         self.assertIn("2 event(s) need review", window.nav_items[3].toolTip())
         window._set_review_badge(0)
-        self.assertEqual(window.nav_items[3].toolTip(), "Review queue (Ctrl+8)")
+        self.assertEqual(window.nav_items[3].toolTip(), "Review queue")
 
     def test_minimum_window_width_fits_every_panel(self):
         # Fixed and minimum widths only, so the check does not depend on installed fonts.
@@ -212,8 +214,8 @@ class ShellWindowTests(unittest.TestCase):
         # The window's minimum is wide enough for the expanded sidebar, which goes compact only below 1100px.
         self.assertGreaterEqual(window.minimumWidth(), mw.SIDEBAR_COMPACT_BELOW)
         sidebar = window.navigationInterface.panel.expandWidth
-        steps = next(area for area in window.tabs.findChildren(QScrollArea)
-                     if area.maximumWidth() == area.minimumWidth())
+        steps = window.setup_card  # the setup checklist beside the preview has a fixed width
+        self.assertEqual(steps.minimumWidth(), steps.maximumWidth())
         splitter = next(s for s in window.findChildren(QSplitter) if s.indexOf(window.canvas) >= 0)
         needed = (sidebar + 2 * 24 + steps.minimumWidth() + 16 + window.canvas.minimumWidth()
                   + splitter.handleWidth() + window.field_map.minimumWidth())
@@ -277,7 +279,6 @@ class ShellWindowTests(unittest.TestCase):
         window.refresh_home()
         self.assertEqual(number.property("state"), "current")
         self.assertIn("2/4", state.text())
-        self.assertIn("Q1.mp4", window.page_context.text())
         self.assertEqual(window.breadcrumb_parts()[:2], ["event", "Q1"])
 
     def test_pending_referee_ruling_and_ocr_proposal_use_the_pending_tone(self):
@@ -330,7 +331,7 @@ class ShellWindowTests(unittest.TestCase):
         self.attach()
         window.video_path = Path("Q1.mp4")
         window.refresh_home()
-        self.assertIn("event", window.page_context.text())
+        self.assertEqual(window.breadcrumb_parts()[0], "event")
         window.db = ProjectDatabase(self.db.path)  # the window closes its own handle
         with patch.object(mw.QFileDialog, "getOpenFileName", return_value=("missing.sqlite", "")), \
                 patch.object(mw, "ProjectDatabase", side_effect=OSError("disk unavailable")), \
@@ -340,7 +341,6 @@ class ShellWindowTests(unittest.TestCase):
         self.assertIsNone(window.db)
         self.assertIsNone(window.project_id)
         self.assertIsNone(window.video_path)
-        self.assertEqual(window.page_context.text(), "No project open")
         self.assertEqual(window.breadcrumb_parts()[0], "No project open")
         self.assertEqual(len(window.breadcrumb_parts()), 2)  # no match part either
         self.assertEqual(window._step_widgets["video"][0].property("state"), "current")
@@ -427,7 +427,7 @@ class FluentShellTests(unittest.TestCase):
         from control_vision.ui.icons import VisionIcon
         window, mw = self.window, self.mw
         self.assertEqual([header.text() for header in window.nav_headers],
-                         ["Projects", "Match setup", "Match workflow", "Training", "Reference"])
+                         ["Projects", "Analyse", "Match setup", "Match workflow", "Training", "Reference"])
         labels = [text for key, text, _ in mw.NAV_ENTRIES if key != "section"]
         self.assertEqual([item.text() for item in window.nav_items.values()], labels)
         self.assertNotIn("Current project", labels)  # it moved into the breadcrumb
@@ -436,7 +436,8 @@ class FluentShellTests(unittest.TestCase):
                           mw.CALIBRATE_TAB: VisionIcon.SCAN, mw.IDENTITY_TAB: VisionIcon.BOT,
                           3: VisionIcon.FLAG, 4: VisionIcon.CHART_GANTT, 2: VisionIcon.REPEAT,
                           5: VisionIcon.CLAPPERBOARD, 6: VisionIcon.FILE_OUTPUT, mw.DATASETS_TAB: VisionIcon.DATABASE,
-                          mw.MODELS_TAB: VisionIcon.BOX, mw.RULES_TAB: VisionIcon.BOOK_OPEN}
+                          mw.MODELS_TAB: VisionIcon.BOX, mw.RULES_TAB: VisionIcon.BOOK_OPEN,
+                          mw.ANALYZE_TAB: VisionIcon.SCAN_SEARCH, mw.RECORD_TAB: VisionIcon.VIDEO}
         for key, icon in expected_icons.items():
             self.assertIs(window.nav_items[key]._icon, icon, key)
         panel = window.navigationInterface.panel
