@@ -303,12 +303,13 @@ class WindowProjectTests(PageTest):
         window = self.window
         self.assertEqual(window.tabs.currentIndex(), mw.HOME_TAB)
         self.assertEqual(window.page_title.text(), "Home")
-        self.assertNotIn(mw.SETTINGS_TAB, window._nav_rows)
+        self.assertNotIn(mw.SETTINGS_TAB, window.nav_items)
         window._go_to_tab(mw.SETTINGS_TAB)
         self.assertTrue(window.settings_dialog.isVisible())
         self.assertIs(window.theme_combo.window(), window.settings_dialog)
         window.settings_dialog.reject()
         self.assertEqual(window.top_scout.text(), "Local only")
+        self.assertEqual(window.top_scout.toolTip(), "Nothing leaves this computer")
 
     def test_question_mark_types_in_fields_and_opens_help_elsewhere(self):
         from PySide6.QtCore import Qt
@@ -328,9 +329,11 @@ class WindowProjectTests(PageTest):
         path = self.make_project("Salk Meet", "a")
         self.assertTrue(window.open_project_path(path))
         self.assertEqual(window.library.last(), path.resolve())
-        self.assertEqual(window.top_project.text(), "Salk Meet")
-        self.assertEqual(window.top_event.text(), "Salk Meet event")
-        self.assertEqual(window.db_label.text(), "control_vision.sqlite")
+        # The title bar's breadcrumb names the project; its tooltip carries the event and the project file.
+        self.assertEqual(window.breadcrumb_parts()[0], "Salk Meet")
+        self.assertIn("Salk Meet event", window._breadcrumb_tooltip)
+        self.assertIn("control_vision.sqlite", window._breadcrumb_tooltip)
+        self.assertEqual(window.breadcrumb.item("project").toolTip(), window._breadcrumb_tooltip)
         self.assertIsNotNone(window.db.project_details(window.project_id)["last_opened"])
 
     def test_a_missing_project_file_is_not_created(self):

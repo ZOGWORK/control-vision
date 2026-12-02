@@ -905,7 +905,7 @@ class ShutdownTests(unittest.TestCase):
             _live_worker=Worker(), _live_thread=Thread(),
             processing_done=None, processing_failed=None, scoreboard_ocr_done=None, scoreboard_ocr_failed=None,
             live_score_done=done_slot, live_score_failed=failed_slot,
-            statusBar=lambda: SimpleNamespace(showMessage=lambda text: calls.append("message")),
+            notify=lambda text, tone="info": calls.append("message"),
             capture=None, db=SimpleNamespace(close=lambda: calls.append("db_close")),
         )
         event = SimpleNamespace(accept=lambda: calls.append("accept"), ignore=lambda: calls.append("ignore"))
@@ -1063,7 +1063,7 @@ class AppStateTests(unittest.TestCase):
         with patch("control_vision.app.main_window.cv2.VideoCapture") as capture:
             capture.return_value.read.return_value = (False, None)
             self.window.select_corner()
-            self.assertIn("corner 1 of 4", self.window.statusBar().currentMessage())
+            self.assertIn("corner 1 of 4", self.window.last_message)
             self.window.canvas_click(5, 5)
         self.assertEqual(self.window.corners, [[5, 5]])
 

@@ -18,10 +18,14 @@ from PySide6.QtGui import QBrush, QColor, QFont, QImage, QKeySequence, QPainter,
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
-    QHBoxLayout, QLabel, QLineEdit, QListWidget, QMainWindow, QMessageBox,
-    QPushButton, QSlider, QSpinBox, QStatusBar, QVBoxLayout, QWidget, QTabWidget,
+    QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
+    QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget, QTabWidget,
     QTableWidget, QTableWidgetItem, QDoubleSpinBox, QInputDialog, QHeaderView, QListWidgetItem, QCheckBox, QTextBrowser,
-    QGroupBox, QFrame, QGridLayout, QProgressBar, QScrollArea, QSplitter,
+    QGroupBox, QFrame, QGridLayout, QScrollArea, QSplitter,
+)
+from qfluentwidgets import (
+    BreadcrumbBar, FluentWindow, InfoBar, InfoBarPosition, NavigationItemPosition, ProgressBar, SearchLineEdit,
+    ToolTipFilter, ToolTipPosition, TransparentToolButton, setCustomStyleSheet,
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -39,6 +43,9 @@ from control_vision.storage.database import ProjectDatabase
 from control_vision.game.scoreboard import classify_match_time
 from control_vision.app import theme
 from control_vision.ui import theme as ui_theme
+from control_vision.ui import tokens
+from control_vision.ui.icons import VisionIcon
+from control_vision.ui.shell import NavHeader, NavItem, TitlePill, VisionTitleBar, count_badge, style_count_badge
 from control_vision.app import library as project_library
 from control_vision.app import widgets
 from control_vision.app.pages.home import HomePage
@@ -391,21 +398,34 @@ SETTINGS_TAB, RULES_TAB = 7, 8
 HOME_TAB, PROJECTS_TAB, WIZARD_TAB, DATASETS_TAB, MODELS_TAB = 9, 10, 11, 12, 13
 IMPORT_TAB, SPLITTER_TAB, CALIBRATE_TAB, IDENTITY_TAB = 14, 15, 16, 17
 
-# The first nine pages get Ctrl+1..Ctrl+9 in this order. Settings opens from the top bar.
+# The sidebar (docs/DESIGN.md "Sidebar navigation"): group headers, then (tab, label, Lucide icon). The first nine
+# pages get Ctrl+1..Ctrl+9 in this order. Settings opens from the title bar; the current project's page (tab 0) is
+# reached from the breadcrumb's project part.
 NAV_ENTRIES = (
-    ("section", "Projects"), (HOME_TAB, "Home"), (PROJECTS_TAB, "Projects"), (0, "Current project"),
-    ("section", "Match setup"), (IMPORT_TAB, "Import videos"), (SPLITTER_TAB, "Livestream splitter"),
-    (CALIBRATE_TAB, "Calibrate field"), (IDENTITY_TAB, "Robots"),
-    ("section", "Match workflow"), (1, "Set up and process"), (3, "Review queue"), (4, "Scoring timeline"),
-    (2, "Cycles and stats"), (5, "Highlights"), (6, "Score and export"),
-    ("section", "Training"), (DATASETS_TAB, "Datasets"), (MODELS_TAB, "Models"),
-    ("section", "Reference"), (RULES_TAB, "BIOBUZZ rules"),
+    ("section", "Projects", None), (HOME_TAB, "Home", VisionIcon.HOUSE),
+    (PROJECTS_TAB, "Projects", VisionIcon.FOLDER_OPEN),
+    ("section", "Match setup", None), (IMPORT_TAB, "Import videos", VisionIcon.FILE_VIDEO),
+    (SPLITTER_TAB, "Livestream splitter", VisionIcon.SCISSORS), (CALIBRATE_TAB, "Calibrate field", VisionIcon.SCAN),
+    (IDENTITY_TAB, "Robots", VisionIcon.BOT),
+    ("section", "Match workflow", None), (1, "Set up and process", VisionIcon.LIST_VIDEO),
+    (3, "Review queue", VisionIcon.FLAG), (4, "Scoring timeline", VisionIcon.CHART_GANTT),
+    (2, "Cycles and stats", VisionIcon.REPEAT), (5, "Highlights", VisionIcon.CLAPPERBOARD),
+    (6, "Score and export", VisionIcon.FILE_OUTPUT),
+    ("section", "Training", None), (DATASETS_TAB, "Datasets", VisionIcon.DATABASE), (MODELS_TAB, "Models", VisionIcon.BOX),
+    ("section", "Reference", None), (RULES_TAB, "BIOBUZZ rules", VisionIcon.BOOK_OPEN),
 )
 
-NAV_PARENTS = {WIZARD_TAB: PROJECTS_TAB}
+# Pages with no sidebar row of their own highlight their parent's row and have their own page title.
+NAV_PARENTS = {WIZARD_TAB: PROJECTS_TAB, 0: PROJECTS_TAB}
+PAGE_TITLES = {0: "Current project", WIZARD_TAB: "New project", SETTINGS_TAB: "Settings"}
+# Below this window width the sidebar goes compact (48px, icons and tooltips only).
+SIDEBAR_COMPACT_BELOW = 1100
+# Results pages that stay unavailable until a video is processed.
+RESULT_TABS = (2, 3, 4, 5, 6)
 
 SHORTCUTS = (
     ("Ctrl+1 … Ctrl+9", "Go to the first nine sidebar pages"),
+    ("Ctrl+K", "Search projects"),
     ("Ctrl+N", "New project"),
     ("Ctrl+O", "Open a project file"),
     ("Ctrl+,", "Settings"),
@@ -438,13 +458,15 @@ def _primary(button: QPushButton) -> QPushButton:
     return button
 
 
-class MainWindow(QMainWindow):
+class MainWindow(FluentWindow):
     def __init__(self):
         super().__init__()
+        self._build_frame()
         self.setWindowTitle("Control Vision — Match analysis")
         self.resize(1360, 860)
-        # Sidebar, setup steps and the minimum video and map widths fit in 1280 px.
-        self.setMinimumSize(1280, 800)
+        # The expanded 232px sidebar, the setup steps and the minimum video and map widths fit in 1296 px. Phase 4
+        # rebuilds Set up and process and brings the minimum down to the spec's 1100 x 700.
+        self.setMinimumSize(1296, 800)
         self.db: ProjectDatabase | None = None
         self.project_id = None
         self.video_id = None
@@ -472,16 +494,11 @@ class MainWindow(QMainWindow):
         self.library = project_library.ProjectLibrary()
         self.model_store = project_library.ModelStore()
         self._wizard_names: set[str] = set()
-        self.setStatusBar(QStatusBar())
-        self.status_progress = QProgressBar(); self.status_progress.setRange(0, 100)
-        self.status_progress.setFixedWidth(180); self.status_progress.setAccessibleName("Processing progress")
-        self.status_progress.hide()
-        self.context_label = QLabel("No project open")
-        self.db_label = QLabel(""); self.db_label.setProperty("role", "muted")
-        self.db_label.setAccessibleName("Project file")
-        self.statusBar().addPermanentWidget(self.status_progress)
-        self.statusBar().addPermanentWidget(self.db_label)
-        self.statusBar().addPermanentWidget(self.context_label)
+        # There is no status bar: messages are toasts (notify), the breadcrumb says which project and match are
+        # open, and processing progress is an inline bar in the title bar (_build_title_bar).
+        self.last_message = ""
+        self._toast = None
+        self._breadcrumb_tooltip = ""
 
         # Analysis: setup steps on the left in workflow order, video and map on the right.
         root = QWidget(); root.setObjectName("Page"); layout = QHBoxLayout(root)
@@ -816,7 +833,7 @@ class MainWindow(QMainWindow):
         self.tabs.addTab(self.identity_page, "Robots")
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
-        self.setCentralWidget(self._build_shell())
+        self._build_shell()
         self.tabs.currentChanged.connect(self._tab_changed)
 
         self.project_btn.clicked.connect(self.show_new_project_wizard)
@@ -926,82 +943,231 @@ class MainWindow(QMainWindow):
 
     # ----- Shell: sidebar navigation, page header, theme -----
 
-    def _build_shell(self) -> QWidget:
-        shell = QWidget(); shell_layout = QHBoxLayout(shell)
-        shell_layout.setContentsMargins(0, 0, 0, 0); shell_layout.setSpacing(0)
-        sidebar = QFrame(); sidebar.setObjectName("Sidebar"); sidebar.setFixedWidth(212)
-        side_layout = QVBoxLayout(sidebar); side_layout.setContentsMargins(12, 16, 12, 12); side_layout.setSpacing(4)
-        app_name = QLabel("Control Vision"); app_name.setObjectName("AppName")
-        tagline = QLabel("BIOBUZZ match scouting"); tagline.setObjectName("AppTagline")
-        side_layout.addWidget(app_name); side_layout.addWidget(tagline); side_layout.addSpacing(12)
-        self.nav = QListWidget(); self.nav.setObjectName("Nav"); self.nav.setAccessibleName("Sections")
-        self.nav.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        self._nav_rows: dict[int, int] = {}
-        self._nav_labels: dict[int, str] = {}
-        self._nav_tooltips: dict[int, str] = {}
-        self._review_pending = 0
-        self._nav_sections: list[QListWidgetItem] = []  # sentence-case group headers in the label role
-        shortcut_number = 0
-        self._nav_shortcuts: dict[int, str] = {}
-        for key, text in NAV_ENTRIES:
-            item = QListWidgetItem(text)
-            if key == "section":
-                item.setFlags(Qt.ItemFlag.NoItemFlags); item.setFont(ui_theme.label()); self._nav_sections.append(item)
-                item.setSizeHint(QSize(0, 30))
-            else:
-                item.setData(Qt.ItemDataRole.UserRole, key)
-                shortcut_number += 1
-                if shortcut_number <= 9:
-                    self._nav_shortcuts[key] = f"Ctrl+{shortcut_number}"
-                    shortcut = QShortcut(QKeySequence(self._nav_shortcuts[key]), self)
-                    shortcut.activated.connect(lambda index=key: self._go_to_tab(index))
-                self._nav_tooltips[key] = f"{text} ({self._nav_shortcuts[key]})" if key in self._nav_shortcuts else text
-                item.setToolTip(self._nav_tooltips[key])
-                self._nav_rows[key] = self.nav.count()
-                self._nav_labels[key] = text
-            self.nav.addItem(item)
-        self.nav.currentItemChanged.connect(self._nav_selected)
-        side_layout.addWidget(self.nav, 1)
-        shell_layout.addWidget(sidebar)
-        column = QWidget(); column_layout = QVBoxLayout(column)
-        column_layout.setContentsMargins(0, 0, 0, 0); column_layout.setSpacing(0)
-        column_layout.addWidget(self._build_top_bar())
+    def _build_frame(self):
+        """The FluentWindow frame: our title bar across the full width, the sidebar below it, no Mica."""
+        self.setMicaEffectEnabled(False)  # the window paints bg itself; Mica would tint it on Windows 11
+        self.setTitleBar(VisionTitleBar(self))
+        # FluentWindow raised its own (now replaced) title bar on display-mode changes.
+        self.navigationInterface.displayModeChanged.disconnect()
+        self.navigationInterface.displayModeChanged.connect(self.titleBar.raise_)
+        self.hBoxLayout.setContentsMargins(0, tokens.SIZE["title_bar"], 0, 0)
+        self.widgetLayout.setContentsMargins(0, 0, 0, 0)
+
+    def resizeEvent(self, event):
+        # FluentWindow starts its title bar right of a 48px sidebar; ours spans the window, the sidebar below it.
+        self.titleBar.move(0, 0)
+        self.titleBar.resize(self.width(), self.titleBar.height())
+
+    def _build_shell(self):
+        """Sidebar navigation, the title bar's breadcrumb and pills, and the page header over the page stack."""
+        self._build_navigation()
+        self._build_title_bar()
         content = QWidget(); content.setObjectName("Page"); content_layout = QVBoxLayout(content)
-        content_layout.setContentsMargins(24, 18, 24, 16); content_layout.setSpacing(12)
+        content.setProperty("isStackedTransparent", True)
+        content_layout.setContentsMargins(tokens.SIZE["page_pad_x"], tokens.SIZE["page_pad_top"],
+                                          tokens.SIZE["page_pad_x"], 16)
+        content_layout.setSpacing(12)
         self.page_title = QLabel(""); self.page_title.setObjectName("PageTitle")
         self.page_context = QLabel(""); self.page_context.setObjectName("PageContext")
         header = QVBoxLayout(); header.setSpacing(2); header.addWidget(self.page_title); header.addWidget(self.page_context)
         content_layout.addLayout(header)
         content_layout.addWidget(self.tabs, 1)
-        column_layout.addWidget(content, 1)
-        shell_layout.addWidget(column, 1)
+        self.stackedWidget.addWidget(content)
+        self._updateStackedBackground()
         for keys, slot in (("Ctrl+N", self.show_new_project_wizard), ("Ctrl+O", self.open_project),
-                           ("Ctrl+,", self.open_settings), ("F1", self.show_shortcuts)):
+                           ("Ctrl+,", self.open_settings), ("F1", self.show_shortcuts), ("Ctrl+K", self.focus_search)):
             QShortcut(QKeySequence(keys), self).activated.connect(slot)
-        return shell
+        self._style_shell()
 
-    def _build_top_bar(self) -> QFrame:
-        bar = QFrame(); bar.setObjectName("TopBar")
-        layout = QHBoxLayout(bar); layout.setContentsMargins(20, 8, 16, 8); layout.setSpacing(10)
-        self.top_project = QLabel("No project open"); self.top_project.setObjectName("TopProject")
-        self.top_project.setAccessibleName("Open project")
-        self.top_event = _label("", role="muted"); self.top_event.setAccessibleName("Event")
-        self.top_model = widgets.badge("muted", "No model")
+    def _build_navigation(self):
+        nav = self.navigationInterface
+        nav.setMenuButtonVisible(False)
+        nav.setReturnButtonVisible(False)
+        nav.setExpandWidth(tokens.SIZE["sidebar"])
+        nav.setMinimumExpandWidth(SIDEBAR_COMPACT_BELOW)
+        nav.setAccessibleName("Sections")
+        nav.panel.scrollLayout.setSpacing(2)
+        self.nav_items: dict[int, NavItem] = {}
+        self.nav_headers: list[NavHeader] = []
+        self._nav_labels: dict[int, str] = {}
+        self._nav_tooltips: dict[int, str] = {}
+        self._nav_shortcuts: dict[int, str] = {}
+        self._nav_badges: dict[int, object] = {}
+        self._review_pending = 0
+        shortcut_number = 0
+        for key, text, icon in NAV_ENTRIES:
+            if key == "section":
+                header = NavHeader(text)
+                nav.addWidget(f"group-{text}", header, position=NavigationItemPosition.SCROLL)
+                self.nav_headers.append(header)
+                continue
+            item = NavItem(icon, text)
+            nav.addWidget(f"page-{key}", item, onClick=lambda *_, index=key: self._nav_clicked(index),
+                          position=NavigationItemPosition.SCROLL)
+            shortcut_number += 1
+            if shortcut_number <= 9:
+                self._nav_shortcuts[key] = f"Ctrl+{shortcut_number}"
+                shortcut = QShortcut(QKeySequence(self._nav_shortcuts[key]), self)
+                shortcut.activated.connect(lambda index=key: self._go_to_tab(index))
+            self._nav_tooltips[key] = f"{text} ({self._nav_shortcuts[key]})" if key in self._nav_shortcuts else text
+            # Fluent's own navigation tooltip shows only while the sidebar is compact; this one always shows, so
+            # the shortcut and "what unlocks it" can be read on the expanded sidebar too.
+            item.setToolTip(self._nav_tooltips[key])
+            item.installEventFilter(ToolTipFilter(item, tokens.DURATION_MS["tooltip"], ToolTipPosition.RIGHT))
+            self.nav_items[key] = item
+            self._nav_labels[key] = text
+        if self.width() >= SIDEBAR_COMPACT_BELOW:
+            nav.expand(useAni=False)
+
+    def _build_title_bar(self):
+        bar = self.titleBar
+        self.breadcrumb = BreadcrumbBar(bar)
+        self.breadcrumb.setObjectName("Breadcrumb")
+        self.breadcrumb.setAccessibleName("Location")
+        self.breadcrumb.currentItemChanged.connect(self._breadcrumb_clicked)
+        bar.add_left(self.breadcrumb, stretch=1)
+        self.status_progress = ProgressBar(bar)
+        self.status_progress.setRange(0, 100)
+        self.status_progress.setFixedSize(140, tokens.SIZE["progress_inline"])
+        self.status_progress.setAccessibleName("Processing progress")
+        self.status_progress.hide()
+        self.top_model = TitlePill(clickable=True)
         self.top_model.setAccessibleName("Detector model")
-        self.top_scout = widgets.badge("muted", "Local only")
-        self.top_scout.setToolTip("Syncing with Scout is not available in this build; everything stays on this computer.")
-        self.top_search = QLineEdit(); self.top_search.setPlaceholderText("Search projects")
-        self.top_search.setAccessibleName("Search projects"); self.top_search.setFixedWidth(220)
+        self.top_model.clicked.connect(lambda: self._go_to_tab(MODELS_TAB))
+        self.top_scout = TitlePill("Local only", icon=VisionIcon.LOCK)
+        self.top_scout.setAccessibleName("Local only")
+        self.top_scout.setToolTip("Nothing leaves this computer")
+        self.top_search = SearchLineEdit()
+        self.top_search.setPlaceholderText("Search projects")
+        self.top_search.setAccessibleName("Search projects")
+        self.top_search.setFixedWidth(240)
         self.top_search.setClearButtonEnabled(True)
+        self.top_search_hint = QLabel("Ctrl K", self.top_search)
+        self.top_search_hint.setObjectName("SearchHint")
+        self.top_search.hBoxLayout.insertWidget(0, self.top_search_hint, 0, Qt.AlignmentFlag.AlignVCenter)
+        self.top_search.textChanged.connect(lambda text: self.top_search_hint.setVisible(not text))
         self.top_search.returnPressed.connect(self._search_projects)
-        settings_btn = widgets.button("Settings", tooltip="Settings (Ctrl+,)", on_click=self.open_settings)
-        rules_btn = widgets.button("Rules", tooltip="BIOBUZZ rules", on_click=lambda: self._go_to_tab(RULES_TAB))
-        help_btn = widgets.button("?", tooltip="Keyboard shortcuts (? or F1)", on_click=self.show_shortcuts)
-        help_btn.setAccessibleName("Keyboard shortcuts")
-        layout.addWidget(self.top_project); layout.addSpacing(8); layout.addWidget(self.top_event, 1)
-        for widget in (self.top_model, self.top_scout, self.top_search, settings_btn, rules_btn, help_btn):
-            layout.addWidget(widget)
-        return bar
+        self.top_search.searchSignal.connect(lambda *_: self._search_projects())
+        self.settings_btn = TransparentToolButton(VisionIcon.SETTINGS)
+        self.settings_btn.setToolTip("Settings (Ctrl+,)")
+        self.settings_btn.setAccessibleName("Settings")
+        self.settings_btn.clicked.connect(self.open_settings)
+        for widget in (self.top_model, self.top_scout, self.settings_btn):
+            widget.installEventFilter(ToolTipFilter(widget, tokens.DURATION_MS["tooltip"], ToolTipPosition.BOTTOM))
+        for widget in (self.status_progress, self.top_model, self.top_scout, self.top_search, self.settings_btn):
+            bar.add_right(widget)
+
+    def _style_shell(self):
+        """Re-read the palette into the shell: window background, sidebar, title bar, badges, search hint."""
+        t = self._tokens
+        # Fluent paints the window in its light or its dark colour, and Dark and Dim are both Fluent's dark theme:
+        # the dark colour is the active dark palette's bg (Dark's while Light is showing).
+        dark = t if t.name != "light" else tokens.DARK
+        self.setCustomBackgroundColor(QColor(tokens.LIGHT.bg), QColor(dark.bg))
+        panel_qss = (f"NavigationPanel[menu=false] {{ background-color: {t.surface_1}; border: none;"
+                     f" border-right: 1px solid {t.line}; border-radius: 0px; }}\n"
+                     f"NavigationPanel[menu=true] {{ background-color: {t.surface_2}; border: 1px solid {t.line_strong};"
+                     f" border-left: none; border-radius: 0px; border-top-right-radius: 12px;"
+                     f" border-bottom-right-radius: 12px; }}")
+        setCustomStyleSheet(self.navigationInterface.panel, panel_qss, panel_qss)
+        self.titleBar.refresh()
+        self.breadcrumb.setFont(ui_theme.body())
+        self.top_search_hint.setFont(ui_theme.code())
+        self.top_search_hint.setStyleSheet(f"color: {t.text_faint}; background: transparent; padding: 0 4px;")
+        # The search field per "Inputs": 32px, surface_3, 1px line_strong, 6px radius, 10px side padding, a 1px
+        # accent edge on focus. Its search button keeps Fluent's look, not the app's outlined QToolButton rule.
+        search_qss = (
+            f"LineEdit, LineEdit:hover, LineEdit:disabled {{ background-color: {t.surface_3}; color: {t.text};"
+            f" border: 1px solid {t.line_strong}; border-radius: 6px; padding: 0px 4px 0px 10px; min-height: 0px; }}\n"
+            f"LineEdit:focus {{ background-color: {t.surface_3}; border: 1px solid {t.accent}; }}\n"
+            f"QToolButton#lineEditButton {{ border: none; padding: 0px; min-height: 0px; }}")
+        setCustomStyleSheet(self.top_search, search_qss, search_qss)
+        self.top_search.setFixedHeight(tokens.SIZE["control"])
+        for item in self.nav_items.values():
+            item.setFont(ui_theme.body())
+            item.update()
+        for header in self.nav_headers:
+            header.setFont(ui_theme.caption())
+            header.update()
+        for badge in self._nav_badges.values():
+            style_count_badge(badge, badge.property("tone"))
+        for pill in (self.top_model, self.top_scout):
+            pill.set_content(pill.label(), pill.value(), pill.dot())
+        self.navigationInterface.setIndicatorAnimationEnabled(not theme.reduces_motion(self._motion))
+        self.update()
+
+    # ----- Shell: toasts, breadcrumb, sidebar state -----
+
+    def notify(self, text: str, tone: str = "info"):
+        """Tell the user something that used to go to the status bar: a toast at the bottom right.
+
+        Success and information hide after 4 s; an error stays until it is dismissed (docs/DESIGN.md "toasts").
+        The newest message replaces the previous one, so step-by-step instructions don't pile up."""
+        self.last_message = text
+        if not self.isVisible():
+            return
+        if self._toast is not None:
+            try:
+                self._toast.close()
+            except RuntimeError:  # already closed and deleted
+                pass
+        make = {"success": InfoBar.success, "danger": InfoBar.error, "pending": InfoBar.warning}.get(tone, InfoBar.info)
+        self._toast = make(title="", content=text, orient=Qt.Orientation.Horizontal, isClosable=True,
+                           position=InfoBarPosition.BOTTOM_RIGHT, duration=-1 if tone == "danger" else 4000,
+                           parent=self)
+
+    def focus_search(self):
+        self.top_search.setFocus(Qt.FocusReason.ShortcutFocusReason)
+        self.top_search.selectAll()
+
+    def _refresh_breadcrumb(self):
+        """Project › Match › Page. With no project open the first part says so (the status bar used to)."""
+        bar = self.breadcrumb
+        bar.blockSignals(True)
+        try:
+            bar.clear()
+            bar.addItem("project", self._project_name or "No project open")
+            if self.video_path is not None:
+                bar.addItem("match", self.video_path.stem)
+            bar.addItem("page", self.page_title.text())
+        finally:
+            bar.blockSignals(False)
+        bar.updateGeometry()
+        project = bar.item("project")
+        if project is not None:
+            project.setToolTip(self._breadcrumb_tooltip)
+
+    def breadcrumb_parts(self) -> list[str]:
+        return [item.text for item in self.breadcrumb.items]
+
+    def _breadcrumb_clicked(self, route_key: str):
+        """The project part opens the current project's page, the match part its setup page."""
+        if route_key == "project":
+            self._go_to_tab(0 if self.db is not None else HOME_TAB)
+        elif route_key == "match":
+            self._go_to_tab(1)
+        self._refresh_breadcrumb()  # clicking a part drops the parts after it; put them back
+
+    def _show_processing(self, active: bool):
+        """The title bar's inline progress bar and the neutral count pill on Set up and process."""
+        self.status_progress.setVisible(active)
+        self._set_nav_badge(1, "1" if active else None, "neutral")
+
+    def _set_nav_badge(self, key: int, text: str | None, tone: str):
+        badge = self._nav_badges.pop(key, None)
+        if badge is not None:
+            badge.hide()
+            badge.deleteLater()
+        if text:
+            self._nav_badges[key] = count_badge(self.nav_items[key], text, tone)
+
+    def nav_badge_text(self, key: int) -> str | None:
+        badge = self._nav_badges.get(key)
+        return badge.text() if badge is not None else None
+
+    def current_nav_key(self) -> int | None:
+        item = self.navigationInterface.panel.currentItem()
+        return next((key for key, widget in self.nav_items.items() if widget is item), None)
 
     def _build_settings_dialog(self, page: QWidget) -> QDialog:
         dialog = QDialog(self); dialog.setWindowTitle("Settings"); dialog.setModal(True)
@@ -1139,6 +1305,7 @@ class MainWindow(QMainWindow):
         self._refresh_top_bar()
 
     def _refresh_top_bar(self):
+        """The title bar's model pill and the breadcrumb's project details (event, project file) tooltip."""
         details = None
         if self.db and self.project_id is not None:
             try:
@@ -1146,14 +1313,20 @@ class MainWindow(QMainWindow):
             except (sqlite3.Error, AttributeError, TypeError):
                 details = None
         details = details if isinstance(details, dict) else {}
-        self.top_project.setText(self._project_name or "No project open")
         event = " · ".join(str(part) for part in (details.get("event_name"), details.get("event_code"),
                                                   details.get("event_date")) if part)
-        self.top_event.setText(event)
-        model = details.get("model_name")
-        theme.set_badge(self.top_model, "accent" if model else "muted", f"Model {model}" if model else "No model")
         path = getattr(self.db, "path", None) if self.db else None
-        self.db_label.setText(Path(path).name if isinstance(path, (str, Path)) else "")
+        file_name = Path(path).name if isinstance(path, (str, Path)) else ""
+        self._breadcrumb_tooltip = "\n".join(part for part in (event, file_name) if part)
+        model = details.get("model_name")
+        if model:
+            self.top_model.set_content("Model", str(model), "success")
+            self.top_model.setToolTip(f"Detector model {model}. Open Models")
+        else:
+            self.top_model.set_content("No model", dot="review")
+            self.top_model.setToolTip("No detector model in this project. Open Models")
+        self.top_model.setAccessibleName(f"Detector model: {model}" if model else "Detector model: none")
+        self._refresh_breadcrumb()
 
     def _remember_project(self):
         """Add the open project to the library and record when it was opened."""
@@ -1325,49 +1498,44 @@ class MainWindow(QMainWindow):
         if self.tabs.isTabEnabled(index):
             self.tabs.setCurrentIndex(index)
 
-    def _nav_selected(self, current, previous):
-        if current is None: return
-        index = current.data(Qt.ItemDataRole.UserRole)
-        if index is None: return
-        if self.tabs.isTabEnabled(int(index)):
-            self.tabs.setCurrentIndex(int(index))
-        else:
-            self._sync_nav()
+    def _nav_clicked(self, index: int):
+        if self.tabs.isTabEnabled(index):
+            self.tabs.setCurrentIndex(index)
+        self._sync_selection()  # a refused page leaves the current page's row selected
+
+    def _sync_selection(self):
+        index = self.tabs.currentIndex()
+        # A page without its own sidebar entry highlights its parent (the wizard and the project belong to Projects).
+        key = index if index in self.nav_items else NAV_PARENTS.get(index)
+        if key is not None:
+            self.navigationInterface.setCurrentItem(f"page-{key}")
 
     def _tab_changed(self, index: int):
-        # A page without its own sidebar entry highlights its parent (the wizard belongs to Projects).
-        row = self._nav_rows.get(index, self._nav_rows.get(NAV_PARENTS.get(index)))
-        if self.nav.currentRow() != (row if row is not None else -1):
-            self.nav.blockSignals(True)
-            if row is None:
-                self.nav.setCurrentRow(-1)
-            else:
-                self.nav.setCurrentRow(row)
-            self.nav.blockSignals(False)
-        self.page_title.setText(self._nav_labels.get(index, self.tabs.tabText(index)))
+        self._sync_selection()
+        self.page_title.setText(self._nav_labels.get(index, PAGE_TITLES.get(index, self.tabs.tabText(index))))
+        self._refresh_breadcrumb()
 
     def _sync_nav(self):
         """Mirror tab availability and the current tab in the sidebar."""
-        for index, row in self._nav_rows.items():
-            item = self.nav.item(row)
-            flags = Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsEnabled if self.tabs.isTabEnabled(index) else Qt.ItemFlag.NoItemFlags
-            item.setFlags(flags)
+        for index, item in self.nav_items.items():
+            item.setEnabled(self.tabs.isTabEnabled(index))
             item.setToolTip(self._nav_tooltip(index))
         self._tab_changed(self.tabs.currentIndex())
 
     def _nav_tooltip(self, index: int) -> str:
-        if index in (2, 3, 4, 5, 6) and not self.tabs.isTabEnabled(index):
+        if index in RESULT_TABS and not self.tabs.isTabEnabled(index):
             return f"{self._nav_labels[index]}: process the video to see results"
         if index == 3 and self._review_pending:
             return f"Review queue: {self._review_pending} event(s) need review ({self._nav_shortcuts[3]})"
         return self._nav_tooltips[index]
 
     def _set_review_badge(self, flagged: int):
-        item = self.nav.item(self._nav_rows[3])
-        item.setText(f"Review queue  ({flagged})" if flagged else "Review queue")
+        """The review count is an amber pill on a normal row; the row's label never changes colour."""
         self._review_pending = flagged
+        item = self.nav_items[3]
         item.setToolTip(self._nav_tooltip(3))
-        item.setForeground(QColor(self._tokens.review_text) if flagged else QColor(self._tokens.text))
+        item.setAccessibleName(f"Review queue, {flagged} waiting" if flagged else "Review queue")
+        self._set_nav_badge(3, str(flagged) if flagged else None, "review")
 
     def theme_changed(self, *_):
         mode = self.theme_combo.currentData()
@@ -1403,8 +1571,7 @@ class MainWindow(QMainWindow):
                     self._paint_event_row(table, row, item.data(EVENT_STATUS_ROLE), item.data(EVENT_CONFIDENCE_ROLE))
         flagged = sum(1 for event in self.events if event["status"] == "flagged")
         self._set_review_badge(flagged)
-        for item in self._nav_sections:
-            item.setFont(ui_theme.label())
+        self._style_shell()
 
     def _paint_event_row(self, table: QTableWidget, row: int, status, confidence):
         """Tint a review or timeline row so pending and low-confidence events stand out."""
@@ -1424,7 +1591,7 @@ class MainWindow(QMainWindow):
         self.progress_label.setText(text)
 
     def _refresh_workflow(self):
-        """Update the setup steps, the page context line and the status bar context."""
+        """Update the setup steps, the page context line and the breadcrumb."""
         status = None
         if self.db and self.video_id is not None:
             # This only updates labels and runs on error paths too (a failed
@@ -1449,7 +1616,7 @@ class MainWindow(QMainWindow):
         if self.video_path is not None:
             parts.append(self.video_path.name)
         self.page_context.setText("  ·  ".join(parts))
-        self.context_label.setText("  ·  ".join(parts))
+        self._refresh_breadcrumb()
 
     def project_dir(self) -> Path | None:
         return self.db.path.parent if self.db else None
@@ -1680,7 +1847,7 @@ class MainWindow(QMainWindow):
                     "confidence": self.confidence_spin.value(), "sample_fps": int(self.sample_rate.currentText()),
                     "tracking_mode": self.tracking_mode.currentData()}
         (folder / "settings.json").write_text(json.dumps(settings, indent=2), encoding="utf-8")
-        self.statusBar().showMessage("Settings saved in this project.")
+        self.notify("Settings saved in this project.")
 
     def browse_model(self):
         path, _ = QFileDialog.getOpenFileName(self, "Choose local YOLO11n ONNX model", "", "ONNX model (*.onnx)")
@@ -1743,14 +1910,14 @@ class MainWindow(QMainWindow):
         if self.video_id is None:
             QMessageBox.information(self, "Import a video", "Import or load a video before drawing zones."); return
         self._drawing_zone = True; self.field_map.draft = []; self.field_map.update()
-        self.statusBar().showMessage(f"Draw a {self.zone_type.currentText()} zone: click at least three vertices on the map, then double-click to finish.")
+        self.notify(f"Draw a {self.zone_type.currentText()} zone: click at least three vertices on the map, then double-click to finish.")
 
     def start_roi_drawing(self):
         if self.video_id is None:
             QMessageBox.information(self, "Import a video", "Import or load a video before drawing a scoring-element ROI."); return
         self._mode = "roi"; self.canvas.roi_points = []
         if hasattr(self.canvas, "_last_frame"): self.canvas.show_frame(self.canvas._last_frame)
-        self.statusBar().showMessage("Draw an image-space polygon around a HIVE CELL, FLOWER, or GARDEN; double-click to finish.")
+        self.notify("Draw an image-space polygon around a HIVE CELL, FLOWER, or GARDEN; double-click to finish.")
 
     def start_named_roi_drawing(self, name: str):
         if self.video_id is None:
@@ -1758,13 +1925,13 @@ class MainWindow(QMainWindow):
         self._mode = name; self.canvas.roi_points = []
         if hasattr(self.canvas, "_last_frame"): self.canvas.show_frame(self.canvas._last_frame)
         alliance = "red" if "red" in name else "blue"
-        self.statusBar().showMessage(f"On the final results screen, outline only the {alliance} score digits. Click at least three corners, then double-click to save.")
+        self.notify(f"On the final results screen, outline only the {alliance} score digits. Click at least three corners, then double-click to save.")
 
     def finish_roi(self):
         if self._mode not in {"roi", "scoreboard_red_roi", "scoreboard_blue_roi"}: return
         name = "goal_roi" if self._mode == "roi" else self._mode
         if len(self.canvas.roi_points) < 3:
-            self.statusBar().showMessage("The selected ROI needs at least three vertices."); return
+            self.notify("The selected ROI needs at least three vertices."); return
         self.zones[name] = {"type": name, "points": self.canvas.roi_points.copy()}
         self.canvas.named_rois[name] = self.canvas.roi_points.copy()
         if name not in [self.zone_remove_combo.itemText(i) for i in range(self.zone_remove_combo.count())]:
@@ -1773,7 +1940,7 @@ class MainWindow(QMainWindow):
         self._mode = None
         if hasattr(self.canvas, "_last_frame"): self.canvas.show_frame(self.canvas._last_frame)
         message = "Scoring-element ROI saved. Ball-count changes remain flagged for human review." if name == "goal_roi" else f"{name.replace('_', ' ').title()} saved for local multi-frame OCR."
-        self.statusBar().showMessage(message)
+        self.notify(message)
         self._refresh_workflow()
 
     def remove_selected_zone(self):
@@ -1795,7 +1962,7 @@ class MainWindow(QMainWindow):
     def finish_zone(self):
         if not self._drawing_zone: return
         if len(self.field_map.draft) < 3:
-            self.statusBar().showMessage("A zone needs at least three vertices."); return
+            self.notify("A zone needs at least three vertices."); return
         name, ok = QInputDialog.getText(self, "Name zone", f"Name this {self.zone_type.currentText()} zone")
         if not ok or not name.strip():
             self.field_map.draft = []; self.field_map.update(); self._drawing_zone = False; return
@@ -1809,7 +1976,7 @@ class MainWindow(QMainWindow):
         self.zone_remove_combo.addItem(clean_name)
         self.field_map.zones = self.zones; self.field_map.draft = []; self._drawing_zone = False
         self.db.save_calibration(self.video_id, self.corners, self.zones)
-        self.field_map.update(); self.statusBar().showMessage(f"Saved zone '{clean_name}'.")
+        self.field_map.update(); self.notify(f"Saved zone '{clean_name}'.")
         self._refresh_workflow()
 
     def reuse_calibration(self):
@@ -1834,7 +2001,7 @@ class MainWindow(QMainWindow):
         self.db.save_calibration(self.video_id, self.corners, self.zones)
         self.field_map.zones = self.zones; self.canvas.named_rois = {key: val.get("points", []) for key, val in self.zones.items() if key.endswith("_roi")}; self.canvas.roi_points = self.zones.get("goal_roi", {}).get("points", []); self.field_map.update()
         if hasattr(self.canvas, "_last_frame"): self.canvas.show_frame(self.canvas._last_frame)
-        self.statusBar().showMessage("Corners and user-drawn zones copied. Confirm they align with this camera view before processing.")
+        self.notify("Corners and user-drawn zones copied. Confirm they align with this camera view before processing.")
         self._refresh_workflow()
 
     def new_project(self):
@@ -1854,7 +2021,7 @@ class MainWindow(QMainWindow):
             self.reset_video_state()
             (Path(folder) / "run_logs").mkdir(exist_ok=True)
             self.load_settings()
-            self.statusBar().showMessage(f"Project ready: {name.strip()}")
+            self.notify(f"Project ready: {name.strip()}")
             self.refresh_home()
             self._remember_project()
         except Exception as exc:
@@ -1894,7 +2061,7 @@ class MainWindow(QMainWindow):
             self.reset_video_state()
             self.load_settings()
             (self.project_dir() / "run_logs").mkdir(exist_ok=True)
-            self.statusBar().showMessage(f"Project opened: {project['name']}")
+            self.notify(f"Project opened: {project['name']}")
             self.refresh_home()
         except Exception as exc:
             self.db = None
@@ -2029,7 +2196,7 @@ class MainWindow(QMainWindow):
         message = f"{path.name}: {metadata['width']}×{metadata['height']}, {metadata['fps']:.2f} fps, {self.duration:.1f} s"
         if video_warnings: message += " — warning: " + " ".join(video_warnings)
         self._show_status(message, "pending" if video_warnings else "info")
-        self.statusBar().showMessage("Video imported. Select the field corners in this order: top-left, top-right, bottom-right, bottom-left.")
+        self.notify("Video imported. Select the field corners in this order: top-left, top-right, bottom-right, bottom-left.")
         self.refresh_home()
 
     def load_saved_video(self):
@@ -2119,14 +2286,14 @@ class MainWindow(QMainWindow):
     def select_corner(self):
         if self.video_path is None: return
         self._mode = "corner"
-        self.statusBar().showMessage(f"Click corner {len(self.corners) % 4 + 1} of 4 in order (top-left, top-right, bottom-right, bottom-left).")
+        self.notify(f"Click corner {len(self.corners) % 4 + 1} of 4 in order (top-left, top-right, bottom-right, bottom-left).")
 
     def seed_robot(self):
         if self.video_path is None: return
         if len(self.seed_points) >= 4:
             QMessageBox.information(self, "Robot limit", "Up to four robots can be seeded for a match."); return
         self._mode = "robot"
-        self.statusBar().showMessage("Click a robot near its ground-contact point to assign its team and alliance.")
+        self.notify("Click a robot near its ground-contact point to assign its team and alliance.")
 
     def canvas_click(self, x, y):
         if self._mode == "corner":
@@ -2216,7 +2383,7 @@ class MainWindow(QMainWindow):
         self._worker.done.connect(self._thread.quit); self._worker.failed.connect(self._thread.quit)
         self._processing_active = True
         self._show_status("Starting analysis…")
-        self.status_progress.setValue(0); self.status_progress.show()
+        self.status_progress.setValue(0); self._show_processing(True)
         self._refresh_workflow()
         try:
             self._thread.start()
@@ -2249,7 +2416,7 @@ class MainWindow(QMainWindow):
         self.process_btn.setEnabled(True)
         if self.capture: self.timer.start()
         self._processing_active = False
-        self.status_progress.hide()
+        self._show_processing(False)
         self._refresh_workflow()
 
     def _store_processing_results(self, rows):
@@ -2364,7 +2531,7 @@ class MainWindow(QMainWindow):
             QMessageBox.information(self, "Choose a robot", "Choose the attributed robot in Review before adding an event at the current video time."); return
         self.db.add_scoring_event(int(self.review_robot.currentData()), self.current_time)
         self.refresh_result_tables()
-        self.statusBar().showMessage(f"Added a flagged scoring candidate at {self.current_time:.2f}s. Classify it after reviewing the video.")
+        self.notify(f"Added a flagged scoring candidate at {self.current_time:.2f}s. Classify it after reviewing the video.")
 
     def review_selected(self, status: str):
         row = self.review_table.currentRow()
@@ -2728,11 +2895,11 @@ class MainWindow(QMainWindow):
         self.log_view.addItem(message)
         self.process_btn.setEnabled(True)
         self._processing_active = False
-        self.status_progress.hide()
+        self._show_processing(False)
         self._refresh_workflow()
 
     def cancel_process(self):
-        if self._worker: self._worker.cancel(); self.statusBar().showMessage("Cancelling after the current frame…")
+        if self._worker: self._worker.cancel(); self.notify("Cancelling after the current frame…")
 
     def seek(self, value):
         self.current_time = self.duration * value / 1000 if self.duration else 0
@@ -2781,7 +2948,7 @@ class MainWindow(QMainWindow):
                     if worker:
                         worker.done.connect(done_slot)
                         worker.failed.connect(failed_slot)
-                    self.statusBar().showMessage("Still cancelling processing; close again after it finishes.")
+                    self.notify("Still cancelling processing; close again after it finishes.")
                     event.ignore()
                     return
         if self.capture: self.capture.release()
