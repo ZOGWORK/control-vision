@@ -11,7 +11,8 @@ from PySide6.QtWidgets import (
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from control_vision.app import theme, widgets
+from control_vision.app import widgets
+from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app.media import FileCheck, FileChecker, SUPPORTED_TEXT, format_clock
 from control_vision.app.pages.wizard import YOUTUBE
 
@@ -39,15 +40,19 @@ def is_duplicate(check: FileCheck, known: list[tuple[str, float]]) -> bool:
     return any(name == other_name and abs(duration - other_duration) <= 0.5 for other_name, other_duration in known)
 
 
+# A Status column tone as the tokens.STATUS key the table delegate draws (an icon and the words in its colour).
+TONE_STATUS = {"info": "running", "danger": "failed", "muted": "cancelled", "success": "done", "pending": "needs_review"}
+
+
 def queue_status(item: QueuedFile, duplicate: bool) -> tuple[str, str]:
-    """(text, tone) for the Status column; colour always comes with words."""
+    """(text, tone) for the Status column; colour always comes with words (and, in the table, an icon)."""
     check = item.check
     if check is None:
-        return "◐ Checking…", "info"
+        return "Checking…", "info"
     if check.error:
-        return f"✕ {check.error}", "danger"
+        return str(check.error), "danger"
     if duplicate and not item.import_anyway:
-        return "○ Duplicate — skipped (Import anyway to keep it)", "muted"
+        return "Duplicate — skipped (Import anyway to keep it)", "muted"
     notes = []
     if check.long:
         notes.append("Long video — split after import")
@@ -55,10 +60,9 @@ def queue_status(item: QueuedFile, duplicate: bool) -> tuple[str, str]:
         notes.append("Vertical — field may be cropped")
     if check.audio is False:
         notes.append("No audio, OK")
-    prefix = "⚑ " if check.long or check.vertical or check.warnings else "✓ Ready"
-    if prefix == "✓ Ready":
-        return prefix + (f" · {notes[0]}" if notes else ""), "success"
-    return prefix + " · ".join(notes or ["Ready, with warnings"]), "pending"
+    if not (check.long or check.vertical or check.warnings):
+        return "Ready" + (f" · {notes[0]}" if notes else ""), "success"
+    return " · ".join(notes or ["Ready, with warnings"]), "pending"
 
 
 def size_text(size: int | None) -> str:
@@ -107,7 +111,7 @@ class ImportPage(QWidget):
         hint.addWidget(widgets.label(f"{SUPPORTED_TEXT}. Videos stay where they are; the project stores their paths.",
                                      role="muted"))
         drop_layout.addLayout(hint, 1)
-        self.browse_btn = widgets.button("Browse…", "primary", on_click=self.browse)
+        self.browse_btn = widgets.button("Browse…", on_click=self.browse)
         drop_layout.addWidget(self.browse_btn)
         self.youtube = QLineEdit(); self.youtube.setPlaceholderText("Or paste a YouTube link")
         self.youtube.setAccessibleName("YouTube link"); self.youtube.setFixedWidth(260)
@@ -175,6 +179,8 @@ class ImportPage(QWidget):
             header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             header.setMinimumSectionSize(60)
+            style_table(table)
+            table.verticalHeader().setDefaultSectionSize(40)  # rows hold a camera-view combo and a match field
         # Queue: the file name and its status share the spare width; status text is in a tooltip too.
         queue_header = self.table.horizontalHeader()
         queue_header.setSectionResizeMode(8, QHeaderView.ResizeMode.Stretch)
@@ -221,15 +227,15 @@ class ImportPage(QWidget):
         for index, row in enumerate(rows):
             path = Path(row["path"])
             if not path.is_file():
-                status, tone = "✕ File missing", "danger"
+                status, key = "File missing", "failed"
             elif row["analysis_status"] == "ready":
-                status, tone = "✓ Processed", "success"
+                status, key = "Processed", "done"
             elif not row["calibrated"]:
-                status, tone = "⚑ Needs calibration", "pending"
+                status, key = "Needs calibration", "needs_review"
             elif not row["robot_count"]:
-                status, tone = "⚑ Needs robot identities", "pending"
+                status, key = "Needs robot identities", "needs_review"
             else:
-                status, tone = "○ Ready to process", "muted"
+                status, key = "Ready to process", "queued"
             cells = (path.name, row["match_number"] or "—", format_clock(row["duration_s"] or 0),
                      f"{row['width']}x{row['height']}", None, None, status)
             for column, text in enumerate(cells):
@@ -241,15 +247,13 @@ class ImportPage(QWidget):
                 if column == 0:
                     item.setToolTip(str(path))
                 if column == 6:
-                    item.setForeground(_tone_brush(tone))
+                    item.setData(STATUS_ROLE, key)
                 table.setItem(index, column, item)
-            holdout = QTableWidgetItem("⚑ Holdout" if row["is_holdout"] else "")
+            holdout = QTableWidgetItem("Holdout" if row["is_holdout"] else "")
             holdout.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable)
             holdout.setCheckState(Qt.CheckState.Checked if row["is_holdout"] else Qt.CheckState.Unchecked)
             holdout.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
             holdout.setToolTip("Holdout videos are kept out of training and used to measure accuracy.")
-            if row["is_holdout"]:
-                holdout.setForeground(_tone_brush("pending"))
             table.setItem(index, 5, holdout)
             video_id = int(row["id"])
             combo = cell_widget(table, index, 4, f"video:{video_id}",
@@ -350,7 +354,7 @@ class ImportPage(QWidget):
                     cell.setToolTip(str(item.path))
                 table.setItem(row, column, cell)
             status_item = QTableWidgetItem(status)
-            status_item.setForeground(_tone_brush(tone))
+            status_item.setData(STATUS_ROLE, TONE_STATUS.get(tone, "queued"))
             status_item.setToolTip("\n".join([status] + (list(check.warnings) if check is not None else [])))
             table.setItem(row, 8, status_item)
             key = str(item.path.resolve())
@@ -483,7 +487,7 @@ class ImportPage(QWidget):
         self.youtube_status.show()
         if not YOUTUBE.match(link):
             self.youtube_status.set_tone("danger")
-            self.youtube_status.setText("✕ That link did not load, check it and try again")
+            self.youtube_status.setText("That link did not load. Check it and try again.")
             return
         self.youtube_status.set_tone("pending")
         self.youtube_status.setText(f"⚠ {link}\nDownloading from YouTube is not available in this build, and nothing "
@@ -538,12 +542,3 @@ def set_combo_value(combo: QComboBox, value: str) -> None:
         combo.blockSignals(True)
         combo.setCurrentIndex(index)
         combo.blockSignals(False)
-
-
-def _tone_brush(tone: str):
-    from PySide6.QtGui import QBrush, QColor
-    from PySide6.QtWidgets import QApplication
-    tokens = theme.resolve_tokens(QApplication.instance().property("control_vision_theme") or theme.DEFAULT_MODE)
-    colour = {"success": tokens.success_text, "pending": tokens.review_text, "danger": tokens.danger_text,
-              "muted": tokens.text_muted}.get(tone, tokens.text)
-    return QBrush(QColor(colour))

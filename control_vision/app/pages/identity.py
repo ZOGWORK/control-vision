@@ -118,7 +118,7 @@ class IdentityCanvas(FrameView):
             painter.setPen(QPen(QColor(colour), 3))
             painter.setBrush(QColor(0, 0, 0, 140))
             painter.drawEllipse(point, 14, 14)
-            painter.setPen(QColor("#FFFFFF"))
+            painter.setPen(QColor(colours.text))
             painter.drawText(QRectF(point.x() - 14, point.y() - 14, 28, 28), Qt.AlignmentFlag.AlignCenter, str(index + 1))
             label = f"{entry.team or '?'}"
             painter.drawText(QRectF(point.x() + 18, point.y() - 10, 120, 20), Qt.AlignmentFlag.AlignLeft, label)

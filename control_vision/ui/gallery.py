@@ -259,6 +259,17 @@ class Gallery(QWidget):
         card.body.setContentsMargins(0, 0, 0, 0)
         card.body.addWidget(view)
         self.table_view = view
+        # The stage list (docs/DESIGN.md "Progress", Stages): one of each state.
+        stages = c.StageList()
+        stages.set_stages([("Read video and settings", "done", "0:04"), ("Detect and track", "current", "64%"),
+                           ("Count cycles and propose events", "pending", None),
+                           ("Read the final scoreboard", "failed", "0:12")])
+        holder = QWidget()
+        holder_layout = QVBoxLayout(holder)
+        holder_layout.setContentsMargins(16, 8, 16, 12)
+        holder_layout.addWidget(stages)
+        card.body.addWidget(holder)
+        self.stage_list = stages
         return card
 
     def _callouts(self) -> QWidget:

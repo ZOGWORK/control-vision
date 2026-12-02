@@ -948,6 +948,79 @@ def toast(parent: QWidget, text: str, tone: str = "info", *, title: str = "") ->
     return bar
 
 
+# ---- Progress stages -------------------------------------------------------------------------------------------------
+# state: (icon, icon colour, name colour, name weight)
+_STAGE_LOOK = {
+    "done": (VisionIcon.CHECK, "success", "text", None),
+    "current": (VisionIcon.LOADER_CIRCLE, "accent", "text", 500),
+    "pending": (VisionIcon.CIRCLE, "text_faint", "text_muted", None),
+    "failed": (VisionIcon.CIRCLE_ALERT, "danger", "danger_text", 500),
+}
+STAGE_STATES = tuple(_STAGE_LOOK)
+
+
+class StageList(QWidget):
+    """The stages of a run (docs/DESIGN.md "Progress", Stages): done (green check), current (accent spinner, text 500,
+    its %), pending (faint circle), failed (danger). Each row has its duration or value right-aligned, tabular, faint.
+    ``set_stages([(name, state, detail), ...])`` replaces the rows; a hairline separates them."""
+
+    ROW = tokens.SIZE["row"]
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
+        self._rows: list[QWidget] = []
+        self._stages: list[tuple[str, str, str]] = []
+        self.setAccessibleName("Stages")
+
+    def stages(self) -> list[tuple[str, str, str]]:
+        return list(self._stages)
+
+    def set_stages(self, stages) -> None:
+        stages = [(str(name), state if state in _STAGE_LOOK else "pending", str(detail or MISSING))
+                  for name, state, detail in stages]
+        if stages == self._stages:
+            return
+        self._stages = stages
+        while len(self._rows) < len(stages):
+            row = QWidget(self)
+            row.setFixedHeight(self.ROW)
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(10)
+            row.glyph = Glyph(VisionIcon.CIRCLE, 14, "text_faint")
+            row.name = TokenLabel("", "body", "text")
+            row.detail = TokenLabel("", "number", "text_faint")
+            row.detail.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(row.glyph, 0, Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(row.name, 1)
+            line.addWidget(row.detail)
+            self._layout.addWidget(row)
+            self._rows.append(row)
+        for row, (name, state, detail) in zip(self._rows, stages):
+            icon, icon_colour, colour, weight = _STAGE_LOOK[state]
+            row.glyph.set_icon(icon, icon_colour)
+            row.name._weight = weight
+            row.name.restyle()
+            row.name.set_colour(colour)
+            row.name.setText(name)
+            row.detail.setText(detail)
+            row.setAccessibleName(f"{name}: {state}, {detail}")
+            row.show()
+        for row in self._rows[len(stages):]:
+            row.hide()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(QPen(qcolor(theme.TOKENS.line), 1))
+        visible = [row for row in self._rows if not row.isHidden()]
+        for row in visible[:-1]:
+            y = row.geometry().bottom() + 0.5
+            painter.drawLine(QPointF(0, y), QPointF(self.width(), y))
+
+
 # ---- Page pieces -----------------------------------------------------------------------------------------------------
 def page_header(title: str, subtitle: str = "") -> QWidget:
     """Page title (page_title role) with one muted sentence of context."""

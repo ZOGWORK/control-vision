@@ -9,6 +9,8 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollArea, QVBox
 
 from control_vision.app import widgets
 from control_vision.app.library import PROJECT_STATUSES, HomeStats, ModelVersion, ProjectSummary
+from control_vision.ui.components import Glyph, make_button
+from control_vision.ui.icons import VisionIcon
 
 
 def greeting_line(today: datetime, stats: HomeStats) -> str:
@@ -16,6 +18,11 @@ def greeting_line(today: datetime, stats: HomeStats) -> str:
     day = f"{today:%A}, {today:%b} {today.day}"
     projects = f"{stats.projects} project" + ("" if stats.projects == 1 else "s")
     return f"{day} — {projects}, {stats.ready_to_review} ready to review"
+
+
+def has_stats(stats: HomeStats) -> bool:
+    """Whether there is anything to count yet. The KPI row is never a row of zeros (docs/DESIGN.md "KPI tiles")."""
+    return bool(stats.matches_analysed or stats.cycles or stats.hours_processed)
 
 
 def model_stat(model: ModelVersion | None) -> tuple[str, str]:
@@ -90,31 +97,41 @@ class HomePage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(16)
 
+        # One primary (New project, rightmost) and one outline (Import video). While there are no projects the
+        # empty-state card carries New project, so the header's is hidden: one primary per page.
         top = QHBoxLayout()
+        top.setSpacing(8)
         self.greeting = widgets.label("", role="title")
         self.greeting.setAccessibleName("Today")
         top.addWidget(self.greeting, 1)
-        self.new_btn = widgets.button("+ New project", "primary", on_click=self.new_project.emit)
-        self.import_btn = widgets.button("Import video", on_click=self.import_video.emit)
-        self.resume_btn = widgets.button("Resume last project", on_click=self.resume.emit)
-        for control in (self.new_btn, self.import_btn, self.resume_btn):
+        self.import_btn = make_button("Import video", "outline", icon=VisionIcon.FILE_VIDEO)
+        self.import_btn.clicked.connect(lambda *_: self.import_video.emit())
+        self.new_btn = make_button("New project", "primary", icon=VisionIcon.PLUS)
+        self.new_btn.clicked.connect(lambda *_: self.new_project.emit())
+        for control in (self.import_btn, self.new_btn):
             top.addWidget(control)
         outer.addLayout(top)
 
-        stats = QHBoxLayout()
-        stats.setSpacing(16)
-        self.stat_matches = widgets.StatCard("Matches analysed", "0", "Processed match videos")
-        self.stat_cycles = widgets.StatCard("Cycles counted", "0", "Zone-trip cycles in analysed matches")
-        self.stat_map = widgets.StatCard("Average mAP", "—", "No active model")
-        self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video")
+        # Shown only once there is something to count.
+        self.stats_row = QWidget()
+        stats = QHBoxLayout(self.stats_row)
+        stats.setContentsMargins(0, 0, 0, 0)
+        stats.setSpacing(12)
+        self.stat_matches = widgets.StatCard("Matches analysed", "0", "Processed match videos", VisionIcon.LIST_VIDEO)
+        self.stat_cycles = widgets.StatCard("Cycles counted", "0", "Zone-trip cycles in analysed matches",
+                                            VisionIcon.REPEAT)
+        self.stat_map = widgets.StatCard("Average mAP", "—", "No active model", VisionIcon.BOX)
+        self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video", VisionIcon.CLOCK)
         for card in (self.stat_matches, self.stat_cycles, self.stat_map, self.stat_hours):
             stats.addWidget(card, 1)
-        outer.addLayout(stats)
+        outer.addWidget(self.stats_row)
 
         self.activity = widgets.ClickableCard()
         self.activity.setAccessibleName("Open Processing")
         activity_layout = QHBoxLayout(self.activity)
         activity_layout.setContentsMargins(16, 10, 16, 10)
+        activity_layout.setSpacing(8)
+        activity_layout.addWidget(Glyph(VisionIcon.LOADER_CIRCLE, 16, "accent"))
         self.activity_text = widgets.label("", wrap=True)
         activity_layout.addWidget(self.activity_text, 1)
         activity_layout.addWidget(widgets.label("Open Processing ›", role="muted"))
@@ -124,6 +141,10 @@ class HomePage(QWidget):
 
         filters = QHBoxLayout()
         filters.addWidget(widgets.label("Recent projects", role="section"), 1)
+        # Reopening the last project is a plain action on the recent-projects row, not a third header button.
+        self.resume_btn = make_button("Resume last project", "plain", icon=VisionIcon.FOLDER_OPEN)
+        self.resume_btn.clicked.connect(lambda *_: self.resume.emit())
+        filters.addWidget(self.resume_btn)
         self.season_filter = QComboBox()
         self.season_filter.addItem("All seasons", None)
         self.season_filter.addItem("BIOBUZZ 2026-27", "BIOBUZZ 2026-27")
@@ -155,9 +176,9 @@ class HomePage(QWidget):
         outer.addWidget(scroll, 1)
 
         self.empty = widgets.EmptyState(
-            "No projects yet — Create your first project",
-            "Import a match video, calibrate the field, and Vision will count cycles.",
-            "+ New project", self.new_project.emit)
+            "No projects yet",
+            "A project holds the videos and calibration for one event.",
+            "New project", self.new_project.emit)
         outer.addWidget(self.empty, 1)
         self.no_match = widgets.label("No projects match that filter.", role="muted")
         self.no_match.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -175,8 +196,9 @@ class HomePage(QWidget):
                             f"{hours * 60:.0f} minutes of match video" if 0 < hours < 1 else "Of match video")
         resumable = last_project is not None and Path(last_project).is_file()
         widgets.disable_with_reason(self.resume_btn, resumable, "No recent project")
+        self.stats_row.setVisible(has_stats(stats))
         if processing:
-            self.activity_text.setText(f"◐ {processing}")
+            self.activity_text.setText(processing)
         self.activity.setVisible(bool(processing))
         self._render()
 
@@ -210,6 +232,7 @@ class HomePage(QWidget):
             cards.append(card)
         self.grid.set_widgets(cards)
         self.empty.setVisible(not any_projects)
+        self.new_btn.setVisible(any_projects)
         self.scroll.setVisible(any_projects)
         self.no_match.setVisible(any_projects and not visible)
         self.season_filter.setEnabled(any_projects)

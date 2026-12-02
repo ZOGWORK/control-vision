@@ -5,13 +5,16 @@ import cv2
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
-from PySide6.QtWidgets import QApplication, QSizePolicy, QWidget
+from PySide6.QtWidgets import QSizePolicy, QWidget
 
-from control_vision.app import theme
+from control_vision.ui import tokens as design_tokens
 
 
 def tokens():
-    return theme.resolve_tokens(QApplication.instance().property("control_vision_theme") or theme.DEFAULT_MODE)
+    """The canvas colours. A frame canvas is video: black in every theme, so what is drawn on it (corners, zones,
+    robot markers, the loupe, placeholder text) takes Dark's colours in every theme (docs/DESIGN.md "The stray-hex
+    test": canvas colours come from ``tokens.DARK``)."""
+    return design_tokens.DARK
 
 
 def frame_pixmap(frame: np.ndarray) -> QPixmap:
@@ -76,7 +79,7 @@ class FrameView(QWidget):
         colours = tokens()
         painter.fillRect(self.rect(), QColor(colours.canvas))
         if self._pixmap is None:
-            painter.setPen(QColor("#FFFFFF"))
+            painter.setPen(QColor(colours.text))
             painter.drawText(self.rect(), Qt.AlignmentFlag.AlignCenter | Qt.TextFlag.TextWordWrap, self.placeholder)
             return
         painter.drawPixmap(self.frame_rect(), self._pixmap, QRectF(self._pixmap.rect()))

@@ -55,6 +55,8 @@ class VisionIcon(FluentIconBase, Enum):
     INFO = "info"
     INBOX = "inbox"
     PLUS = "plus"
+    PLAY = "play"
+    CIRCLE = "circle"
     CHEVRON_DOWN = "chevron-down"
     CHEVRON_UP = "chevron-up"
     CHEVRON_RIGHT = "chevron-right"

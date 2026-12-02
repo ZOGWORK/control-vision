@@ -320,7 +320,8 @@ def set_state(widget: QWidget, state: str | None) -> None:
     widget.style().polish(widget)
 
 
-STATUS_LABELS = {"flagged": "⚑ Needs review", "confirmed": "✓ Confirmed", "rejected": "✕ Rejected"}
+# Words only: tables draw the status's Lucide icon beside them (ui.table STATUS_ROLE), never a unicode glyph.
+STATUS_LABELS = {"flagged": "Needs review", "confirmed": "Confirmed", "rejected": "Rejected"}
 
 
 def status_label(status: str) -> str:
@@ -330,7 +331,7 @@ def status_label(status: str) -> str:
 
 def confidence_label(confidence: str) -> str:
     text = str(confidence)
-    return "⚑ low" if text == "low" else text
+    return "low, check it" if text == "low" else text
 
 
 def review_tint(t: Tokens) -> str:

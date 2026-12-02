@@ -13,15 +13,15 @@ from pathlib import Path
 
 import cv2
 import numpy as np
-from PySide6.QtCore import QObject, QSize, Qt, QThread, QTimer, Signal, QUrl
+from PySide6.QtCore import QObject, QRectF, QSize, Qt, QThread, QTimer, Signal, QUrl
 from PySide6.QtGui import QBrush, QColor, QFont, QImage, QKeySequence, QPainter, QPen, QPixmap, QPolygonF, QIcon, QShortcut
 from PySide6.QtCore import QPointF
 from PySide6.QtWidgets import (
-    QApplication, QComboBox, QDialog, QDialogButtonBox, QFileDialog, QFormLayout,
+    QApplication, QComboBox, QDialog, QFileDialog, QFormLayout,
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
-    QPushButton, QSlider, QSpinBox, QVBoxLayout, QWidget, QTabWidget,
+    QSlider, QSpinBox, QVBoxLayout, QWidget, QTabWidget,
     QTableWidget, QTableWidgetItem, QDoubleSpinBox, QInputDialog, QHeaderView, QListWidgetItem, QCheckBox, QTextBrowser,
-    QGroupBox, QFrame, QGridLayout, QScrollArea, QSplitter,
+    QFrame, QGridLayout, QScrollArea, QSplitter,
 )
 from qfluentwidgets import (
     FluentWindow, NavigationItemPosition, ProgressBar, SearchLineEdit,
@@ -45,10 +45,11 @@ from control_vision.app import theme
 from control_vision.ui import theme as ui_theme
 from control_vision.ui import tokens
 from control_vision.ui.icons import VisionIcon
-from control_vision.ui.components import Callout, Kbd, VisionIconButton, style_input, toast
+from control_vision.ui.components import (Callout, Kbd, StageList, TokenLabel, VisionCard, VisionIconButton, make_button,
+                                         style_input, toast)
 from control_vision.ui.shell import (NavHeader, NavItem, TitlePill, VisionBreadcrumbBar, VisionTitleBar, count_badge,
                                      style_count_badge)
-from control_vision.ui.table import style_table
+from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app import library as project_library
 from control_vision.app import widgets
 from control_vision.app.pages.home import HomePage
@@ -58,6 +59,9 @@ from control_vision.app.pages.import_page import ImportPage
 from control_vision.app.pages.splitter import SplitterPage
 from control_vision.app.pages.calibrate import CalibratePage
 from control_vision.app.pages.identity import IdentityPage
+from control_vision.app.pages.queue import ProcessingQueue, queue_rows
+from control_vision.app.pages.results import AllianceResult, MatchResults, MatchResultsPage, points_by_phase
+from control_vision.app.fieldmap import FieldMap, FieldMapPage
 
 # Review and timeline rows keep the stored status and confidence for re-tinting.
 EVENT_STATUS_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -65,40 +69,89 @@ EVENT_CONFIDENCE_ROLE = Qt.ItemDataRole.UserRole + 2
 
 
 class FrameCanvas(QLabel):
+    """The Processing queue's video frame. It is video, so it is black in every theme and its overlays take the
+    canvas colours (``tokens.DARK``): alliance red and blue, the accent for corners and a polygon being drawn, the
+    review amber for the scoring-element ROI."""
+
     clicked = Signal(int, int)
     finished = Signal()
 
     def __init__(self):
         super().__init__()
-        self.setMinimumSize(400, 225)
+        self.setMinimumSize(288, 162)
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.setStyleSheet("background:#111827;color:#cbd5e1;border:1px solid #334155")
+        # The label draws only the frame (or the placeholder); paintEvent puts the black 16:9 canvas under it.
+        self.setStyleSheet(f"background:transparent;color:{tokens.DARK.text_muted};border:none")
         self._frame_size = (0, 0)
         self.roi_points: list[list[float]] = []
         self.named_rois: dict[str, list[list[float]]] = {}
+        self.show_placeholder()
+
+    def show_placeholder(self, text: str = "Choose a match in the queue to see its first frame"):
+        self.clear()
+        self._frame_size = (0, 0)
+        self.setText(text)
+
+    def canvas_rect(self) -> QRectF:
+        """Where the black canvas is drawn: the frame's own size when there is one, else 16:9, centred."""
+        pixmap = self.pixmap()
+        if pixmap is not None and not pixmap.isNull():
+            width, height = pixmap.width() / pixmap.devicePixelRatio(), pixmap.height() / pixmap.devicePixelRatio()
+        else:
+            width = min(self.width(), self.height() * 16 / 9)
+            height = width * 9 / 16
+        return QRectF((self.width() - width) / 2, (self.height() - height) / 2, width, height)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(QColor(tokens.DARK.canvas))
+        radius = tokens.RADIUS["control"]
+        painter.drawRoundedRect(self.canvas_rect(), radius, radius)
+        painter.end()
+        super().paintEvent(event)
+
+    @staticmethod
+    def annotation_colour(index: int, label: str) -> str:
+        """A robot's alliance colour (its label ends "(red)" or "(blue)"); corners and other marks in the accent."""
+        canvas = tokens.DARK
+        if label.endswith("(red)"):
+            return canvas.red
+        if label.endswith("(blue)"):
+            return canvas.blue
+        return canvas.accent
+
+    @staticmethod
+    def roi_colour(name: str) -> str:
+        canvas = tokens.DARK
+        return {"goal_roi": canvas.review, "scoreboard_red_roi": canvas.red,
+                "scoreboard_blue_roi": canvas.blue}.get(name, canvas.text_muted)
 
     def show_frame(self, frame: np.ndarray, annotations: list[tuple[int, int, str]] | None = None):
         self._last_frame = frame.copy()
+        canvas = tokens.DARK
         rgb = cv2.cvtColor(frame, cv2.COLOR_BGR2RGB)
         h, w, channels = rgb.shape
         image = QImage(rgb.data, w, h, channels * w, QImage.Format.Format_RGB888).copy()
         pixmap = QPixmap.fromImage(image)
         painter = QPainter(pixmap)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         for index, (x, y, label) in enumerate(annotations or []):
-            color = QColor("#fb7185" if index % 2 == 0 else "#60a5fa")
+            color = QColor(self.annotation_colour(index, label))
             painter.setPen(QPen(color, 4))
             painter.drawEllipse(x - 7, y - 7, 14, 14)
+            painter.setPen(QColor(canvas.text))
             painter.drawText(x + 10, y, label)
-        roi_colors = {"goal_roi": "#facc15", "scoreboard_red_roi": "#fb7185", "scoreboard_blue_roi": "#60a5fa"}
         for name, points in self.named_rois.items():
             if len(points) < 3: continue
-            painter.setPen(QPen(QColor(roi_colors.get(name, "#c4b5fd")), 2))
+            painter.setPen(QPen(QColor(self.roi_colour(name)), 2))
             painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in points]))
         if len(self.roi_points) >= 3:
-            painter.setPen(QPen(QColor("#facc15"), 3))
+            painter.setPen(QPen(QColor(canvas.accent), 3))
             painter.drawPolygon(QPolygonF([QPointF(x, y) for x, y in self.roi_points]))
         elif self.roi_points:
-            painter.setPen(QPen(QColor("#facc15"), 3))
+            painter.setPen(QPen(QColor(canvas.accent), 3))
             for x, y in self.roi_points: painter.drawEllipse(int(x) - 4, int(y) - 4, 8, 8)
         painter.end()
         self._frame_size = (w, h)
@@ -114,71 +167,6 @@ class FrameCanvas(QLabel):
         y = (event.position().y() - y_pad) * self._frame_size[1] / pixmap.height()
         if 0 <= x < self._frame_size[0] and 0 <= y < self._frame_size[1]:
             self.clicked.emit(round(x), round(y))
-
-    def mouseDoubleClickEvent(self, event):
-        self.finished.emit()
-
-
-class FieldMap(QWidget):
-    clicked = Signal(float, float)
-    finished = Signal()
-
-    def __init__(self):
-        super().__init__()
-        self.setMinimumSize(280, 280)
-        self.tracks: dict[int, list[tuple[float, float, float]]] = {}
-        self.current_time = 0.0
-        self.zones: dict = {}
-        self.draft: list[list[float]] = []
-
-    def paintEvent(self, event):
-        painter = QPainter(self)
-        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-        rect = self.rect().adjusted(18, 18, -18, -18)
-        painter.fillRect(rect, QColor("#14532d"))
-        painter.setPen(QPen(QColor("#bbf7d0"), 2))
-        painter.drawRect(rect)
-        # The official field surface is six 24-inch tiles across, not a 3x3 grid.
-        for i in range(1, 6):
-            x, y = rect.left() + rect.width() * i / 6, rect.top() + rect.height() * i / 6
-            painter.drawLine(int(x), rect.top(), int(x), rect.bottom())
-            painter.drawLine(rect.left(), int(y), rect.right(), int(y))
-        for name, zone in self.zones.items():
-            if zone.get("type", "").endswith("_roi"): continue
-            points = zone.get("points", [])
-            if len(points) < 3: continue
-            polygon = QPolygonF([QPointF(rect.left() + x / 12 * rect.width(), rect.bottom() - y / 12 * rect.height()) for x, y in points])
-            zone_color = QColor("#fde047") if zone.get("type") == "scoring" else QColor("#c4b5fd")
-            painter.setPen(QPen(zone_color, 2)); painter.drawPolygon(polygon)
-            painter.drawText(polygon.boundingRect().topLeft(), name)
-        if len(self.draft) > 1:
-            draft_polygon = QPolygonF([QPointF(rect.left() + x / 12 * rect.width(), rect.bottom() - y / 12 * rect.height()) for x, y in self.draft])
-            painter.setPen(QPen(QColor("#facc15"), 2, Qt.PenStyle.DashLine)); painter.drawPolyline(draft_polygon)
-        colors = [QColor("#fb7185"), QColor("#60a5fa"), QColor("#fda4af"), QColor("#93c5fd")]
-        for index, points in self.tracks.items():
-            visible = [(t_s, x, y) for t_s, x, y in points if self.current_time - 8 <= t_s <= self.current_time and 0 <= x <= 12 and 0 <= y <= 12]
-            mapped = [(
-                rect.left() + x / 12 * rect.width(),
-                rect.bottom() - y / 12 * rect.height(),
-            ) for _, x, y in visible]
-            if len(mapped) < 1:
-                continue
-            painter.setPen(QPen(colors[index % len(colors)], 2))
-            for first, second in zip(mapped, mapped[1:]):
-                painter.drawLine(int(first[0]), int(first[1]), int(second[0]), int(second[1]))
-            painter.setBrush(colors[index % len(colors)])
-            painter.drawEllipse(int(mapped[-1][0]) - 5, int(mapped[-1][1]) - 5, 10, 10)
-
-    def _field_rect(self):
-        return self.rect().adjusted(18, 18, -18, -18)
-
-    def mousePressEvent(self, event):
-        rect = self._field_rect()
-        pos = event.position()
-        if rect.contains(int(pos.x()), int(pos.y())):
-            x = (pos.x() - rect.left()) / rect.width() * 12
-            y = (rect.bottom() - pos.y()) / rect.height() * 12
-            self.clicked.emit(x, y)
 
     def mouseDoubleClickEvent(self, event):
         self.finished.emit()
@@ -283,8 +271,11 @@ class IdentityDialog(QDialog):
         self.alliance = QComboBox(); self.alliance.addItems(["red", "blue"])
         form.addRow("Team number", self.team)
         form.addRow("Alliance", self.alliance)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
-        buttons.accepted.connect(self.accept); buttons.rejected.connect(self.reject)
+        buttons = QHBoxLayout(); buttons.addStretch(1)
+        self.cancel_btn = make_button("Cancel", "plain"); self.ok_btn = make_button("OK", "primary")
+        self.cancel_btn.clicked.connect(self.reject); self.ok_btn.clicked.connect(self.accept)
+        self.ok_btn.setDefault(True)
+        buttons.addWidget(self.cancel_btn); buttons.addWidget(self.ok_btn)
         form.addRow(buttons)
 
 
@@ -293,7 +284,7 @@ class PreviewDialog(QDialog):
         super().__init__(parent)
         self.setWindowTitle(f"Preview — {path.name}"); self.resize(800, 520)
         layout = QVBoxLayout(self); self.video = QVideoWidget(); layout.addWidget(self.video)
-        controls = QHBoxLayout(); self.play = QPushButton("Play / Pause"); self.time = QLabel("Ready")
+        controls = QHBoxLayout(); self.play = make_button("Play / Pause", "outline", icon=VisionIcon.PLAY); self.time = QLabel("Ready")
         controls.addWidget(self.play); controls.addWidget(self.time); layout.addLayout(controls)
         self.player = QMediaPlayer(self); self.audio = QAudioOutput(self)
         self.player.setAudioOutput(self.audio); self.player.setVideoOutput(self.video)
@@ -396,10 +387,12 @@ def workflow_steps(*, project_open: bool, video_name: str | None, corners: int, 
     return steps
 
 
-# Tab indices. 0-8 are the original pages; the pages from the UI report come after them.
+# Tab indices. 0-8 are the original pages; the pages from the UI report come after them, then phase 4's.
+QUEUE_TAB = 1
 SETTINGS_TAB, RULES_TAB = 7, 8
 HOME_TAB, PROJECTS_TAB, WIZARD_TAB, DATASETS_TAB, MODELS_TAB = 9, 10, 11, 12, 13
 IMPORT_TAB, SPLITTER_TAB, CALIBRATE_TAB, IDENTITY_TAB = 14, 15, 16, 17
+RESULTS_TAB, FIELD_MAP_TAB = 18, 19
 
 # The sidebar (docs/DESIGN.md "Sidebar navigation"): group headers, then (tab, label, Lucide icon). The first nine
 # pages get Ctrl+1..Ctrl+9 in this order. Settings opens from the title bar; the current project's page (tab 0) is
@@ -410,8 +403,9 @@ NAV_ENTRIES = (
     ("section", "Match setup", None), (IMPORT_TAB, "Import videos", VisionIcon.FILE_VIDEO),
     (SPLITTER_TAB, "Livestream splitter", VisionIcon.SCISSORS), (CALIBRATE_TAB, "Calibrate field", VisionIcon.SCAN),
     (IDENTITY_TAB, "Robots", VisionIcon.BOT),
-    ("section", "Match workflow", None), (1, "Set up and process", VisionIcon.LIST_VIDEO),
-    (3, "Review queue", VisionIcon.FLAG), (4, "Scoring timeline", VisionIcon.CHART_GANTT),
+    ("section", "Match workflow", None), (QUEUE_TAB, "Processing queue", VisionIcon.LIST_VIDEO),
+    (3, "Review queue", VisionIcon.FLAG), (RESULTS_TAB, "Match results", VisionIcon.TROPHY),
+    (4, "Scoring timeline", VisionIcon.CHART_GANTT), (FIELD_MAP_TAB, "Field map", VisionIcon.MAP),
     (2, "Cycles and stats", VisionIcon.REPEAT), (5, "Highlights", VisionIcon.CLAPPERBOARD),
     (6, "Score and export", VisionIcon.FILE_OUTPUT),
     ("section", "Training", None), (DATASETS_TAB, "Datasets", VisionIcon.DATABASE), (MODELS_TAB, "Models", VisionIcon.BOX),
@@ -421,10 +415,38 @@ NAV_ENTRIES = (
 # Pages with no sidebar row of their own highlight their parent's row and have their own page title.
 NAV_PARENTS = {WIZARD_TAB: PROJECTS_TAB, 0: PROJECTS_TAB}
 PAGE_TITLES = {0: "Current project", WIZARD_TAB: "New project", SETTINGS_TAB: "Settings"}
+# The page header's one sentence of context (docs/DESIGN.md "Page header"). The project and the match are in the
+# breadcrumb, so the sentence says what the page is for.
+PAGE_SENTENCES = {
+    0: "The open project's file and match videos.",
+    QUEUE_TAB: "Runs one match at a time on this computer. Set the selected match up, then process it.",
+    2: "Zone-trip cycles and movement for each robot in the loaded match.",
+    3: "Proposed events count toward the score only after you confirm them against the video.",
+    4: "Every proposed and reviewed event of the loaded match, in match time.",
+    5: "Short clips around each scoring event, to check and to share.",
+    6: "The official score, the referee's ruling and the export files for the loaded match.",
+    RULES_TAB: "The BIOBUZZ rules Control Vision scores by.",
+    PROJECTS_TAB: "Every project on this computer.",
+    IMPORT_TAB: "Add match videos to the open project.",
+    SPLITTER_TAB: "Cut a livestream into one video per match.",
+    CALIBRATE_TAB: "Click the four field corners so positions can be measured in feet.",
+    IDENTITY_TAB: "Say which robot is which before a match is processed.",
+    RESULTS_TAB: "Scored from video. The official score is shown beside ours, never mixed in.",
+    FIELD_MAP_TAB: "Where each robot went, from above, in the loaded match.",
+    DATASETS_TAB: "Training data for the detector.",
+    MODELS_TAB: "Detector model versions.",
+}
 # Below this window width the sidebar goes compact (48px, icons and tooltips only).
 SIDEBAR_COMPACT_BELOW = 1100
-# Results pages that stay unavailable until a video is processed.
-RESULT_TABS = (2, 3, 4, 5, 6)
+# The spec's minimum window (docs/DESIGN.md "Minimum window").
+MINIMUM_WINDOW = (1100, 700)
+# The setup checklist beside the match preview on the Processing queue.
+SETUP_WIDTH = 296
+# Results pages that stay unavailable until a video is processed. Match results stays open: it says what is
+# missing in the match's own words (UI skill rule 5).
+RESULT_TABS = (2, 3, 4, 5, 6, FIELD_MAP_TAB)
+# The stages of a processing run around the tracker's own stage (named by the tracker as it reports).
+STAGE_PREPARE, STAGE_SAVE = "Read video and settings", "Count cycles and propose events"
 
 SHORTCUTS = (
     ("Ctrl+1 … Ctrl+9", "Go to the first nine sidebar pages"),
@@ -442,12 +464,6 @@ def shortcuts_html() -> str:
     return f"<table>{rows}</table>"
 
 
-def _card() -> QFrame:
-    frame = QFrame()
-    frame.setProperty("card", True)
-    return frame
-
-
 def _label(text: str, role: str | None = None, tone: str | None = None, wrap: bool = False) -> QLabel:
     if tone:
         return Callout(text, tone, wrap=wrap)
@@ -458,20 +474,15 @@ def _label(text: str, role: str | None = None, tone: str | None = None, wrap: bo
     return label
 
 
-def _primary(button: QPushButton) -> QPushButton:
-    button.setProperty("variant", "primary")
-    return button
-
-
 class MainWindow(FluentWindow):
     def __init__(self):
         super().__init__()
         self._build_frame()
         self.setWindowTitle("Control Vision — Match analysis")
         self.resize(1360, 860)
-        # The expanded 232px sidebar, the setup steps and the minimum video and map widths fit in 1296 px. Phase 4
-        # rebuilds Set up and process and brings the minimum down to the spec's 1100 x 700.
-        self.setMinimumSize(1296, 800)
+        # The spec's 1100 x 700: the expanded 232px sidebar, the setup checklist and the minimum video and map widths
+        # fit (test_minimum_window_width_fits_every_panel); below 1100 the sidebar goes compact.
+        self.setMinimumSize(*MINIMUM_WINDOW)
         self.db: ProjectDatabase | None = None
         self.project_id = None
         self.video_id = None
@@ -505,107 +516,129 @@ class MainWindow(FluentWindow):
         self._toast = None
         self._breadcrumb_tooltip = ""
 
-        # Analysis: setup steps on the left in workflow order, video and map on the right.
-        root = QWidget(); root.setObjectName("Page"); layout = QHBoxLayout(root)
-        layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(16)
-        self.project_btn = _primary(QPushButton("&New project…"))
-        self.open_project_btn = QPushButton("&Open project")
-        self.video_btn = QPushButton("Import video")
-        self.load_video_btn = QPushButton("Load saved video")
-        self.corner_btn = QPushButton("Select 4 corners")
+        # Processing queue (tab 1): the project's matches on top; below, the selected match's setup checklist and
+        # its preview (video frame and field map). Processing runs one match at a time; its stages and run log are
+        # the checklist's last step. docs/DESIGN.md "Set up and process -> Processing queue".
+        self.project_btn = make_button("&New project…", "primary", icon=VisionIcon.PLUS)
+        self.open_project_btn = make_button("&Open project", "outline")
+        self.video_btn = make_button("Import video", "outline", size="sm")
+        self.load_video_btn = make_button("Load saved video", "outline", size="sm")
+        self.corner_btn = make_button("Select 4 corners", "outline", size="sm")
         self.corner_btn.setToolTip("Click the field corners in order: top-left, top-right, bottom-right, bottom-left.")
-        self.robot_btn = QPushButton("Seed a robot")
+        self.robot_btn = make_button("Seed a robot", "outline", size="sm")
         self.robot_btn.setToolTip("Click a robot near its ground-contact point, then enter its team and alliance.")
-        self.reuse_calibration_btn = QPushButton("Reuse calibration")
+        self.reuse_calibration_btn = make_button("Reuse calibration", "outline", size="sm")
         self.reuse_calibration_btn.setToolTip("Copy corners and zones from another video in this project.")
-        self.process_btn = _primary(QPushButton("Process match"))
-        self.cancel_btn = QPushButton("Cancel"); self.cancel_btn.setProperty("variant", "danger")
+        self.process_btn = make_button("Process match", "primary", icon=VisionIcon.PLAY)
+        self.process_btn.setToolTip("Process the selected match on this computer")
+        self.cancel_btn = make_button("Cancel", "plain")
+        self.cancel_btn.setToolTip("Stop processing after the current frame")
+        self.cancel_btn.hide()
+        self.add_videos_btn = make_button("Add videos", "outline", icon=VisionIcon.PLUS)
+        self.add_videos_btn.setToolTip("Add match videos to this project")
         self.sample_rate = QComboBox(); self.sample_rate.addItems(["5", "6", "7", "8", "9", "10"]); self.sample_rate.setCurrentText("8")
         self.sample_rate.setAccessibleName("Sample rate (frames per second)")
         self.zone_type = QComboBox(); self.zone_type.addItems(["scoring", "pickup", "park"])
         self.zone_type.setAccessibleName("Zone type")
-        self.zone_btn = QPushButton("Draw zone")
-        self.goal_roi_btn = QPushButton("Draw scoring-element ROI")
-        self.red_score_roi_btn = QPushButton("Red score ROI")
+        self.zone_btn = make_button("Draw zone", "outline", size="sm")
+        self.goal_roi_btn = make_button("Scoring-element ROI", "outline", size="sm")
+        self.goal_roi_btn.setToolTip("Draw an image-space polygon around a HIVE CELL, FLOWER or GARDEN on the frame.")
+        self.red_score_roi_btn = make_button("Red score ROI", "outline", size="sm")
         self.red_score_roi_btn.setToolTip("Set red scoreboard ROI: outline the red score digits on the final results screen.")
-        self.blue_score_roi_btn = QPushButton("Blue score ROI")
+        self.blue_score_roi_btn = make_button("Blue score ROI", "outline", size="sm")
         self.blue_score_roi_btn.setToolTip("Set blue scoreboard ROI: outline the blue score digits on the final results screen.")
         self.zone_remove_combo = QComboBox(); self.zone_remove_combo.setAccessibleName("Zone or ROI to remove")
-        self.zone_remove_btn = QPushButton("Remove")
+        self.zone_remove_btn = make_button("Remove", "danger", size="sm")
         self.zone_remove_btn.setToolTip("Remove the selected zone or ROI")
         self.zone_help = _label("Draw zones on the map; double-click to finish a polygon. Geometry is user supplied.",
                                 role="muted", wrap=True)
         self.zone_btn.setToolTip(self.zone_help.text())
         fps_label = QLabel("Sample &fps"); fps_label.setBuddy(self.sample_rate)
+        self.stage_list = StageList()
+        self.log_view = QListWidget(); self.log_view.setAccessibleName("Run log")
+        self.log_view.setWordWrap(True); self.log_view.setMinimumHeight(72)
+        self.log_view.setObjectName("RunLog")
+        self.log_view.setFont(ui_theme.code())
 
-        steps_page = QWidget(); steps_layout = QVBoxLayout(steps_page)
-        steps_layout.setContentsMargins(0, 0, 4, 0); steps_layout.setSpacing(8)
+        steps_page = QWidget(); steps_page.setObjectName("Page"); steps_layout = QVBoxLayout(steps_page)
+        steps_layout.setContentsMargins(0, 0, 8, 0); steps_layout.setSpacing(16)
         steps_layout.addWidget(self._step_card("video", 1, "Match video", [[self.video_btn, self.load_video_btn]]))
         steps_layout.addWidget(self._step_card("calibrate", 2, "Field calibration", [[self.corner_btn, self.reuse_calibration_btn]]))
         steps_layout.addWidget(self._step_card("zones", 3, "Zones and ROIs", [
             [self.zone_type, self.zone_btn], [self.goal_roi_btn], [self.red_score_roi_btn, self.blue_score_roi_btn],
-            [self.zone_remove_combo, self.zone_remove_btn]]))
+            [self.zone_remove_combo, self.zone_remove_btn], self.zone_help]))
         steps_layout.addWidget(self._step_card("robots", 4, "Robot identities", [[self.robot_btn]]))
-        steps_layout.addWidget(self._step_card("process", 5, "Process", [[fps_label, self.sample_rate, self.cancel_btn], [self.process_btn]]))
+        run_log_label = _label("Run log", role="muted")
+        self._process_step = self._step_card("process", 5, "Process", [[fps_label, self.sample_rate], self.stage_list,
+                                                                        run_log_label, self.log_view])
+        steps_layout.addWidget(self._process_step)
         steps_layout.addStretch(1)
-        steps_scroll = QScrollArea(); steps_scroll.setObjectName("PageScroll"); steps_scroll.setWidgetResizable(True)
-        steps_scroll.setWidget(steps_page); steps_scroll.setFixedWidth(312)
-        steps_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
-        layout.addWidget(steps_scroll)
+        self.steps_scroll = QScrollArea(); self.steps_scroll.setObjectName("PageScroll"); self.steps_scroll.setWidgetResizable(True)
+        self.steps_scroll.setWidget(steps_page); self.steps_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.steps_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.setup_card = VisionCard(title="Set up")
+        self.setup_card.setFixedWidth(SETUP_WIDTH)
+        self.setup_card.body.setContentsMargins(16, 12, 8, 12)
+        self.setup_card.body.addWidget(self.steps_scroll)
 
-        viewer = QVBoxLayout(); viewer.setSpacing(8)
-        self.canvas = FrameCanvas(); self.field_map = FieldMap()
+        self.canvas = FrameCanvas(); self.field_map = FieldMap(legend=True, minimum=176)
         self.canvas.setAccessibleName("Match video frame"); self.field_map.setAccessibleName("Field map")
         splitter = QSplitter(Qt.Orientation.Horizontal); splitter.addWidget(self.canvas); splitter.addWidget(self.field_map)
         splitter.setStretchFactor(0, 3); splitter.setStretchFactor(1, 2); splitter.setChildrenCollapsible(False)
-        viewer.addWidget(splitter, 1)
-        bottom = QHBoxLayout()
+        self.preview_card = VisionCard(title="Match preview")
+        self.preview_card.body.addWidget(splitter, 1)
+        bottom = QHBoxLayout(); bottom.setSpacing(12)
         self.slider = QSlider(Qt.Orientation.Horizontal); self.slider.setRange(0, 1000)
         self.slider.setAccessibleName("Video position")
-        self.time_label = QLabel("00:00 / 00:00"); self.time_label.setProperty("role", "muted")
+        self.time_label = TokenLabel("0:00.0 / 0:00.0", "number", "text_muted")
         bottom.addWidget(self.slider, 1); bottom.addWidget(self.time_label)
-        viewer.addLayout(bottom)
+        self.preview_card.body.addLayout(bottom)
         self.progress_label = _label("Create a project, import a video, calibrate and seed robot identities to begin.",
                                      tone="info", wrap=True)
         self.progress_label.setAccessibleName("Analysis status")
-        viewer.addWidget(self.progress_label)
-        viewer.addWidget(self.zone_help)
-        viewer.addWidget(_label("Run log", role="muted"))
-        self.log_view = QListWidget(); self.log_view.setMaximumHeight(96); self.log_view.setAccessibleName("Run log")
-        viewer.addWidget(self.log_view)
-        layout.addLayout(viewer, 1)
+        self.preview_card.body.addWidget(self.progress_label)
+
+        self.queue = ProcessingQueue()
+        root = QWidget(); root.setObjectName("Page"); layout = QVBoxLayout(root)
+        layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(12)
+        layout.addWidget(self.queue, 2); self._queue_page_layout = layout
+        lower = QHBoxLayout(); lower.setSpacing(12)
+        lower.addWidget(self.setup_card)
+        lower.addWidget(self.preview_card, 1)
+        layout.addLayout(lower, 3)
+        self.queue_actions = QWidget(); queue_actions = QHBoxLayout(self.queue_actions)
+        queue_actions.setContentsMargins(0, 0, 0, 0); queue_actions.setSpacing(8)
+        for button in (self.cancel_btn, self.add_videos_btn, self.process_btn):
+            queue_actions.addWidget(button)
 
         self.tabs = QTabWidget()
         home_page = QWidget(); home_page.setObjectName("Page"); home_layout = QHBoxLayout(home_page)
-        home_layout.setContentsMargins(0, 0, 0, 0); home_layout.setSpacing(16)
-        home_main = QVBoxLayout(); home_main.setSpacing(16)
-        project_card = _card(); project_layout = QVBoxLayout(project_card); project_layout.setContentsMargins(20, 18, 20, 18)
+        home_layout.setContentsMargins(0, 0, 0, 0); home_layout.setSpacing(12)
+        home_main = QVBoxLayout(); home_main.setSpacing(12)
+        project_card = VisionCard(); project_layout = project_card.body
         self.home_project_label = _label("No project is open", role="title")
         self.home_project_path = _label("Create a project folder, or open an existing Control Vision project database.",
                                         role="muted", wrap=True)
         self.home_project_path.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
         project_actions = QHBoxLayout()
-        project_actions.addWidget(self.project_btn); project_actions.addWidget(self.open_project_btn); project_actions.addStretch(1)
+        project_actions.addWidget(self.open_project_btn); project_actions.addWidget(self.project_btn); project_actions.addStretch(1)
         project_layout.addWidget(self.home_project_label); project_layout.addWidget(self.home_project_path)
         project_layout.addSpacing(6); project_layout.addLayout(project_actions)
         home_main.addWidget(project_card)
-        videos_card = _card(); videos_layout = QVBoxLayout(videos_card); videos_layout.setContentsMargins(20, 18, 20, 18)
-        videos_layout.addWidget(_label("Match videos", role="section"))
+        videos_card = VisionCard(title="Match videos"); videos_layout = videos_card.body
         videos_layout.addWidget(_label("Recent videos in this project — double-click to load.", role="muted"))
         self.home_recent = QListWidget(); self.home_recent.setAccessibleName("Recent videos in this project")
         self.home_recent.itemDoubleClicked.connect(lambda item: self.load_saved_video_id(item.data(Qt.ItemDataRole.UserRole)))
         self.home_empty = _label("No videos yet. Import a match video to start.", role="muted")
         home_actions = QHBoxLayout()
-        home_import = QPushButton("&Import video"); home_load = QPushButton("&Load selected video")
+        home_import = make_button("&Import video", "outline"); home_load = make_button("&Load selected video", "outline")
         home_import.clicked.connect(self.import_video)
         home_load.clicked.connect(lambda: self.load_saved_video_id(self.home_recent.currentItem().data(Qt.ItemDataRole.UserRole) if self.home_recent.currentItem() else None))
         home_actions.addWidget(home_import); home_actions.addWidget(home_load); home_actions.addStretch(1)
         videos_layout.addWidget(self.home_recent, 1); videos_layout.addWidget(self.home_empty); videos_layout.addLayout(home_actions)
         home_main.addWidget(videos_card, 1)
         home_layout.addLayout(home_main, 1)
-        guide_card = _card(); guide_card.setFixedWidth(330); guide_layout = QVBoxLayout(guide_card)
-        guide_layout.setContentsMargins(20, 18, 20, 18)
-        guide_layout.addWidget(_label("Workflow", role="section"))
+        guide_card = VisionCard(title="Workflow"); guide_card.setFixedWidth(330); guide_layout = guide_card.body
         guide = _label(
             "<ol style='margin-left:-18px'>"
             "<li><b>Import</b> a match video into the project.</li>"
@@ -627,23 +660,35 @@ class MainWindow(FluentWindow):
         self.cycles_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.cycles_table.cellDoubleClicked.connect(self.jump_to_cycle)
         cycles_page = QWidget(); cycles_page.setObjectName("Page"); cycles_layout = QVBoxLayout(cycles_page)
-        cycles_layout.setContentsMargins(0, 0, 0, 0)
+        cycles_layout.setContentsMargins(0, 0, 0, 0); cycles_layout.setSpacing(12)
         self.stats_table = QTableWidget(0, 9)
         self.stats_table.setHorizontalHeaderLabels(["Team", "Alliance", "Cycles", "Avg cycle (s)", "Top speed (ft/s)", "Distance (ft)", "Time per zone (s)", "Confirmed points", "Ranking points"])
         self.stats_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         cycles_layout.addWidget(_label("Zone-trip cycle list. Cycle counts use pickup-to-scoring zone transitions and have medium confidence until ball detection is available.", tone="info", wrap=True))
-        cycles_layout.addWidget(_label("Zone-trip cycles — double-click to seek", role="section"))
-        cycles_layout.addWidget(self.cycles_table, 3); cycles_layout.addWidget(_label("Per-robot movement statistics", role="section")); cycles_layout.addWidget(self.stats_table, 2)
+        cycles_card = VisionCard(title="Zone-trip cycles"); cycles_card.count_label.setText("Double-click to seek")
+        cycles_card.body.setContentsMargins(0, 0, 0, 0); cycles_card.body.addWidget(self.cycles_table)
+        stats_card = VisionCard(title="Per-robot movement statistics")
+        stats_card.body.setContentsMargins(0, 0, 0, 0); stats_card.body.addWidget(self.stats_table)
+        cycles_layout.addWidget(cycles_card, 3); cycles_layout.addWidget(stats_card, 2)
         self.tabs.addTab(cycles_page, "Cycles && Stats")
         self.review_table = QTableWidget(0, 9)
         self.review_table.setHorizontalHeaderLabels(["Time", "Team", "Robot alliance", "Points to", "Event type", "Points", "Confidence", "Status", "Clip"])
         self.review_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.review_table.cellDoubleClicked.connect(self.preview_review_event)
         review_page = QWidget(); review_page.setObjectName("Page"); review_layout = QVBoxLayout(review_page)
-        review_layout.setContentsMargins(0, 0, 0, 0)
-        review_layout.addWidget(_label("Zone crossings are candidates only. Enter points after reviewing the video clip; unconfirmed events do not count toward the video total.", tone="pending", wrap=True))
-        review_layout.addWidget(_label("Pending events — double-click to preview the clip or seek the video", role="muted"))
-        review_layout.addWidget(self.review_table, 1)
+        review_layout.setContentsMargins(0, 0, 0, 0); review_layout.setSpacing(12)
+        progress_row = QHBoxLayout(); progress_row.setSpacing(12)
+        self.review_progress_label = TokenLabel("Reviewed —", "label", "text_muted")
+        self.review_progress_label.setAccessibleName("Review progress")
+        self.review_progress = ProgressBar(); self.review_progress.setRange(0, 100)
+        self.review_progress.setFixedHeight(tokens.SIZE["progress_block"])
+        self.review_progress.setAccessibleName("Reviewed events")
+        progress_row.addWidget(self.review_progress_label); progress_row.addWidget(self.review_progress, 1)
+        review_layout.addLayout(progress_row)
+        review_card = VisionCard(title="Needs review"); review_card.count_label.setText("Double-click to preview the clip or seek the video")
+        self.review_card = review_card
+        review_card.body.setContentsMargins(0, 0, 0, 0); review_card.body.addWidget(self.review_table)
+        review_layout.addWidget(review_card, 1)
         scoring_config_path = Path(__file__).resolve().parents[1] / "config" / "scoring_biobuzz.json"
         self.scoring_config = json.loads(scoring_config_path.read_text(encoding="utf-8"))
         self.event_types = {entry["id"]: entry for entry in self.scoring_config["review_event_types"]}
@@ -656,10 +701,13 @@ class MainWindow(FluentWindow):
         for event_type in self.scoring_config["review_event_types"]: self.review_type.addItem(event_type["label"], event_type["id"])
         self.review_type.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.review_type.setMinimumContentsLength(16)
-        self.confirm_btn = _primary(QPushButton("&Confirm")); self.reject_btn = QPushButton("Re&ject")
-        self.reject_btn.setProperty("variant", "danger")
-        review_box = QGroupBox("Review selected event"); review_grid = QGridLayout(review_box)
-        review_grid.setHorizontalSpacing(12); review_grid.setVerticalSpacing(6)
+        self.confirm_btn = make_button("&Confirm", "primary", icon=VisionIcon.CHECK)
+        self.confirm_btn.setToolTip("Confirm the selected event (C)")
+        self.reject_btn = make_button("Re&ject", "danger", icon=VisionIcon.X)
+        self.reject_btn.setToolTip("Reject the selected event (X)")
+        review_box = VisionCard(title="Review selected event"); review_grid = QGridLayout()
+        review_box.body.addLayout(review_grid)
+        review_grid.setHorizontalSpacing(12); review_grid.setVerticalSpacing(4)
         for column, (text, widget, name) in enumerate((
                 ("&Event type", self.review_type, "Event type"),
                 ("Attributed &robot", self.review_robot, "Attributed robot"),
@@ -669,47 +717,64 @@ class MainWindow(FluentWindow):
             label = QLabel(text); label.setBuddy(widget); widget.setAccessibleName(name)
             review_grid.addWidget(label, 0, column); review_grid.addWidget(widget, 1, column)
         review_grid.setColumnStretch(0, 3); review_grid.setColumnStretch(1, 3)
-        review_buttons = QHBoxLayout(); review_buttons.addWidget(self.confirm_btn); review_buttons.addWidget(self.reject_btn)
+        review_buttons = QHBoxLayout(); review_buttons.addWidget(self.reject_btn); review_buttons.addWidget(self.confirm_btn)
         review_grid.addLayout(review_buttons, 1, 5)
         self.review_rule_hint = _label("Scoring is awarded to an alliance under the manual; select robot attribution and point recipient separately.", tone="info", wrap=True)
         review_grid.addWidget(self.review_rule_hint, 2, 0, 1, 6)
         review_layout.addWidget(review_box)
+        # The gate (UI skill rule 4): a match can't be scored until its review queue is empty, and the page says so.
+        self.review_gate = Callout("", "pending", icon=VisionIcon.LOCK)
+        self.review_gate.setAccessibleName("Score and export gate")
+        self.review_gate.set_action("Next event (N)", self.select_next_review_event)
+        review_layout.addWidget(self.review_gate)
         self.tabs.addTab(review_page, "Review Queue")
+        for keys, slot in (("C", lambda: self._review_key("confirmed")), ("X", lambda: self._review_key("rejected")),
+                           ("N", self.select_next_review_event)):
+            shortcut = QShortcut(QKeySequence(keys), review_page)
+            shortcut.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+            shortcut.activated.connect(slot)
         self.scoring_table = QTableWidget(0, 8)
         self.scoring_table.setHorizontalHeaderLabels(["Time", "Team", "Robot alliance", "Points to", "Event type", "Points", "Confidence", "Status"])
         self.scoring_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         self.scoring_table.cellDoubleClicked.connect(self.jump_to_event)
         scoring_page = QWidget(); scoring_page.setObjectName("Page"); scoring_layout = QVBoxLayout(scoring_page)
         scoring_layout.setContentsMargins(0, 0, 0, 0)
-        self.add_event_btn = QPushButton("Add scoring event at current video time")
-        scoring_actions = QHBoxLayout(); scoring_actions.addWidget(_label("All events — double-click to seek the video", role="muted"), 1)
-        scoring_actions.addWidget(self.add_event_btn)
-        scoring_layout.addLayout(scoring_actions); scoring_layout.addWidget(self.scoring_table, 1)
+        self.add_event_btn = make_button("Add event at current video time", "outline", icon=VisionIcon.PLUS)
+        scoring_card = VisionCard(title="All events"); scoring_card.count_label.setText("Double-click to seek the video")
+        scoring_card.add_action(self.add_event_btn)
+        scoring_card.body.setContentsMargins(0, 0, 0, 0); scoring_card.body.addWidget(self.scoring_table)
+        scoring_layout.addWidget(scoring_card, 1)
         self.tabs.addTab(scoring_page, "Scoring Timeline")
         self.clip_list = QListWidget(); self.clip_list.itemDoubleClicked.connect(self.preview_selected_clip)
         self.clip_list.setIconSize(QSize(120, 68)); self.clip_list.setSpacing(2); self.clip_list.setAccessibleName("Highlight clips")
         clips_page = QWidget(); clips_page.setObjectName("Page"); clips_layout = QVBoxLayout(clips_page)
-        clips_layout.setContentsMargins(0, 0, 0, 0)
-        self.generate_clips_btn = _primary(QPushButton("Generate highlight clips for scoring candidates"))
-        self.preview_clip_btn = QPushButton("Preview selected clip")
-        self.clip_export_btn = QPushButton("Export selected clip")
-        clips_controls = QHBoxLayout(); clips_controls.addWidget(self.generate_clips_btn); clips_controls.addWidget(self.preview_clip_btn); clips_controls.addWidget(self.clip_export_btn); clips_controls.addStretch(1)
+        clips_layout.setContentsMargins(0, 0, 0, 0); clips_layout.setSpacing(12)
+        self.generate_clips_btn = make_button("Generate highlight clips", "primary", icon=VisionIcon.CLAPPERBOARD)
+        self.generate_clips_btn.setToolTip("Cut a short clip around every scoring candidate that is not rejected")
+        self.preview_clip_btn = make_button("Preview selected clip", "outline")
+        self.clip_export_btn = make_button("Export selected clip", "outline")
+        clips_controls = QHBoxLayout(); clips_controls.addWidget(self.preview_clip_btn); clips_controls.addWidget(self.clip_export_btn); clips_controls.addStretch(1); clips_controls.addWidget(self.generate_clips_btn)
         clips_layout.addLayout(clips_controls); clips_layout.addWidget(self.clip_list, 1); self.tabs.addTab(clips_page, "Highlights")
         export_page = QWidget(); export_page.setObjectName("Page"); export_layout = QVBoxLayout(export_page)
-        export_layout.setContentsMargins(0, 0, 8, 0); export_layout.setSpacing(4)
+        export_layout.setContentsMargins(0, 0, 8, 0); export_layout.setSpacing(12)
+        self.export_gate = Callout("", "pending", icon=VisionIcon.LOCK)
+        self.export_gate.setAccessibleName("Score and export gate")
+        self.export_gate.set_action("Open review queue", lambda: self._go_to_tab(3))
+        self.export_gate.hide()
+        export_layout.addWidget(self.export_gate)
         self.official_red = QLineEdit(); self.official_blue = QLineEdit(); self.official_red.setPlaceholderText("Optional"); self.official_blue.setPlaceholderText("Optional")
         self.official_red.setAccessibleName("Scoreboard / official red total"); self.official_blue.setAccessibleName("Scoreboard / official blue total")
-        score_box = QGroupBox("Official score"); score_layout = QVBoxLayout(score_box)
+        score_box = VisionCard(title="Official score"); score_layout = score_box.body
         official_row = QHBoxLayout(); official_row.addWidget(QLabel("Scoreboard / official red total")); official_row.addWidget(self.official_red); official_row.addSpacing(16); official_row.addWidget(QLabel("Scoreboard / official blue total")); official_row.addWidget(self.official_blue)
         score_layout.addLayout(official_row)
-        self.read_scoreboard_btn = QPushButton("Read final scoreboard from video")
-        self.use_ocr_btn = QPushButton("Use OCR reading in score comparison")
+        self.read_scoreboard_btn = make_button("Read final scoreboard from video", "outline")
+        self.use_ocr_btn = make_button("Use OCR reading in score comparison", "outline")
         self.use_ocr_btn.setEnabled(False)
-        self.scoreboard_ocr_status = _label("Seek to the final results screen, then draw tight red and blue score ROIs in Analysis. OCR proposes a multi-frame reading for your review.", tone="info", wrap=True)
+        self.scoreboard_ocr_status = _label("Seek to the final results screen, then draw tight red and blue score ROIs in the Processing queue. OCR proposes a multi-frame reading for your review.", tone="info", wrap=True)
         self.scoreboard_ocr_status.setAccessibleName("Scoreboard OCR status")
         ocr_row = QHBoxLayout(); ocr_row.addWidget(self.read_scoreboard_btn); ocr_row.addWidget(self.use_ocr_btn); ocr_row.addStretch(1)
         score_layout.addLayout(ocr_row); score_layout.addWidget(self.scoreboard_ocr_status)
-        self.read_live_score_btn = QPushButton("Read live score overlay")
+        self.read_live_score_btn = make_button("Read live score overlay", "outline")
         self.read_live_score_btn.setToolTip("Read the FTC Live overlay through the match and add its HIVE TIPS, foul credits "
                                             "and other score changes to Review as flagged events.")
         self.live_score_status = _label("The live overlay gives each alliance's score changes with their time. Events are "
@@ -723,7 +788,7 @@ class MainWindow(FluentWindow):
         score_layout.addWidget(self.score_compare)
         export_layout.addWidget(score_box)
         export_layout.addWidget(self._build_ruling_box())
-        rp_box = QGroupBox("Ranking Point thresholds"); rp_layout = QVBoxLayout(rp_box)
+        rp_box = VisionCard(title="Ranking Point thresholds"); rp_layout = rp_box.body
         rp_row = QHBoxLayout()
         self.swarm_threshold = QSpinBox(); self.swarm_threshold.setRange(0, 999); self.swarm_threshold.setValue(16)
         self.pollinator_1_threshold = QSpinBox(); self.pollinator_1_threshold.setRange(0, 99); self.pollinator_1_threshold.setValue(4)
@@ -734,15 +799,15 @@ class MainWindow(FluentWindow):
         rp_layout.addLayout(rp_row)
         self.ranking_summary = _label("Ranking Points follow the selected event thresholds.", wrap=True); rp_layout.addWidget(self.ranking_summary)
         export_layout.addWidget(rp_box)
-        self.csv_export_btn = QPushButton("Export statistics CSV"); self.json_export_btn = _primary(QPushButton("Export Scout JSON"))
-        self.photos_export_btn = QPushButton("Export robot photos")
-        files_box = QGroupBox("Export files"); export_row = QHBoxLayout(files_box)
-        export_row.addWidget(self.json_export_btn); export_row.addWidget(self.csv_export_btn); export_row.addWidget(self.photos_export_btn); export_row.addStretch(1)
-        export_layout.addWidget(files_box); export_layout.addStretch(1)
+        self.csv_export_btn = make_button("Export statistics CSV", "outline"); self.json_export_btn = make_button("Export Scout JSON", "primary", icon=VisionIcon.FILE_OUTPUT)
+        self.photos_export_btn = make_button("Export robot photos", "outline")
+        self.files_box = VisionCard(title="Export files"); export_row = QHBoxLayout(); self.files_box.body.addLayout(export_row)
+        export_row.addWidget(self.csv_export_btn); export_row.addWidget(self.photos_export_btn); export_row.addStretch(1); export_row.addWidget(self.json_export_btn)
+        export_layout.addWidget(self.files_box); export_layout.addStretch(1)
         self.tabs.addTab(self._scroll_page(export_page), "Export")
         settings_page = QWidget(); settings_page.setObjectName("Page"); settings_outer = QVBoxLayout(settings_page)
-        settings_outer.setContentsMargins(0, 0, 8, 0)
-        tracking_box = QGroupBox("Tracking"); settings_layout = QFormLayout(tracking_box)
+        settings_outer.setContentsMargins(0, 0, 8, 0); settings_outer.setSpacing(12)
+        tracking_box = VisionCard(title="Tracking"); settings_layout = QFormLayout(); tracking_box.body.addLayout(settings_layout)
         settings_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft); settings_layout.setVerticalSpacing(10)
         self.model_path_edit = QLineEdit(); self.reid_path_edit = QLineEdit(); self.ffmpeg_path_edit = QLineEdit()
         self.tracking_mode = QComboBox(); self.tracking_mode.addItem("YOLO11 local model (recommended with trained weights)", "yolo")
@@ -750,18 +815,18 @@ class MainWindow(FluentWindow):
         # The long second item sized the combo, and so the settings window, wider than the dialog: let it elide.
         self.tracking_mode.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
         self.tracking_mode.setMinimumContentsLength(24)
-        self.model_browse_btn = QPushButton("Browse…"); self.reid_browse_btn = QPushButton("Browse…"); self.ffmpeg_browse_btn = QPushButton("Browse…")
+        self.model_browse_btn = make_button("Browse…", "outline"); self.reid_browse_btn = make_button("Browse…", "outline"); self.ffmpeg_browse_btn = make_button("Browse…", "outline")
         model_row = QHBoxLayout(); model_row.addWidget(self.model_path_edit); model_row.addWidget(self.model_browse_btn)
         reid_row = QHBoxLayout(); reid_row.addWidget(self.reid_path_edit); reid_row.addWidget(self.reid_browse_btn)
         ffmpeg_row = QHBoxLayout(); ffmpeg_row.addWidget(self.ffmpeg_path_edit); ffmpeg_row.addWidget(self.ffmpeg_browse_btn)
         self.confidence_spin = QDoubleSpinBox(); self.confidence_spin.setRange(0.05, 0.95); self.confidence_spin.setSingleStep(0.05); self.confidence_spin.setValue(0.25)
-        self.settings_save_btn = _primary(QPushButton("Save settings"))
+        self.settings_save_btn = make_button("Save settings", "primary")
         settings_layout.addRow("Tracking method", self.tracking_mode); settings_layout.addRow("YOLO11n ONNX model", model_row); settings_layout.addRow("Optional local ReID embeddings (ONNX) or compatible YOLO .pt", reid_row); settings_layout.addRow("FFmpeg executable (blank uses PATH)", ffmpeg_row); settings_layout.addRow("Detection confidence", self.confidence_spin)
-        settings_layout.addRow(_label("Tracking settings and the sample rate (set in Set up and process) are saved with the active project.", role="muted", wrap=True))
-        save_row = QHBoxLayout(); save_row.addWidget(self.settings_save_btn); save_row.addStretch(1)
+        settings_layout.addRow(_label("Tracking settings and the sample rate (set in the Processing queue) are saved with the active project.", role="muted", wrap=True))
+        save_row = QHBoxLayout(); save_row.addStretch(1); save_row.addWidget(self.settings_save_btn)
         settings_layout.addRow(save_row)
         settings_outer.addWidget(tracking_box)
-        appearance_box = QGroupBox("Appearance"); appearance_layout = QFormLayout(appearance_box)
+        appearance_box = VisionCard(title="Appearance"); appearance_layout = QFormLayout(); appearance_box.body.addLayout(appearance_layout)
         self.theme_combo = QComboBox()
         for label_text, mode in (("Light", "light"), ("Dim", "dim"), ("Dark", "dark"), ("System", "system")):
             self.theme_combo.addItem(label_text, mode)
@@ -786,14 +851,14 @@ class MainWindow(FluentWindow):
         appearance_layout.addRow(motion_label, self.motion_combo)
         appearance_layout.addRow(_label("Saved for this computer, not with the project.", role="muted"))
         settings_outer.addWidget(appearance_box)
-        scout_box = QGroupBox("Scout"); scout_layout = QVBoxLayout(scout_box)
+        scout_box = VisionCard(title="Scout"); scout_layout = scout_box.body
         scout_layout.addWidget(_label("Local only. Syncing with Scout is not available in this build; exports are files "
                                       "you share yourself.", role="muted", wrap=True))
         settings_outer.addWidget(scout_box)
-        models_box = QGroupBox("Models"); models_layout = QVBoxLayout(models_box)
+        models_box = VisionCard(title="Models"); models_layout = models_box.body
         models_layout.addWidget(_label(f"Model versions are listed in {self.model_store.file}.", role="muted", wrap=True))
         settings_outer.addWidget(models_box)
-        shortcuts_box = QGroupBox("Keyboard shortcuts"); shortcuts_layout = QVBoxLayout(shortcuts_box)
+        shortcuts_box = VisionCard(title="Keyboard shortcuts"); shortcuts_layout = shortcuts_box.body
         shortcuts_label = _label(shortcuts_html()); shortcuts_label.setTextFormat(Qt.TextFormat.RichText)
         shortcuts_layout.addWidget(shortcuts_label)
         settings_outer.addWidget(shortcuts_box); settings_outer.addStretch(1)
@@ -841,6 +906,10 @@ class MainWindow(FluentWindow):
         self.tabs.addTab(self.splitter_page, "Livestream splitter")
         self.tabs.addTab(self.calibrate_page, "Calibrate field")
         self.tabs.addTab(self.identity_page, "Robots")
+        self.results_page = MatchResultsPage()
+        self.field_map_page = FieldMapPage()
+        self.tabs.addTab(self.results_page, "Match results")
+        self.tabs.addTab(self.field_map_page, "Field map")
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
         self._build_shell()
@@ -877,6 +946,15 @@ class MainWindow(FluentWindow):
         self.identity_page.saved.connect(self._setup_saved)
         self.identity_page.continue_processing.connect(self._continue_to_processing)
         self.open_project_btn.clicked.connect(self.open_project)
+        self.queue.match_chosen.connect(self.load_saved_video_id)
+        self.queue.add_videos.connect(self._add_videos)
+        self.add_videos_btn.clicked.connect(self._add_videos)
+        self.results_page.open_queue.connect(lambda: self._go_to_tab(QUEUE_TAB))
+        self.results_page.open_projects.connect(lambda: self._go_to_tab(PROJECTS_TAB))
+        self.results_page.open_review.connect(lambda: self._go_to_tab(3))
+        self.results_page.open_timeline.connect(lambda: self._go_to_tab(4))
+        self.results_page.export_scout.connect(self.export_json)
+        self.field_map_page.open_queue.connect(lambda: self._go_to_tab(QUEUE_TAB))
         self.video_btn.clicked.connect(self.import_video)
         self.load_video_btn.clicked.connect(self.load_saved_video)
         self.corner_btn.clicked.connect(self.select_corner)
@@ -975,11 +1053,18 @@ class MainWindow(FluentWindow):
         content = QWidget(); content.setObjectName("Page"); content_layout = QVBoxLayout(content)
         content.setProperty("isStackedTransparent", True)
         content_layout.setContentsMargins(tokens.SIZE["page_pad_x"], tokens.SIZE["page_pad_top"],
-                                          tokens.SIZE["page_pad_x"], 16)
+                                          tokens.SIZE["page_pad_x"], tokens.SIZE["page_pad_bottom"])
         content_layout.setSpacing(12)
         self.page_title = QLabel(""); self.page_title.setObjectName("PageTitle")
         self.page_context = QLabel(""); self.page_context.setObjectName("PageContext")
-        header = QVBoxLayout(); header.setSpacing(2); header.addWidget(self.page_title); header.addWidget(self.page_context)
+        text = QVBoxLayout(); text.setSpacing(2); text.addWidget(self.page_title); text.addWidget(self.page_context)
+        # The page's own actions sit on the right of the header, bottom-aligned with the sentence; primary rightmost.
+        header = QHBoxLayout(); header.setSpacing(12)
+        header.addLayout(text, 1)
+        self.page_actions = {QUEUE_TAB: self.queue_actions, RESULTS_TAB: self.results_page.actions}
+        for actions in self.page_actions.values():
+            header.addWidget(actions, 0, Qt.AlignmentFlag.AlignBottom)
+            actions.hide()
         content_layout.addLayout(header)
         content_layout.addWidget(self.tabs, 1)
         self.stackedWidget.addWidget(content)
@@ -1127,7 +1212,7 @@ class MainWindow(FluentWindow):
             bar.clear()
             bar.addItem("project", self._project_name or "No project open")
             if self.video_path is not None:
-                bar.addItem("match", self.video_path.stem)
+                bar.addItem("match", self.match_label())
             bar.addItem("page", self.page_title.text())
         finally:
             bar.blockSignals(False)
@@ -1135,6 +1220,19 @@ class MainWindow(FluentWindow):
         project = bar.item("project")
         if project is not None:
             project.setToolTip(self._breadcrumb_tooltip)
+
+    def match_label(self) -> str | None:
+        """The loaded match as people say it: its match number ("Q-12") when the project has one, else the file name."""
+        if self.video_path is None:
+            return None
+        if self.db and self.video_id is not None:
+            try:
+                row = self.db.connection.execute("SELECT match_number FROM videos WHERE id=?", (self.video_id,)).fetchone()
+            except (sqlite3.Error, AttributeError, TypeError):
+                row = None
+            if row is not None and row[0]:
+                return str(row[0])
+        return self.video_path.stem
 
     def breadcrumb_parts(self) -> list[str]:
         return [item.text for item in self.breadcrumb.items]
@@ -1148,9 +1246,11 @@ class MainWindow(FluentWindow):
         self._refresh_breadcrumb()  # clicking a part drops the parts after it; put them back
 
     def _show_processing(self, active: bool):
-        """The title bar's inline progress bar and the neutral count pill on Set up and process."""
+        """The title bar's inline progress bar, the neutral count pill on the Processing queue, and Cancel."""
         self.status_progress.setVisible(active)
-        self._set_nav_badge(1, "1" if active else None, "neutral")
+        self._set_nav_badge(QUEUE_TAB, "1" if active else None, "neutral")
+        self.cancel_btn.setVisible(active)
+        self.process_btn.setEnabled(not active)
 
     def _set_nav_badge(self, key: int, text: str | None, tone: str):
         badge = self._nav_badges.pop(key, None)
@@ -1175,9 +1275,12 @@ class MainWindow(FluentWindow):
             page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout = QVBoxLayout(dialog); layout.setContentsMargins(20, 16, 20, 16)
         layout.addWidget(page, 1)
-        buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
-        buttons.rejected.connect(dialog.reject)
-        layout.addWidget(buttons)
+        buttons = QHBoxLayout(); buttons.addStretch(1)
+        close = make_button("Close", "outline")
+        close.clicked.connect(dialog.reject)
+        buttons.addWidget(close)
+        layout.addLayout(buttons)
+        dialog.close_btn = close
         return dialog
 
     def keyPressEvent(self, event):
@@ -1472,9 +1575,11 @@ class MainWindow(FluentWindow):
         scroll.setWidget(page)
         return scroll
 
-    def _step_card(self, key: str, number: int, title: str, rows) -> QFrame:
-        card = _card(); card_layout = QVBoxLayout(card)
-        card_layout.setContentsMargins(12, 8, 12, 10); card_layout.setSpacing(6)
+    def _step_card(self, key: str, number: int, title: str, rows) -> QWidget:
+        """One step of the setup checklist: its number (a check when done), title, state line and controls. The steps
+        are sections of the one setup card, not cards of their own (cards never nest)."""
+        card = QWidget(); card.setObjectName("Page"); card_layout = QVBoxLayout(card)
+        card_layout.setContentsMargins(0, 0, 0, 0); card_layout.setSpacing(6)
         head = QHBoxLayout(); head.setSpacing(8)
         number_label = _label(str(number), role="step-number")
         head.addWidget(number_label); head.addWidget(_label(title, role="section"), 1)
@@ -1512,6 +1617,14 @@ class MainWindow(FluentWindow):
     def _tab_changed(self, index: int):
         self._sync_selection()
         self.page_title.setText(self._nav_labels.get(index, PAGE_TITLES.get(index, self.tabs.tabText(index))))
+        self.page_context.setText(PAGE_SENTENCES.get(index, ""))
+        self.page_context.setVisible(bool(self.page_context.text()))
+        for tab, actions in getattr(self, "page_actions", {}).items():
+            actions.setVisible(tab == index and tab != RESULTS_TAB)
+        if index == RESULTS_TAB:
+            self.refresh_results()
+        elif index == FIELD_MAP_TAB:
+            self._refresh_field_map_page()
         self._refresh_breadcrumb()
 
     def _sync_nav(self):
@@ -1611,21 +1724,157 @@ class MainWindow(FluentWindow):
             theme.set_state(number_label, step["state"]); theme.set_state(state_label, step["state"])
             number_label.setText("✓" if step["state"] == "done" else str(list(self._step_widgets).index(step["key"]) + 1))
             state_label.setText(step["detail"])
-        parts = [self._project_name or "No project open"]
-        if self.video_path is not None:
-            parts.append(self.video_path.name)
-        self.page_context.setText("  ·  ".join(parts))
+        self.setup_card.set_count(self.match_label())
+        self.preview_card.set_count(self.match_label())
+        widgets.disable_with_reason(self.process_btn, not self._processing_active and self.video_path is not None,
+                                    "Choose a match in the queue first" if self.video_path is None else "Processing")
+        self.refresh_queue()
+        if self.tabs.currentIndex() == RESULTS_TAB:
+            self.refresh_results()
         self._refresh_breadcrumb()
+
+    # ----- Processing queue, Match results, Field map -----
+
+    def refresh_queue(self):
+        """The queue table from the database: every match of the open project, the loaded one selected."""
+        progress = getattr(self, "_progress", None)
+        rows = queue_rows(self.db, self.project_id, active_video_id=self.video_id,
+                          processing=self._processing_active, progress=progress)
+        self.queue.set_rows(rows, has_project=bool(self.db and self.project_id is not None), current=self.video_id)
+        # An empty queue is one small card; the setup and preview below take the room the table would have had.
+        self._queue_page_layout.setStretchFactor(self.queue, 2 if rows else 0)
+
+    def _add_videos(self):
+        if self.db is None or self.project_id is None:
+            self.show_new_project_wizard()
+            return
+        self._go_to_tab(IMPORT_TAB)
+
+    def _robots_and_tracks(self):
+        """(robots, {track index: points}, alliances, labels) for the loaded match's trails."""
+        if not self.db or self.video_id is None:
+            return [], {}, {}, {}
+        robots = [dict(row) for row in self.db.robots_for_video(self.video_id)]
+        by_robot: dict[int, list] = {}
+        for row in self.db.tracks_for_video(self.video_id):
+            row = tuple(row)
+            by_robot.setdefault(int(row[0]), []).append((row[2], row[3], row[4]))
+        tracks, alliances, labels = {}, {}, {}
+        for robot in robots:
+            points = by_robot.get(int(robot["id"]))
+            if not points:
+                continue
+            index = len(tracks)
+            tracks[index] = points
+            alliances[index] = robot["alliance"]
+            labels[index] = str(robot["team_number"])
+        return robots, tracks, alliances, labels
+
+    def match_results(self) -> MatchResults:
+        """What Match results shows for the loaded match, from the one store (the project database)."""
+        if not self.db or self.project_id is None:
+            return MatchResults("no_project")
+        if self.video_id is None or self.video_path is None:
+            return MatchResults("no_match")
+        name = self.match_label()
+        row = self.db.connection.execute("SELECT * FROM videos WHERE id=?", (self.video_id,)).fetchone()
+        status = row["analysis_status"] if row else None
+        if self._processing_active:
+            return MatchResults("processing", name)
+        if status in ("failed", "running"):
+            return MatchResults("failed", name)
+        if status != "ready":
+            return MatchResults("not_processed", name)
+        events = [dict(event) for event in self.db.events_for_video(self.video_id)]
+        robots, tracks, alliances, labels = self._robots_and_tracks()
+        try:
+            board = self.current_scoreboard(events, robots)
+        except ValueError:
+            board = None
+        teams = {alliance: [str(robot["team_number"]) for robot in robots if robot["alliance"] == alliance]
+                 for alliance in ("red", "blue")}
+        points = board["alliance_points"] if board else {"red": None, "blue": None}
+        dq = set(board["ruling"]["playoff_disqualified"]) if board else set()
+        official = {"red": row["official_red"], "blue": row["official_blue"]}
+        cycles = self.db.cycles_for_video(self.video_id)
+        counts: dict[int, int] = {}
+        for cycle in cycles:
+            counts[int(cycle["robot_id"])] = counts.get(int(cycle["robot_id"]), 0) + 1
+        hive = board["ranking_points"] if board and "ranking_points" in board else {}
+        tips = {alliance: hive[alliance].get("hive_tips") for alliance in ("red", "blue")
+                if alliance in hive and isinstance(hive[alliance], dict) and "hive_tips" in hive[alliance]}
+        return MatchResults(
+            "ready", name,
+            red=AllianceResult(points["red"], official["red"], teams["red"], "red" in dq),
+            blue=AllianceResult(points["blue"], official["blue"], teams["blue"], "blue" in dq),
+            phases=points_by_phase(events, robots, self.scoring_config["match_periods_s"]),
+            confirmed=sum(event["status"] == "confirmed" for event in events),
+            rejected=sum(event["status"] == "rejected" for event in events),
+            flagged=sum(event["status"] == "flagged" for event in events),
+            hive_tips=tips,
+            cycles=[(str(robot["team_number"]), robot["alliance"], counts.get(int(robot["id"]), 0)) for robot in robots],
+            tracks=tracks, track_alliances=alliances, track_labels=labels, zones=self.zones,
+            preview_only=(row["tracking_mode"] == "seeded_optical_flow"))
+
+    def refresh_results(self):
+        try:
+            results = self.match_results()
+        except (sqlite3.Error, TypeError, KeyError, ValueError):
+            results = MatchResults("no_match")
+        self.results_page.show_results(results)
+        # Its header actions make sense only once there is a result to open or export.
+        self.results_page.actions.setVisible(self.tabs.currentIndex() == RESULTS_TAB and results.state == "ready")
+
+    def _refresh_field_map_page(self):
+        if self.video_path is None or not self.db:
+            self.field_map_page.set_match(None, {}, {}, {}, {}, 0.0)
+            return
+        _, tracks, alliances, labels = self._robots_and_tracks() if self.tabs.isTabEnabled(FIELD_MAP_TAB) else ([], {}, {}, {})
+        self.field_map_page.set_match(self.match_label(), tracks, alliances, labels, self.zones, self.duration)
+
+    def _sync_gate(self, flagged: int):
+        """The gate on Review queue and Score and export: locked while events wait for review (UI skill rule 4)."""
+        match = self.match_label() or "this match"
+        events = f"{flagged} event" + ("" if flagged == 1 else "s")
+        text = f"Score and export opens when the queue is empty. {events} left in {match}."
+        for gate in (self.review_gate, self.export_gate):
+            gate.setText(text)
+            gate.setVisible(bool(flagged))
+        self.files_box.setEnabled(not flagged)
+        self.files_box.setToolTip("Score and export opens when the queue is empty" if flagged else "")
+        total = len(self.events)
+        reviewed = total - flagged
+        self.review_progress_label.setText(f"Reviewed {reviewed} of {total}" if total else "Nothing to review")
+        self.review_progress.setValue(round(100 * reviewed / total) if total else 0)
+        self.review_card.set_count(flagged if flagged else None)
+
+    def select_next_review_event(self):
+        """N: the next event waiting for review (the first one after the selected row, wrapping round)."""
+        table = self.review_table
+        if table.rowCount() == 0:
+            return
+        row = (table.currentRow() + 1) % table.rowCount()
+        table.setCurrentCell(row, 0)
+        table.selectRow(row)
+        table.setFocus(Qt.FocusReason.ShortcutFocusReason)
+
+    def _review_key(self, status: str):
+        """C and X on the Review queue confirm or reject the selected event, as the buttons do."""
+        if self.tabs.currentIndex() != 3 or self.review_table.currentRow() < 0:
+            return
+        if isinstance(QApplication.focusWidget(), (QLineEdit, QSpinBox, QComboBox)):
+            return  # the key was typed into a field
+        self.review_selected(status)
 
     def project_dir(self) -> Path | None:
         return self.db.path.parent if self.db else None
 
-    def _build_ruling_box(self) -> QGroupBox:
+    def _build_ruling_box(self) -> VisionCard:
         """Match type and the reviewer-entered referee ruling (T601, 13.7, T705)."""
         self._loading_ruling = False
         self.team_dq_checks: dict[int, QCheckBox] = {}
-        box = QGroupBox("Match type and referee ruling")
-        layout = QVBoxLayout(box)
+        box = VisionCard(title="Match type and referee ruling")
+        layout = box.body
         type_row = QHBoxLayout()
         self.match_type_combo = QComboBox()
         self.match_type_combo.addItem("Qualification", "qualification")
@@ -2094,7 +2343,7 @@ class MainWindow(FluentWindow):
         self.current_time = self.duration = 0.0
         self.canvas.roi_points = []
         self.canvas.named_rois = {}
-        self.canvas.clear()
+        self.canvas.show_placeholder()
         self.field_map.zones = {}
         self.field_map.tracks = {}
         self.field_map.current_time = 0.0
@@ -2130,10 +2379,11 @@ class MainWindow(FluentWindow):
             self.review_table.setRowCount(0)
             self.scoring_table.setRowCount(0)
             self.clip_list.clear()
-            if 2 <= self.tabs.currentIndex() <= 6:
-                self.tabs.setCurrentIndex(1)
+            if self.tabs.currentIndex() in RESULT_TABS:
+                self.tabs.setCurrentIndex(QUEUE_TAB)
             self._set_review_badge(0)
-        for index in range(2, 7):
+            self._sync_gate(0)
+        for index in RESULT_TABS:
             self.tabs.setTabEnabled(index, enabled)
         self._sync_nav()
 
@@ -2267,10 +2517,8 @@ class MainWindow(FluentWindow):
         warning_note = (" Warning: " + " ".join(metadata["warnings"])) if metadata.get("warnings") else ""
         self._show_status(f"Loaded {path.name}. Corners: {len(self.corners)}/4; seeded identities: {len(self.seed_points)}.{warning_note}", "pending" if warning_note else "info")
         rows = self.db.connection.execute("SELECT robot_id,t_s,x_ft,y_ft FROM tracks WHERE robot_id IN (SELECT id FROM robots WHERE video_id=?) ORDER BY frame", (self.video_id,)).fetchall() if results_available else []
-        track_by_id = {}
-        for row in rows: track_by_id.setdefault(row["robot_id"], []).append((row["t_s"], row["x_ft"], row["y_ft"]))
-        self.tracks = {i: values for i, values in enumerate(track_by_id.values())}
-        self.field_map.tracks = self.tracks; self.field_map.current_time = 0; self.field_map.update()
+        self.field_map.current_time = 0
+        self._show_trails() if results_available else self._clear_trails()
         self.refresh_result_tables()
         if not results_available:
             unprocessed = video["analysis_status"] == "unprocessed"
@@ -2381,8 +2629,15 @@ class MainWindow(FluentWindow):
         self._worker.failed.connect(self.processing_failed)
         self._worker.done.connect(self._thread.quit); self._worker.failed.connect(self._thread.quit)
         self._processing_active = True
+        self._progress = ("Starting", 0.0)
+        self._stage_started = time.monotonic()
+        self._stages = [[STAGE_PREPARE, "done", "0:00"], [STAGE_SAVE, "pending", "—"]]
+        self.stage_list.set_stages(self._stages)
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} Processing {self.video_path.name} "
+                              f"({self.sample_rate.currentText()} fps, {mode})")
         self._show_status("Starting analysis…")
         self.status_progress.setValue(0); self._show_processing(True)
+        self.steps_scroll.ensureWidgetVisible(self._process_step)
         self._refresh_workflow()
         try:
             self._thread.start()
@@ -2393,6 +2648,40 @@ class MainWindow(FluentWindow):
         self._show_status(f"{stage} — {percent:.0f}% — {detail}")
         self.status_progress.setValue(max(0, min(100, round(percent))))
         self._step_widgets["process"][1].setText(f"{stage} — {percent:.0f}%")
+        self._progress = (stage, float(percent))
+        self._advance_stage(stage, f"{percent:.0f}%")
+        self.refresh_queue()
+
+    @staticmethod
+    def _clock(seconds: float) -> str:
+        return f"{int(seconds // 60)}:{int(seconds % 60):02d}"
+
+    def _advance_stage(self, stage: str | None, detail: str = "", state: str = "current"):
+        """Move the stage list on: ``stage`` becomes current (inserted before the last stage when it is new); the
+        stage that was current is done, with how long it took. ``stage`` None finishes or fails the current one."""
+        stages = getattr(self, "_stages", None)
+        if not stages:
+            return
+        now = time.monotonic()
+        current = next((entry for entry in stages if entry[1] == "current"), None)
+        if stage is not None and current is not None and current[0] == stage:
+            current[2] = detail
+        else:
+            if current is None and stage is None and state == "failed":
+                # Failed before the tracker reported: the first stage still to run is the one that failed.
+                current = next((entry for entry in stages if entry[1] == "pending"), None)
+            if current is not None:
+                current[1] = state if stage is None else "done"
+                if current[1] == "done":
+                    current[2] = self._clock(now - self._stage_started)
+            if stage is not None:
+                entry = next((entry for entry in stages if entry[0] == stage), None)
+                if entry is None:
+                    entry = [stage, "pending", "—"]
+                    stages.insert(len(stages) - 1, entry)
+                entry[1], entry[2] = "current", detail
+                self._stage_started = now
+        self.stage_list.set_stages(stages)
 
     def processing_done(self, rows):
         (track_rows, _, _), tracking_mode = rows
@@ -2412,7 +2701,6 @@ class MainWindow(FluentWindow):
             if logger: logger.exception("Saving analysis results failed")
             self.processing_failed(f"Could not save the analysis results: {exc}")
             return
-        self.process_btn.setEnabled(True)
         if self.capture: self.timer.start()
         self._processing_active = False
         self._show_processing(False)
@@ -2420,6 +2708,7 @@ class MainWindow(FluentWindow):
 
     def _store_processing_results(self, rows):
         (track_rows, photos, roi_events), tracking_mode = rows
+        self._advance_stage(STAGE_SAVE, "")
         self.db.set_tracking_mode(self.video_id, tracking_mode)
         robot_ids = [seed[0] for seed in self.seed_points]
         self.db.replace_tracks(track_rows, robot_ids)
@@ -2436,10 +2725,10 @@ class MainWindow(FluentWindow):
         by_id = {}
         for robot_id, frame, t_s, x, y, conf in track_rows:
             by_id.setdefault(robot_id, []).append((t_s, x, y))
-        self.tracks = {i: points for i, points in enumerate(by_id.values())}
-        self.field_map.tracks = self.tracks; self.field_map.update()
+        self._show_trails()
+        self._advance_stage(None, state="done")
         tracking_method = "seeded optical flow" if tracking_mode == "seeded_optical_flow" else "YOLO tracking"
-        self.log_view.addItem(f"{tracking_method} complete: {len(track_rows):,} mapped robot samples; {len(self.cycles)} zone-trip cycles; {len(photos)} robot photos")
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} {tracking_method} complete: {len(track_rows):,} mapped robot samples; {len(self.cycles)} zone-trip cycles; {len(photos)} robot photos")
         if tracking_mode == "seeded_optical_flow":
             self.log_view.addItem("Accuracy note: optical-flow is a trail preview only. Cycle counts and movement statistics are omitted; verify every identity and position before any use as evidence.")
         message = f"Analysis complete. Samples: {len(track_rows):,}; cycle/event candidates: {len(self.events)}. Review points and statuses before reporting scores."
@@ -2502,8 +2791,10 @@ class MainWindow(FluentWindow):
             for col, value in enumerate(values):
                 item = QTableWidgetItem(str(value)); self.review_table.setItem(row_index, col, item)
             self.review_table.item(row_index, 0).setData(Qt.ItemDataRole.UserRole, event["id"])
+            self.review_table.item(row_index, 7).setData(STATUS_ROLE, event["status"])
             self._paint_event_row(self.review_table, row_index, event["status"], event["confidence"])
         self._set_review_badge(len(flagged))
+        self._sync_gate(len(flagged))
         self.scoring_table.setRowCount(len(self.events))
         for row_index, event in enumerate(self.events):
             event_label = self.event_types.get(event["event_type"], {}).get("label", "Unclassified / other")
@@ -2511,9 +2802,13 @@ class MainWindow(FluentWindow):
             values = [f"{event['t_s']:.2f}s {phase} ({remaining:.0f}s left)", event["team_number"], event["alliance"], event["event_alliance"], event_label, event["points"], theme.confidence_label(event["confidence"]), theme.status_label(event["status"])]
             for col, value in enumerate(values): self.scoring_table.setItem(row_index, col, QTableWidgetItem(str(value)))
             self.scoring_table.item(row_index, 0).setData(Qt.ItemDataRole.UserRole, event["t_s"])
+            self.scoring_table.item(row_index, 7).setData(STATUS_ROLE, event["status"])
             self._paint_event_row(self.scoring_table, row_index, event["status"], event["confidence"])
         self.refresh_clips()
         self.update_score_comparison()
+        self.refresh_queue()
+        if self.tabs.currentIndex() == RESULTS_TAB:
+            self.refresh_results()
 
     def jump_to_cycle(self, row: int, column: int):
         item = self.cycles_table.item(row, 0)
@@ -2677,7 +2972,7 @@ class MainWindow(FluentWindow):
     def show_scoreboard_ocr(self, result: dict | None):
         if not result:
             self.scoreboard_ocr_status.set_tone("info")
-            self.scoreboard_ocr_status.setText("Seek to the final results screen, then draw tight red and blue score ROIs in Analysis. OCR proposes a multi-frame reading for your review.")
+            self.scoreboard_ocr_status.setText("Seek to the final results screen, then draw tight red and blue score ROIs in the Processing queue. OCR proposes a multi-frame reading for your review.")
             self.use_ocr_btn.setEnabled(False)
             return
         # An OCR reading is a proposal: it keeps the pending tone for the reviewer to check.
@@ -2891,8 +3186,8 @@ class MainWindow(FluentWindow):
             message += f" The failed status could not be saved either: {exc}"
         self._set_results_enabled(False)
         self._show_status(message, "danger")
-        self.log_view.addItem(message)
-        self.process_btn.setEnabled(True)
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} {message}")
+        self._advance_stage(None, state="failed")
         self._processing_active = False
         self._show_processing(False)
         self._refresh_workflow()
@@ -2906,6 +3201,17 @@ class MainWindow(FluentWindow):
             self.capture.set(cv2.CAP_PROP_POS_MSEC, self.current_time * 1000)
             self.refresh_video()
 
+    def _show_trails(self):
+        """The loaded match's trails on the preview map, named and coloured by robot."""
+        _, self.tracks, alliances, labels = self._robots_and_tracks()
+        self.field_map.tracks, self.field_map.alliances, self.field_map.labels = self.tracks, alliances, labels
+        self.field_map.update()
+
+    def _clear_trails(self):
+        self.tracks = {}
+        self.field_map.tracks, self.field_map.alliances, self.field_map.labels = {}, {}, {}
+        self.field_map.update()
+
     def refresh_video(self):
         if not self.capture: return
         if self.timer.isActive(): self.current_time = min(self.duration, self.current_time + 0.1)
@@ -2916,7 +3222,8 @@ class MainWindow(FluentWindow):
             self.field_map.current_time = self.current_time
             self.field_map.update()
             if self.duration: self.slider.blockSignals(True); self.slider.setValue(round(1000 * self.current_time / self.duration)); self.slider.blockSignals(False)
-            self.time_label.setText(f"{self.current_time:05.1f}s / {self.duration:05.1f}s")
+            self.time_label.setText(f"{self._clock(self.current_time)}.{int(self.current_time * 10) % 10} / "
+                                    f"{self._clock(self.duration)}.{int(self.duration * 10) % 10}")
         if self.current_time >= self.duration: self.timer.stop()
 
     def closeEvent(self, event):
