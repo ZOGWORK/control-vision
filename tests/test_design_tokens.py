@@ -103,6 +103,18 @@ class ContrastTests(unittest.TestCase):
                 self.assertGreaterEqual(t.contrast(colour, p.surface_1), 3.0, f"{theme} {phase} fill")
 
 
+class MockupTests(unittest.TestCase):
+    """The HTML mockups in docs/design/mockups show the spec, so they follow its desktop rules."""
+
+    def test_buttons_press_with_a_colour_step_not_a_scale(self):
+        from pathlib import Path
+        css = (Path(__file__).resolve().parents[1] / "docs/design/mockups/vision.css").read_text(encoding="utf-8")
+        self.assertNotIn("scale(0.97)", css)
+        for rule in re.findall(r"([^{}]*:active[^{]*)\{([^}]*)\}", css):
+            self.assertNotIn("transform", rule[1], rule[0].strip())
+        self.assertIn(".btn.primary:active { background: rgb(var(--ink) / 0.18); }", css)
+
+
 class ScoutParityTests(unittest.TestCase):
     """Values that must match Control Scout's v8 (src/index.css on its main branch) exactly. A change here is a
     family decision: change both apps, not one."""

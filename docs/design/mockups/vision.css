@@ -130,16 +130,19 @@ kbd { display: inline-grid; place-items: center; min-width: 20px; height: 18px; 
 /* ---- Buttons: no accent fills. Primary = ink 10% + hairline; outline; plain; danger = red text. ---- */
 .btn { display: inline-flex; align-items: center; justify-content: center; gap: 8px; height: 32px; padding: 0 14px; border-radius: 6px;
   font: 600 13px/1 "Inter", sans-serif; color: var(--text); border: 1px solid transparent; background: transparent; cursor: default; white-space: nowrap;
-  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease, transform 150ms cubic-bezier(0.23, 1, 0.32, 1); }
-.btn:active { transform: scale(0.97); }
+  transition: background-color 150ms ease, border-color 150ms ease, color 150ms ease; }
+/* Press: a colour step, no scale (DESIGN.md, Buttons). */
 .btn.primary { background: rgb(var(--ink) / 0.10); border-color: rgb(var(--ink) / 0.12); }
 .btn.primary:hover { background: rgb(var(--ink) / 0.14); }
+.btn.primary:active { background: rgb(var(--ink) / 0.18); }
 .btn.outline { border-color: var(--line-strong); font-weight: 500; }
 .btn.outline:hover { background: rgb(var(--ink) / 0.06); }
+.btn.outline:active, .btn.plain:active { background: rgb(var(--ink) / 0.10); }
 .btn.plain { font-weight: 500; color: var(--text-muted); }
 .btn.plain:hover { background: rgb(var(--ink) / 0.06); color: var(--text); }
 .btn.danger { color: var(--danger-text); font-weight: 500; }
 .btn.danger:hover { background: color-mix(in srgb, var(--danger) 10%, transparent); }
+.btn.danger:active { background: color-mix(in srgb, var(--danger) 14%, transparent); }
 .btn.sm { height: 28px; padding: 0 10px; font-size: 12px; gap: 6px; }
 .btn.icon { width: 32px; padding: 0; }
 .btn.icon.sm { width: 28px; }
@@ -216,6 +219,5 @@ table.t tbody tr.sel { background: var(--accent-soft); }
 @media (prefers-reduced-motion: reduce) {
   .wash, .wash i { animation: none; }
   .spin { animation-duration: 1.6s; }
-  .btn:active { transform: none; }
   *, *::before, *::after { transition-duration: 0.01ms !important; }
 }
