@@ -904,6 +904,65 @@ Where the shell could not follow the text above literally, and why:
 - **Done when:** a `/preview`-style gallery window (`python -m control_vision --gallery`) shows every component in
   every state in three themes, and screenshots of it are attached to the PR.
 
+#### Phase 3: as built
+
+What exists: `ui/components.py` (the five button variants and the icon button, `FilterChip`, `StatusPill`, `Kbd`,
+`VisionCard` with the 44px header, `KpiTile`, `Callout`, `style_input`, `toast`), `ui/table.py`
+(`VisionTableDelegate`, `VisionHeaderView`, `style_table`), `ui/states.py` (`EmptyStateCard`, `SkeletonBlock`,
+`LoadingState`, `error_callout`), `ui/gallery.py` (`python -m control_vision --gallery`; `--dim` / `--light` open it
+in another theme), and the breadcrumb (`ui/shell.py` `VisionBreadcrumbBar`). `theme.set_tone` and
+`theme.set_badge` are gone with their `QLabel[tone]` / `QLabel[badge]` rules: every status line is a `Callout` and
+every badge a `StatusPill`. Where the text above could not be followed literally, and why:
+
+- **Buttons keep only their own style sheet.** They are the library classes (`PrimaryPushButton`, `PushButton`,
+  `TransparentPushButton`, `TransparentToolButton`, `PillPushButton`), but instead of `setCustomStyleSheet` on top
+  of Fluent's sheet they leave Fluent's style-sheet manager and carry a ~15-rule token sheet for the active palette
+  (`components._set_own_qss`). Fluent's `button.qss` is about 300 rules, and Qt parses a widget's sheet again each
+  time it or an ancestor is re-parented: with Fluent's sheet kept, building the main window (~80 buttons) took
+  twice as long. `theme.on_restyle` rebuilds these sheets when the palette or the text size changes, and only for
+  the Vision components, never for every Fluent widget. Inputs and toasts, which are few, still use
+  `setCustomStyleSheet` with a Light half and a half for the active dark palette.
+- **The app style is set once, first.** A Fluent button calls `setStyle(QApplication.style())` when it is built,
+  and Qt keeps a plain pointer to that style; `apply_theme` replacing the style later left those buttons pointing
+  at a deleted one (a crash). `ui.theme.ensure_style()` sets Fusion once, from `apply_theme` or from the first
+  component built, whichever comes first.
+- **Disabled is not a literal 50% opacity.** QSS has no opacity, so a disabled button's text, fill and edge are each
+  at half their alpha and its icon is drawn at 50%.
+- **Small status pieces paint themselves.** Status pills, chips, kbd hints, callout fills, KPI and card surfaces
+  (`CardWidget.paintEvent` is replaced: flat `surface_1`, a `line` edge, no Fluent hover lift) and `TokenLabel`
+  text read `theme.TOKENS` when they draw, so a theme change needs only a repaint.
+- **Tone names are kept.** `Callout` tones are the old `info` / `pending` / `success` / `danger` (`pending` draws
+  the review tone), so pages and tests keep reading `property("tone")`; `info` is the neutral `surface_2` callout.
+- **Page buttons.** `widgets.button()` now returns the component buttons. Its old `success` variant (a green fill)
+  is an outline, since status colour never fills a control, and `danger-outline` is the danger button. The
+  `QPushButton`s that `MainWindow` builds itself (Set up and process, the review form, Settings) stay plain
+  `QPushButton`s styled by the app sheet, which mirrors the same tokens, until phase 4 rebuilds those pages.
+- **Tables.** The delegate and header go on the existing `QTableWidget`s (the four result tables in `MainWindow`
+  and Projects) with `style_table`, which keeps their resize modes, sizes and sort state; phase 4 moves them to
+  models. Import videos' two tables keep the app-sheet look for now: they show video thumbnails and cell widgets
+  the delegate does not draw, and phase 4 item 5 rebuilds that page. A checkable cell's box is the accent fill
+  with an `accent_ink` check, as Fluent's check box is.
+- **Progress.** The inline row bar (140 × 4, value, ETA, done / review / failed colours, "Paused", "—") is the table
+  delegate's. The standalone bar is Fluent's `ProgressBar` with the app sheet, as before; the stage list arrives
+  with the Processing queue (phase 4 item 1), the one page that uses it.
+- **Toasts** are `VisionToast`, an `InfoBar` painted on `surface_2` with a 12px radius and a `line_strong` edge; the
+  icon is a `TintedIcon` in the status colour. A `pending` toast hides at 4 s like info and success.
+- **Icons added:** `x`, `ban`, `info`, `inbox`, `plus`, `chevron-down`, `chevron-up`, `chevron-right` (Lucide
+  0.460.0, the same ISC files and layout as the phase 2 set): rejected and cancelled statuses, the info callout,
+  empty states, sorted headers and the breadcrumb separator.
+- **The gallery** shows hover and pressed side by side with a `demo` property that the button sheets and painters
+  treat like the pointer state. Its spin box is Qt's `QSpinBox` (the one the pages use): Fluent's `SpinBox` lays
+  its text field out 1px wide under the offscreen platform, so it would screenshot empty.
+- **Empty states** are cards at the top of the area they stand in for (`widgets.EmptyState` wraps
+  `EmptyStateCard`). Home still shows "New project" both in its header and in its empty card, and its KPI row
+  before there is data; phase 4 item 4 rebuilds Home to the one-primary and no-zeros rules.
+- **Build cost.** Even with the lean sheets, a window with ~80 component buttons builds about 30% slower than
+  with Qt's bare `QPushButton` (each still carries a small sheet that Qt re-parses on re-parent); `test_modern_ui`
+  went from ~13 s to ~19 s. Pages that build many buttons at once should reuse them rather than rebuild.
+- Settings: the tracking-method combo no longer sizes the Settings window wider than its dialog.
+- Shots: `docs/design/phase3/` (1440 × 900, Dark, Dim, Light): the seven pages, `gallery-*` at 1440 × 900 and
+  `gallery-full-*` with every section.
+
 ### Phase 4: Screens, in order of use
 
 1. **Processing queue** (new page from "Set up and process" + the run log), with the setup checklist.

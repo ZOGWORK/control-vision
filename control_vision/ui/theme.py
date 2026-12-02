@@ -197,13 +197,57 @@ def install_focus_filter(app: QApplication) -> FocusVisibleFilter:
 
 
 # ---- Fluent ------------------------------------------------------------------------------------------------------
+def ensure_style(app: QApplication | None = None) -> None:
+    """Make Fusion the application style once, before the first Fluent button exists.
+
+    A Fluent button calls ``setStyle(QApplication.style())`` when it is built, and Qt's style-sheet style keeps a
+    plain pointer to that style; replacing the application style afterwards would leave every such button
+    pointing at a deleted style. So the style is set once, by whichever comes first: ``apply_theme`` or the first
+    component, and never replaced."""
+    app = app or QApplication.instance()
+    if app is not None and app.property("control_vision_style") != "Fusion":
+        app.setStyle("Fusion")
+        app.setProperty("control_vision_style", "Fusion")
+
+
+_dark = tokens.DARK
+_restyle_listeners: list = []
+_restyle_key: tuple | None = None
+
+
+def dark_palette() -> tokens.Palette:
+    """The dark palette Fluent's dark theme stands for: the active one on Dark or Dim, the last one used on Light.
+
+    A component's custom style sheet has a light and a dark half (``setCustomStyleSheet``); the light half is built
+    from ``tokens.LIGHT`` and the dark half from this palette, so switching Light and Dark is Fluent's own swap."""
+    return _dark
+
+
+def on_restyle(callback) -> None:
+    """Call ``callback()`` when component style sheets must be rebuilt: the palette or the text size changed.
+
+    Applying the same theme at the same size again calls nothing, so a theme apply never re-polishes widgets for
+    no change; and the callback restyles only the Vision components (``components.refresh_styles``), not every
+    Fluent widget alive."""
+    if callback not in _restyle_listeners:
+        _restyle_listeners.append(callback)
+
+
 def apply(palette: tokens.Palette | None = None) -> None:
     """Fluent theme and accent for ``palette`` (default Dark). Call after QApplication exists.
 
     Dark and Dim use Fluent's dark theme, Light its light theme; the accent is the palette's slate. Nothing is
     written to disk: qfluentwidgets would otherwise save config/config.json in the working directory."""
+    global _dark, _restyle_key
     palette = palette or tokens.DARK
     _set_aliases(palette)
+    if palette.name != "light":
+        _dark = palette
+    key = (palette.name, _dark.name, _text_scale)
+    if key != _restyle_key:
+        _restyle_key = key
+        for callback in list(_restyle_listeners):
+            callback()
     # Both setters restyle every Fluent widget alive, so only call them when the value changes.
     fluent_theme = Theme.LIGHT if palette.name == "light" else Theme.DARK
     if qconfig.get(qconfig.themeMode) != fluent_theme:

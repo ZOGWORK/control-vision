@@ -139,10 +139,9 @@ class ProjectsPageTests(PageTest):
         junk.write_bytes(b"not a database")
         summary = library.summarize_project(junk)
         card = ProjectCard(summary)
-        from PySide6.QtWidgets import QLabel
-        texts = [label.text() for label in card.findChildren(QLabel)]
-        self.assertIn("✕ Cannot read", texts)
-        self.assertNotIn("○ Not processed", texts)
+        from control_vision.ui.components import StatusPill
+        pills = card.findChildren(StatusPill)
+        self.assertEqual([(pill.status(), pill.text()) for pill in pills], [("failed", "Cannot read")])
 
     def test_model_column_names_the_active_version(self):
         from control_vision.app import library

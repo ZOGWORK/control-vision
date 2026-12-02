@@ -63,22 +63,23 @@ class FluentFoundationTests(unittest.TestCase):
         save.assert_not_called()
 
     def test_buttons_are_the_library_widgets(self):
-        from qfluentwidgets import PrimaryPushButton, PushButton
-        from control_vision.ui import components, theme
+        from qfluentwidgets import PrimaryPushButton, PushButton, TransparentPushButton
+        from control_vision.ui import components, tokens
         self.assertIsInstance(components.VisionPrimaryButton("Process"), PrimaryPushButton)
         self.assertIsInstance(components.VisionSecondaryButton("Cancel"), PushButton)
         delete = components.VisionDestructiveButton("Delete correction")
-        self.assertIsInstance(delete, PrimaryPushButton)
-        self.assertIn(theme.DESTRUCTIVE, delete.property("darkCustomQss"))
+        # Destructive is transparent with danger text now, not a red fill with white text.
+        self.assertIsInstance(delete, TransparentPushButton)
+        self.assertIn(f"color: {tokens.DARK.danger_text}", delete.styleSheet())
+        self.assertNotIn("#FFFFFF", delete.styleSheet().upper())
 
     def test_missing_scores_and_teams_show_a_dash_never_a_number(self):
-        from qfluentwidgets import StrongBodyLabel
         from control_vision.ui import components
         strip = components.VisionScoreStrip(ours=(120, None), official=(None, 95))
-        texts = [label.text() for label in strip.findChildren(StrongBodyLabel)]
+        texts = [label.text() for label in strip.findChildren(components.TokenLabel)]
         self.assertEqual(texts, ["Red  120  ·  official —", "Blue  —  ·  official 95"])
         card = components.VisionRobotCard(None, None)
-        self.assertEqual([label.text() for label in card.findChildren(StrongBodyLabel)], ["Team —"])
+        self.assertEqual([label.text() for label in card.findChildren(components.TokenLabel)][0], "Team —")
 
     def test_cards_use_the_library_card_with_16px_padding(self):
         from qfluentwidgets import CardWidget

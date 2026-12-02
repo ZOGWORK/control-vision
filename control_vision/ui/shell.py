@@ -8,6 +8,7 @@
   (32px rows, 18px icons in ``text_faint``, ink fills, Fluent's own 3 x 16 indicator pill in the accent).
 - ``TitlePill``: the outlined status pills in the title bar (Model, Local only).
 - ``count_badge``: the sidebar count pill, an ``InfoBadge`` styled per the spec.
+- ``VisionBreadcrumbBar``: the title bar's breadcrumb, its parts muted and the current one in text 500.
 
 Every colour is read from ``control_vision.ui.theme.TOKENS`` when the widget paints, so a theme change only needs a
 repaint. Nothing here holds a hex.
@@ -15,9 +16,11 @@ repaint. Nothing here holds a hex.
 from __future__ import annotations
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
-from qfluentwidgets import InfoBadge, InfoBadgePosition, NavigationItemHeader, NavigationPushButton, setCustomStyleSheet
+from qfluentwidgets import (BreadcrumbBar, InfoBadge, InfoBadgePosition, NavigationItemHeader, NavigationPushButton,
+                            setCustomStyleSheet)
+from qfluentwidgets.components.navigation.breadcrumb import BreadcrumbItem
 from qfluentwidgets.window.fluent_window import FluentTitleBar
 
 from control_vision.ui import theme, tokens
@@ -199,6 +202,57 @@ class NavHeader(NavigationItemHeader):
         painter.setPen(QColor(theme.TOKENS.text_faint))
         painter.drawText(QRectF(12, 0, self.width() - 12, self.height() - self.BELOW),
                          Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, self.text())
+
+
+class BreadcrumbPart(BreadcrumbItem):
+    """One part of the title bar's breadcrumb: muted, the current (last) part in text 500, a faint chevron between.
+
+    Fluent's item draws in white or black at an opacity; this one draws in the palette's text colours."""
+
+    def _strong(self) -> QFont:
+        font = QFont(self.font())
+        font.setWeight(QFont.Weight.Medium)
+        return font
+
+    def setText(self, text: str):  # noqa: N802 (Fluent's name)
+        # Measured in the 500 weight so the part never clips when it becomes the current one.
+        self.text = text
+        metrics = QFontMetrics(self._strong())
+        width = metrics.horizontalAdvance(text) + 2 + (0 if self.isRoot() else self.spacing * 2)
+        self.setFixedWidth(width)
+        self.setFixedHeight(metrics.height())
+        self.update()
+
+    def paintEvent(self, event):
+        t = theme.TOKENS
+        painter = QPainter(self)
+        painter.setRenderHints(QPainter.RenderHint.Antialiasing | QPainter.RenderHint.TextAntialiasing)
+        gap = self.spacing * 2
+        if not self.isRoot():
+            side = 12
+            VisionIcon.CHEVRON_RIGHT.render(painter, QRectF((gap - side) / 2, (self.height() - side) / 2, side, side),
+                                            stroke=t.text_faint)
+        painter.setFont(self._strong() if self.isSelected else self.font())
+        painter.setPen(QColor(t.text if (self.isSelected or self.isHover) else t.text_muted))
+        rect = QRectF(self.rect()) if self.isRoot() else QRectF(gap, 0, self.width() - gap, self.height())
+        painter.drawText(rect, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft, self.text)
+
+
+class VisionBreadcrumbBar(BreadcrumbBar):
+    """Fluent's ``BreadcrumbBar`` whose parts are ``BreadcrumbPart``s (token colours)."""
+
+    def addItem(self, routeKey: str, text: str):  # noqa: N802, N803 (Fluent's names)
+        if routeKey in self.itemMap:
+            return
+        item = BreadcrumbPart(routeKey, text, len(self.items), self)
+        item.setFont(self.font())
+        item.setSpacing(self.spacing)
+        item.clicked.connect(lambda: self.setCurrentItem(routeKey))
+        self.itemMap[routeKey] = item
+        self.items.append(item)
+        self.setFixedHeight(max(i.height() for i in self.items))
+        self.setCurrentItem(routeKey)
+        self.updateGeometry()
 
 
 def count_badge(item: NavItem, text: str, tone: str = "neutral") -> InfoBadge:

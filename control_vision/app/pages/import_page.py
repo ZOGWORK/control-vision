@@ -114,7 +114,7 @@ class ImportPage(QWidget):
         drop_layout.addWidget(self.youtube)
         drop_layout.addWidget(widgets.button("Check link", on_click=self.check_link))
         body.addWidget(drop)
-        self.youtube_status = widgets.label("", wrap=True)
+        self.youtube_status = widgets.callout("")
         self.youtube_status.hide()
         body.addWidget(self.youtube_status)
 
@@ -482,10 +482,10 @@ class ImportPage(QWidget):
         link = self.youtube.text().strip()
         self.youtube_status.show()
         if not YOUTUBE.match(link):
-            theme.set_tone(self.youtube_status, "danger")
+            self.youtube_status.set_tone("danger")
             self.youtube_status.setText("✕ That link did not load, check it and try again")
             return
-        theme.set_tone(self.youtube_status, "pending")
+        self.youtube_status.set_tone("pending")
         self.youtube_status.setText(f"⚠ {link}\nDownloading from YouTube is not available in this build, and nothing "
                                     "is downloaded without your OK. Save the video as an MP4, then add the file.")
 

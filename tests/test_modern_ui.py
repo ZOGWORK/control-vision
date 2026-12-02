@@ -61,7 +61,10 @@ class ThemeTokenTests(unittest.TestCase):
         self.assertEqual(self.theme.THEME_MODES, ("system", "light", "dim", "dark"))
         sheet = self.theme.build_stylesheet(self.theme.DARK)
         self.assertIn(self.theme.DARK.accent, sheet)
-        self.assertIn(self.theme.review_tint(self.theme.DARK), sheet)
+        self.assertIn(self.theme.tint(self.theme.DARK, self.theme.DARK.success), sheet)
+        # Callouts and status pills are components now; the sheet no longer styles QLabel tones or badges.
+        self.assertNotIn('QLabel[tone=', sheet)
+        self.assertNotIn('QLabel[badge', sheet)
         with self.assertRaises(ValueError):
             self.theme.save_mode("neon")
 
@@ -89,14 +92,16 @@ class ThemeTokenTests(unittest.TestCase):
                 bad()
 
     def test_tones_are_validated(self):
-        from PySide6.QtWidgets import QLabel
-        label = QLabel()
-        self.theme.set_tone(label, "pending")
+        from control_vision.ui.components import Callout
+        label = Callout("Saved")
+        label.set_tone("pending")
         self.assertEqual(label.property("tone"), "pending")
-        self.theme.set_tone(label, None)
+        label.set_tone(None)
         self.assertIsNone(label.property("tone"))
         with self.assertRaises(ValueError):
-            self.theme.set_tone(label, "loud")
+            label.set_tone("loud")
+        self.assertFalse(hasattr(self.theme, "set_tone"))
+        self.assertFalse(hasattr(self.theme, "set_badge"))
 
 
 class WorkflowStepTests(unittest.TestCase):

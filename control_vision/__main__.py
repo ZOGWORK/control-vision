@@ -41,6 +41,10 @@ def main(argv: list[str] | None = None) -> int:
     if "--smoke-test" in argv:
         from control_vision.smoke_test import main as smoke_main
         return smoke_main(argv)
+    if "--gallery" in argv:
+        # Every UI component in every state, in Dark, Dim and Light (docs/DESIGN.md, phase 3).
+        from control_vision.ui.gallery import run as gallery_run
+        return gallery_run(argv)
     from control_vision.app.main_window import run
     run()
     return 0

@@ -59,9 +59,9 @@ class ProjectCard(QWidget):
         layout.addWidget(widgets.label(event or "No event details", role="muted"))
         row = QHBoxLayout()
         if summary.missing:
-            status = widgets.badge("danger", "✕ Missing file")
+            status = widgets.badge("failed", "Missing file")
         elif summary.unreadable:
-            status = widgets.badge("danger", "✕ Cannot read")
+            status = widgets.badge("failed", "Cannot read")
             status.setToolTip(summary.unreadable)
         else:
             status = widgets.status_badge(summary.status)

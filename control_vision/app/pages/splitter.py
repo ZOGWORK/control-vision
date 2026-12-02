@@ -323,7 +323,7 @@ class SplitterPage(QWidget):
             edit.setAccessibleName(name); edit.setFixedWidth(150)
             manual.addWidget(edit)
         manual.addWidget(widgets.button("Add match", on_click=self.add_typed))
-        self.message = widgets.label("", wrap=True)
+        self.message = widgets.callout("")
         manual.addWidget(self.message, 1)
         body.addLayout(manual)
 
@@ -567,7 +567,7 @@ class SplitterPage(QWidget):
     # ----- rendering -----
 
     def _say(self, text: str, tone: str) -> None:
-        theme.set_tone(self.message, tone)
+        self.message.set_tone(tone)
         self.message.setText(text)
 
     def _render(self) -> None:

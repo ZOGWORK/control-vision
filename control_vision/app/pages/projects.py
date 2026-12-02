@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QMenu, QPushButton, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app import widgets
 from control_vision.app.library import PROJECT_STATUSES, ProjectSummary
 from control_vision.app.pages.home import ProjectCard
@@ -152,6 +153,7 @@ class ProjectsPage(QWidget):
         header.setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
         self.table.setSortingEnabled(True)
+        style_table(self.table, numeric_columns=(COLUMNS.index("Matches"),) if "Matches" in COLUMNS else ())
         self.table.setContextMenuPolicy(Qt.ContextMenuPolicy.CustomContextMenu)
         self.table.customContextMenuRequested.connect(self._row_menu)
         self.table.cellDoubleClicked.connect(lambda *_: self._emit_selected(self.open_project))
@@ -222,12 +224,12 @@ class ProjectsPage(QWidget):
         self.table.setRowCount(len(visible))
         for row, summary in enumerate(visible):
             if summary.missing:
-                status_text, status_key = "✕ Missing file — Locate or remove", "Missing file"
+                status_text, status_key, status = "Missing file — Locate or remove", "Missing file", "failed"
             elif summary.unreadable:
-                status_text, status_key = f"✕ Cannot read: {summary.unreadable}", "Unreadable"
+                status_text, status_key, status = f"Cannot read: {summary.unreadable}", "Unreadable", "failed"
             else:
-                status_text = widgets.PROJECT_STATUS_BADGES.get(summary.status, ("", summary.status))[1]
-                status_key = summary.status
+                status_text, status_key = summary.status, summary.status
+                status = widgets.PROJECT_STATUS.get(summary.status, "paused")
                 if summary.archived:
                     status_text += " · Archived"
             name = summary.display_name if not summary.missing else f"{summary.display_name} ({summary.path.name})"
@@ -246,6 +248,8 @@ class ProjectsPage(QWidget):
                 item.setData(PATH_ROLE, str(summary.path))
                 if column == 0:
                     item.setToolTip(str(summary.path))
+                if column == len(cells) - 1:
+                    item.setData(STATUS_ROLE, status)  # drawn as the status icon and word
                 self.table.setItem(row, column, item)
         self.table.setSortingEnabled(True)
         cards = []

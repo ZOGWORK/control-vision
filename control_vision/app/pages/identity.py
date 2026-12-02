@@ -328,7 +328,7 @@ class IdentityPage(QWidget):
         self.corrections_box.setVisible(False)
 
         bottom = QHBoxLayout()
-        self.status = widgets.label("", wrap=True)
+        self.status = widgets.callout("")
         self.status.setAccessibleName("Identity status")
         bottom.addWidget(self.status, 1)
         self.clear_btn = widgets.button("Clear marker", on_click=self.clear_marker)
@@ -523,7 +523,7 @@ class IdentityPage(QWidget):
                                  "the next time the match is processed."), "info"
         elif has_video and self.dirty:
             message += " Not saved yet."
-        theme.set_tone(self.status, tone)
+        self.status.set_tone(tone)
         self.status.setText(message)
         widgets.disable_with_reason(self.save_btn, has_video and savable and self.dirty,
                                     "Nothing new to save" if savable else "Fix the robots marked above first")
@@ -608,7 +608,7 @@ class IdentityPage(QWidget):
         if self.video is None or self.db is None:
             return False
         if self.current not in self.correction_robots():
-            theme.set_tone(self.status, "pending")
+            self.status.set_tone("pending")
             self.status.setText(f"Robot {self.current + 1} has to be saved with a start click before it can be "
                                 "corrected later.")
             return False
@@ -616,7 +616,7 @@ class IdentityPage(QWidget):
             self.db.add_reseed(int(self.video["id"]), int(self.saved_entries[self.current].id),
                                self.frame_slider.value() / 10, x, y)
         except (ValueError, sqlite3.Error) as exc:
-            theme.set_tone(self.status, "danger")
+            self.status.set_tone("danger")
             self.status.setText(f"✕ {exc}")
             return False
         self._load_corrections()
@@ -630,7 +630,7 @@ class IdentityPage(QWidget):
         try:
             self.db.delete_reseed(int(item.data(Qt.ItemDataRole.UserRole)))
         except (ValueError, sqlite3.Error) as exc:
-            theme.set_tone(self.status, "danger")
+            self.status.set_tone("danger")
             self.status.setText(f"✕ Could not delete the correction: {exc}")
             return
         self._load_corrections()
@@ -683,7 +683,7 @@ class IdentityPage(QWidget):
         try:
             ids = self.db.save_identity(int(self.video["id"]), payload, mark_unprocessed=reprocess)
         except (ValueError, sqlite3.Error) as exc:
-            theme.set_tone(self.status, "danger")
+            self.status.set_tone("danger")
             self.status.setText(f"✕ {exc}")
             return False
         for entry, robot_id in zip(entries, ids):
