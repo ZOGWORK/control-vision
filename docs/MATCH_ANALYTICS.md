@@ -311,12 +311,37 @@ detected. The flight exists in the detections only as a ball falling inside the 
 measure, so no threshold relative to the CELL recovers it. The per-camera split in recall is about what the frame
 contains, not about how flights look from that angle.
 
+### Made shots from CELL fill: measured, not wired in (2026-12-01)
+
+`hive.fill_fraction` was read every 0.25 s on each detected CELL (cells-v1, followed per box so upper and lower
+CELLs stay apart) across the label windows of the 20 matches. A made shot is a step up in the median fill
+(1 s after minus 1 s before), one event per second at most. Scored by arrival time (within 1 s of a labelled
+made shot's `t_end`, same CELL colour) over 274 labelled made shots:
+
+| Signal | Made recall | Made precision | Count error (sum over window × colour) |
+|---|---|---|---|
+| Flight engine hive shots (detected CELLs) | 0.58 | 0.58 | 181 |
+| Fill steps alone, threshold 0.015 / 0.02 / 0.03 | 0.44 / 0.40 / 0.28 | 0.47 / 0.51 / 0.54 | 188 / 170 / 175 |
+| Engine + fill steps no engine shot explains, 0.015 / 0.02 / 0.03 | 0.76 / 0.74 / 0.72 | 0.45 / 0.48 / 0.52 | 240 / 216 / 193 |
+| max(engine, fill) count per window, 0.03 | - | - | 163 |
+
+- A step separates arrivals from quiet play well (threshold 0.015: 67% of made shots, 2% of quiet 2 s spans),
+  and the steps do find made shots the engine misses: combined recall reaches 0.72-0.76.
+- But half the fill steps are not made shots. Of the unpaired ones at 0.015: 60 sit within 4 s of a tip of that
+  CELL (balls shifting as it tilts and resets), 38 have nothing labelled near them, 26 are near a missed or
+  other-CELL shot. Same-colour NECTAR is invisible to `fill_fraction`, and a volley lands as one step.
+- Tried and no help: suppressing steps near a sharp fill drop (removes as many real arrivals as false ones,
+  because CELLs tip right after volleys), requiring the step to hold for 2 s, and dropping steps while a robot
+  box covers the CELL's ball band (precision +0.01; robots rarely cover the raised CELLs).
+- Net: F1 0.58 -> 0.60 and count error 181 -> ~163 at best, tuned on the same 20 matches. Too small and too
+  likely to be overfit to put into the report. Scripts that produced this were scratch work (fill traces per
+  match, then step detection and scoring); rerun from this description if picked up again.
+
 ### Next steps
 
-1. Made-shot counts from `hive.read_cells` (ball-row fill inside each detected CELL) as a second signal that
-   does not depend on tracking flights; it showed every tip on NLRON Q17. This targets the misses above: balls
-   seen only inside the CELL. The hard part is separating arrivals from balls leaving when a CELL tips (the
-   overlay's tip timeline gives those times).
+1. Made shots inside the CELL need a better signal than pixel fill: a ball-in-CELL count from the ball detector
+   on the CELL crop (each ball found, so colours do not hide each other and a volley counts each ball), or a
+   classifier for "ball arriving" on short CELL crops. The tip timeline from the overlay can mask resets.
 2. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
 
 ## Known gaps
