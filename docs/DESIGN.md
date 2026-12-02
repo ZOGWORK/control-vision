@@ -747,22 +747,101 @@ smoke test and `tests/test_fluent_ui.py` / `tests/test_modern_ui.py` are updated
 - **Files:** `control_vision/ui/theme.py`, `control_vision/app/theme.py`, `control_vision/ui/tokens.py`,
   `control_vision/assets/fonts/*` (new), `licenses/`, `docs/THIRD_PARTY_NOTICES.md`,
   `docs/CONTROL_VISION_UI_SKILL.md`, `.claude/skills/control-vision-ui/SKILL.md`, `tests/test_fluent_ui.py`,
-  `tests/test_modern_ui.py`, `control_vision.spec` (bundle fonts).
-- **Does:** register Inter / Space Grotesk / JetBrains Mono; `ui.theme.apply()` sets `setThemeColor(accent)`,
-  `FluentWindow.setCustomBackgroundColor`, and a generated QSS from `tokens.py` (replacing `app/theme.py`'s DARK
-  and LIGHT with views of `tokens.PALETTES`, adding Dim); the type roles as `QFont` factories with `tnum`; the
-  keyboard-only focus filter; the theme setting becomes Light / Dim / Dark / System; text size S–XL; motion
-  System / Reduce / Full. Update the UI skill's "volt" line to point here.
-- **Done when:** every existing page renders in the new palette in three themes; no hex outside `tokens.py`
-  (a test greps `control_vision/app` and `control_vision/ui` for `#[0-9a-fA-F]{6}`); `test_fluent_ui` asserts the
-  slate accent instead of volt; contrast tests green.
+  `tests/test_modern_ui.py`, `control_vision/smoke_test.py` (it checks the Fluent accent against `theme.VOLT`),
+  new `tests/test_no_stray_hex.py`, `control_vision.spec` (bundle fonts).
+- **Does:** register Inter / Space Grotesk / JetBrains Mono; `ui.theme.apply()` sets `setThemeColor(accent)`;
+  `app/theme.py` keeps its job of styling the whole app, but its DARK and LIGHT become views of
+  `tokens.PALETTES` (adding Dim) through the [field mapping below](#phase-1-old-tokens-to-new), and
+  `build_palette` / `build_stylesheet` read the new fields. The window background stays where it is today:
+  `MainWindow` is still a `QMainWindow` until phase 2, so `FluentWindow.setCustomBackgroundColor` is not
+  available to it yet. Phase 1 sets `QPalette.Window` to `bg` in `build_palette` and keeps the generated QSS rule
+  `QMainWindow, QDialog { background: bg }`, the same two places that paint `window` now. Also: the type roles as
+  `QFont` factories with `tnum`; the keyboard-only focus filter; the theme setting becomes Light / Dim / Dark /
+  System; text size S–XL; motion System / Reduce / Full. Update the UI skill's "volt" line to point here.
+- **Done when:** every existing page renders in the new palette in three themes; `app/theme.py` and
+  `ui/theme.py` hold no hex, and the [stray-hex test](#the-stray-hex-test) passes with only the files later
+  phases own still listed; `test_fluent_ui` and the smoke test assert the slate accent instead of volt;
+  contrast tests green.
+
+#### Phase 1: old tokens to new
+
+Every field of today's `control_vision.app.theme.Tokens`, and what phase 1 reads instead. "Tint" means a solid
+`tokens.mix(colour, p.surface_1, alpha)`: a `#rrggbb` that `QColor` and QSS both accept. `QColor` does not parse
+the `rgba()` strings in `line`, `line_strong` and `accent_soft`, so a `QPalette` role or `QPainter` colour built
+from one of those uses the solid `tokens.mix(p.ink, p.bg, alpha)` with the same alpha instead.
+
+| `Tokens` field | Today (Dark) | New token | Notes |
+|---|---|---|---|
+| `name` | `"dark"` | `name` | Adds `"dim"`. `THEME_MODES` becomes `system`, `light`, `dim`, `dark`; an unknown saved mode still falls back to the default |
+| `window` | `#111214` | `bg` | `QPalette.Window`, the `QMainWindow, QDialog`, `#Page` and `#PageScroll` backgrounds |
+| `surface` | `#1A1C20` | `surface_1` | Cards, group boxes, tables, the buttons' base. Inputs move to `surface_3`; tooltips and combo pop-ups to `surface_2`, as [Colors](#neutrals-and-surfaces) says |
+| `surface_alt` | `#24272D` | `surface_3` | It was the hover fill, table stripes and table headers. Hover fills take `surface_3`. Table headers become `surface_1` with `text_faint` labels ([Tables](#tables)). Zebra stripes are retired: `QPalette.AlternateBase` and `alternate-background-color` take `surface_1`, so a table that still asks for alternating rows draws none |
+| `sidebar` | `#0C0D0F` | `surface_1` | Sidebar, top bar and status bar. Today they sit darker than the page; in v8 they sit one step lighter |
+| `canvas` | `#000000` | `canvas` | Unchanged, black in every theme |
+| `border` | `#3A3E46` | `line` | Hairlines and card edges. Inputs, outlined buttons and focusable edges take `line_strong`. `QPalette.Mid` takes the solid ink mix |
+| `text` | `#FFFFFF` | `text` | |
+| `text_muted` | `#B6BBC4` | `text_muted` | Placeholder and disabled text move to `text_faint` |
+| `accent` | `#DFFF1A` | `accent` | Progress chunk, slider fill, the current step, the selected card's outline. It stops filling primary buttons: `variant="primary"` becomes the ink 10% fill with an ink 12% edge ([Buttons](#buttons)) |
+| `accent_hover` | `#ECFF6B` | `accent_hover` | |
+| `on_accent` | `#0B0B0B` | `accent_ink` | Text on an accent fill (the current step number, text selection) |
+| `accent_text` | `#DFFF1A` | dropped, use `accent` | It existed because volt failed as text on Light. Slate passes 4.5:1 as text on every surface in every theme (`test_meaning_colours_read_as_small_text`) |
+| `selection` | `#2D3311` | `accent_soft` (selected table and list rows); ink 8% (selected nav item, pressed button) | `QPalette.Highlight` takes the solid mix of `accent` at 10% (12% on Dim) over `surface_1`, with `HighlightedText` = `text` |
+| `pending_fg` | `#FFB547` | `review_text` (text); `review` (icons, dots, rings) | `row_colours()` returns `review_text` for flagged and low-confidence rows |
+| `pending_bg` | `#3A2A0C` | dropped, tint of `review` at 14% | The `row_colours()` background and `tone="pending"` callouts |
+| `pending_border` | `#A86E12` | dropped | Callouts and badges lose their coloured edge; a tint plus an icon and a word carries the meaning ([Meaning colours](#meaning-colours)) |
+| `success_fg` | `#4ADE80` | `success_text` (text); `success` (icons, a done progress bar) | |
+| `success_bg` | `#0F2F1B` | dropped, tint of `success` at 14% | |
+| `danger_fg` | `#FF7A7A` | `danger_text` (text); `danger` (icons) | |
+| `danger_bg` | `#3A1416` | dropped, tint of `danger` at 14% | Also the danger button's pressed fill; its hover is 10% |
+| `danger_fill` | `#DC2626` | dropped | Red-filled destructive buttons are retired: `variant="danger"` is transparent with `danger_text`. `ui.theme.DESTRUCTIVE` (below) keeps `VisionDestructiveButton` working until phase 3 restyles it |
+| `info_bg` | `#24272D` | dropped, use `surface_2` | There is no info colour; an informational callout is a neutral surface with an icon |
+| `red` | `#EF4444` | `red` (fills, bars, lanes); `red_text` (small text) | |
+| `blue` | `#3B82F6` | `blue` (fills, bars, lanes); `blue_text` (small text) | |
+
+New tokens with no old field: `surface_2`, `surface_3`, `line_strong`, `ink`, `text_faint`, `accent_soft`, `live`,
+`review`, `scrollbar`, `scrollbar_hover`.
+
+The literals inside today's `build_stylesheet` go too. `#FFFFFF` on the `red` and `blue` badges, the checked
+alliance buttons and the danger fill, and `#000000` on the success button and the danger hover, all sit on solid
+status or alliance fills, which v8 retires: those rules become a 14% tint of the colour with its `*_text` value
+as the text, so no "text on a fill" literal survives. `#FFFFFF` on `QLabel#Thumbnail` sits on the black canvas
+and takes `tokens.DARK.text` (the canvas is black in every theme, so text on it uses Dark's text in every theme).
+
+`control_vision/ui/theme.py`'s aliases follow the same table: `TOKENS` becomes the active `tokens.Palette`;
+`VOLT` is renamed `ACCENT` (= `accent`; the smoke test and `test_fluent_ui` switch to it); `ON_VOLT` →
+`accent_ink`; `SURFACE` → `surface_1`; `WINDOW` → `bg`; `BORDER` → the solid mix for `line_strong`; `TEXT` →
+`text`; `TEXT_MUTED` → `text_muted`; `RED` / `BLUE` / `ALLIANCE` → `red` / `blue`; `CONFIRMED` → `success`;
+`NEEDS_REVIEW` → `review`; `DESTRUCTIVE` → `danger`.
+
+#### The stray-hex test
+
+`tests/test_no_stray_hex.py` reads every `.py` under `control_vision/app` and `control_vision/ui` except
+`ui/tokens.py`, counts `#[0-9a-fA-F]{6}\b`, and compares the counts with a `HEX_PENDING = {path: count}` table in
+the test. It fails when a file outside the table has a hex, when a listed file has more than its count, and when
+a listed file has fewer (so the PR that removes a colour lowers or deletes its entry, and the table only
+shrinks). Phase 1 clears `app/theme.py` (56 today) and starts the table with the files later phases own, counted
+on `main` when this plan was written:
+
+| File | Hex | What they are | Cleared by |
+|---|---|---|---|
+| `control_vision/app/main_window.py` | 20 | `FrameCanvas`: the navy placeholder stylesheet and the ROI and robot overlay colours (11). `FieldMap`: the green field fill and the zone, draft and trail colours (9) | Phase 4: the Review queue PR (item 2, the video pane) redraws `FrameCanvas`; the Field map PR (item 6) redraws `FieldMap`. Phase 2 edits only this file's shell and leaves the count alone |
+| `control_vision/app/frameview.py` | 1 | `#FFFFFF` placeholder text on the black canvas | Phase 4 item 5 (Calibrate field, whose canvas subclasses `FrameView`) |
+| `control_vision/app/pages/identity.py` | 1 | `#FFFFFF` robot number on the canvas | Phase 4 item 5 (Robots) |
+| `control_vision/ui/components.py` | 1 | `#FFFFFF` on `VisionDestructiveButton`'s red fill | Phase 3 (the danger button becomes transparent with `danger_text`) |
+
+Canvas colours are the same in every theme because the canvas is black in every theme, so the phase 4 PRs take
+them from `tokens.DARK` (alliance `red` / `blue`, `review`, `accent`, `text`) and add a named canvas-overlay entry
+to `tokens.py` for anything with no token yet. The table is empty after phase 4; from then on the test is the
+plain rule "no hex outside `tokens.py`".
 
 ### Phase 2: Shell
 
 - **Files:** `control_vision/app/main_window.py` (`_build_shell`, `_build_top_bar`, `NAV_ENTRIES`, the review
   count), `control_vision/ui/icons.py` (new, Lucide `VisionIcon`), `control_vision/assets/icons/*`.
 - **Does:** move to `FluentWindow` + `NavigationInterface` with the groups above, `addItemHeader`, Lucide icons,
-  count pills via `InfoBadge`; merge the top bar into the title bar (breadcrumb, Model and Local only pills,
+  count pills via `InfoBadge`; the window background moves to `FluentWindow.setCustomBackgroundColor(light, dark)`
+  with Light's `bg` and the active dark theme's `bg` (Dark or Dim, re-applied when the theme changes), and the
+  phase 1 `QMainWindow` QSS rule is removed; merge the top bar into the title bar (breadcrumb, Model and Local only pills,
   search); drop the status bar; keep `Ctrl+1…9`.
 - **Done when:** navigation, shortcuts, disabled-until-processed behaviour and tooltips work as today
   (existing tests), and the review count is a pill, not a recoloured row.
