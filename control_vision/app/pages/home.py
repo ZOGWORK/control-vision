@@ -9,6 +9,7 @@ from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollArea, QVBox
 
 from control_vision.app import widgets
 from control_vision.app.library import PROJECT_STATUSES, HomeStats, ModelVersion, ProjectSummary
+from control_vision.ui.icons import VisionIcon
 
 
 def greeting_line(today: datetime, stats: HomeStats) -> str:
@@ -103,10 +104,13 @@ class HomePage(QWidget):
 
         stats = QHBoxLayout()
         stats.setSpacing(16)
-        self.stat_matches = widgets.StatCard("Matches analysed", "0", "Processed match videos")
-        self.stat_cycles = widgets.StatCard("Cycles counted", "0", "Zone-trip cycles in analysed matches")
-        self.stat_map = widgets.StatCard("Average mAP", "—", "No active model")
-        self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video")
+        # Matches analysed is the number Home is about, so it alone takes the accent (docs/DESIGN.md "The accent").
+        self.stat_matches = widgets.StatCard("Matches analysed", "0", "Processed match videos",
+                                             icon=VisionIcon.LIST_VIDEO, accent=True)
+        self.stat_cycles = widgets.StatCard("Cycles counted", "0", "Zone-trip cycles in analysed matches",
+                                            icon=VisionIcon.REPEAT)
+        self.stat_map = widgets.StatCard("Average mAP", "—", "No active model", icon=VisionIcon.BOX)
+        self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video", icon=VisionIcon.CLOCK)
         for card in (self.stat_matches, self.stat_cycles, self.stat_map, self.stat_hours):
             stats.addWidget(card, 1)
         outer.addLayout(stats)

@@ -189,8 +189,14 @@ TYPE = {
     "wordmark": TypeRole(FONT_DISPLAY, 15, 20, 700, tracking=-0.1),
     "code": TypeRole(FONT_MONO, 12, 16, 400),
 }
-TEXT_SIZES = {"s": 0.9, "m": 1.0, "l": 1.1, "xl": 1.2}   # Settings > Appearance > Text size
+TEXT_SIZES = {"s": 0.9, "m": 1.0, "l": 1.1, "xl": 1.2}   # the old Small / Medium / Large / XL presets
 DEFAULT_TEXT_SIZE = "m"
+# Settings > Appearance (brand pass): the user picks the UI/body family and the body size in px; every other role
+# scales from the body (a role's size x body_px / 13). The default is Control Scout's: Inter at 13px.
+BODY_PX = TYPE["body"].size
+BODY_PX_RANGE = (11, 18)
+TEXT_SIZE_PX = {"s": 12, "m": 13, "l": 14, "xl": 16}     # an old preset saved before the picker, as a body size
+SCOUT_FONT_LABEL = "Inter (Control Scout)"               # the font picker's first, default item
 
 
 # ---- Space, shape, sizes ----------------------------------------------------------------------------------------
@@ -210,6 +216,9 @@ SIZE = {
     "icon": 16, "icon_nav": 18,
     "focus_ring": 2, "focus_offset": 2,
     "page_pad_x": 24, "page_pad_top": 20, "card_pad": 16,
+    "readable": 1280,         # an overview or form page's content stops growing here on a wide window
+    "form_field": 560,        # a form field's widest
+    "form": 760,              # a form card's widest (label column + field + padding)
 }
 
 
@@ -249,6 +258,22 @@ WASH = Wash()
 WASH_MIX = {"dark": 1.0, "dim": 0.82, "light": 1.0}    # how much of each colour is laid over the page
 WASH_GRAIN = {"dark": 0.12, "dim": 0.10, "light": 0.05}
 WASH_HEIGHT = {"overview": (180, 0.28, 300), "inner": (0, 0, 0)}   # (min px, fraction of page height, max px)
+# The glows are drawn on a layer 10% wider than the band on each side (Scout's Wash.tsx: -inset-x-[10%]), so the
+# drift never shows a glow's edge, and as tall as the band with their centres on its top edge, as the table above
+# says. (Scout's layer also starts half a band higher, which suits its 290-540 px band; on this 180-300 px band it
+# left too little colour.) (left, top, width, height) as fractions of the band; the drift's translate is a fraction
+# of this layer, as CSS's % is.
+WASH_LAYER = (-0.10, 0.0, 1.20, 1.0)
+# The band's fade to the page (Scout's WASH_FADE): (position, alpha) down the band.
+WASH_FADE = ((0.0, 1.0), (0.20, 0.97), (0.40, 0.88), (0.55, 0.70), (0.70, 0.46), (0.84, 0.22), (0.94, 0.06), (1.0, 0.0))
+WASH_FPS = 15            # drift frame rate (spec: at most 30). The glows move about a pixel a frame at 15, and they
+                         # are soft, so it looks the same as 30 at half the cost (measured: docs/DESIGN.md as built)
+WASH_RENDER_SCALE = 0.33  # the glows are drawn at a third of the size and scaled up: they are soft, so it cannot be seen
+# The mark (ui/brand.py): solid white on Dark and Dim, Light's near-black text on Light; no coloured tile. The app
+# icon (taskbar, .exe) is the white mark on Dark's page colour, as Control Scout's favicon is.
+MARK_INK = {"dark": "#ffffff", "dim": "#ffffff", "light": LIGHT.text}
+APP_ICON_TILE = DARK.bg
+APP_ICON_MARK = "#ffffff"
 
 
 def wash_falloff(steps: int = 11) -> list[tuple[float, float]]:
