@@ -578,6 +578,8 @@ class AnalyzeVideoPage(QWidget):
     file_dropped = Signal(object)   # a Path dropped on the page
     model_ready = Signal()          # a model file was chosen from the "needs its detection model" row
     model_changed = Signal()        # any model file was chosen (that row or Change)
+    download_models = Signal()      # Download pressed on the "needs its detection models" row
+    cancel_model_download = Signal()
 
     def __init__(self, settings: AnalysisSettings | None = None):
         super().__init__()
@@ -688,17 +690,25 @@ class AnalyzeVideoPage(QWidget):
         self.video_card.hide()
         layout.addWidget(self.video_card)
 
-        # No model found on this computer: one row asks for the file (copied into the models folder, so it is found
-        # next time), instead of the settings card. The "Download model" button is the switched-off hook in
-        # model_finder (config/model_download.json); it stays hidden until the owner publishes the model.
-        self.need_model = Callout("Control Vision needs its detection model.", "info", icon=VisionIcon.BOX)
-        self.need_model.setAccessibleName("Control Vision needs its detection model")
-        self.need_model.set_action("Choose model file…", self._choose_model_file)
+        # No model found on this computer: one row, instead of the settings card. Download fetches the published
+        # models (config/model_download.json) only when pressed, with progress and Cancel; "Choose my own…" copies a
+        # file into the models folder. Either way the analysis the user started carries on.
+        self.need_model = Callout("", "info", icon=VisionIcon.BOX)
+        self.need_model.setAccessibleName("Control Vision needs its detection models")
+        self.model_progress = ProgressBar()
+        self.model_progress.setRange(0, 1000)
+        self.model_progress.setFixedWidth(160)
+        self.model_progress.setAccessibleName("Model download progress")
+        self.need_model.add_widget(self.model_progress)
+        self.download_model_btn = self.need_model.add_widget(make_button("Download", "outline"))
+        self.download_model_btn.clicked.connect(lambda *_: self.download_models.emit())
+        self.cancel_download_btn = self.need_model.add_widget(make_button("Cancel", "plain"))
+        self.cancel_download_btn.clicked.connect(lambda *_: self.cancel_model_download.emit())
+        self.choose_own_btn = self.need_model.add_widget(make_button("Choose my own…", "plain"))
+        self.choose_own_btn.clicked.connect(lambda *_: self._choose_model_file())
+        self._model_download = "idle"   # idle | running | failed
         self.need_model.hide()
         layout.addWidget(self.need_model)
-        self.download_model_btn = make_button("Download model", "outline")
-        self.download_model_btn.clicked.connect(lambda *_: self._download_model())
-        self.download_model_btn.hide()
 
         # The model in use, with Change; the rest of the settings fold away under "Analysis settings".
         self.model_status = TokenLabel("", "caption", "text_muted", elide=True)
@@ -713,7 +723,6 @@ class AnalyzeVideoPage(QWidget):
         settings_row.addWidget(self.model_status, 1)
         settings_row.addStretch(0)  # keeps the buttons at the right while the status is hidden
         settings_row.addWidget(self.change_model_btn)
-        settings_row.addWidget(self.download_model_btn)
         settings_row.addWidget(self.settings_btn)
         layout.addWidget(holder(settings_row))
         self.models_card = VisionCard()  # the "Analysis settings" button above names it
@@ -804,7 +813,8 @@ class AnalyzeVideoPage(QWidget):
         self.model_status.setVisible(bool(found.detector))
         self.change_model_btn.setVisible(bool(found.detector))
         self.need_model.setVisible(not found.detector)
-        self.download_model_btn.setVisible(not found.detector and model_finder.download_available())
+        if not found.detector and self._model_download != "running":
+            self._show_need_model()
         index = self.speed.findData(s.stride)
         self.speed.blockSignals(True)
         self.speed.setCurrentIndex(index if index >= 0 else 0)
@@ -849,8 +859,48 @@ class AnalyzeVideoPage(QWidget):
         """Nothing found: point at the one row that fixes it."""
         self.show_settings()
         self.need_model.show()
-        self.need_model.setText("Control Vision needs its detection model. Choose the model file and the analysis "
-                                "carries on.")
+
+    def _show_need_model(self, message: str | None = None) -> None:
+        """The row at rest: what is needed and how big the download is, or why the last download stopped."""
+        plan = model_finder.download_plan(self.found)
+        size = model_finder.plan_size(plan)
+        if plan:
+            text = (f"Control Vision needs its detection models ({max(1, round(size / 1e6))} MB, one-time "
+                    "download).")
+        else:
+            text = "Control Vision needs its detection model. Choose the model file."
+        self.need_model.set_tone("danger" if message else "info")
+        self.need_model.setText(f"{message} {text}" if message else text)
+        self.model_progress.hide()
+        self.cancel_download_btn.hide()
+        self.download_model_btn.setVisible(bool(plan))
+        self.download_model_btn.setText("Try again" if message and plan else "Download")
+        self.choose_own_btn.show()
+
+    def set_model_download(self, state: str, done: int = 0, total: int = 0, message: str = "") -> None:
+        """The download on the row: "running" with bytes done of total, or "failed" with why (a cancel too)."""
+        self._model_download = state
+        if state == "running":
+            self.need_model.set_tone("info")
+            mb = f"{done / 1e6:.1f} of {total / 1e6:.1f} MB" if total else f"{done / 1e6:.1f} MB"
+            self.need_model.setText(f"Downloading the detection models… {mb}")
+            self.model_progress.setValue(round(1000 * done / total) if total else 0)
+            self.model_progress.show()
+            self.cancel_download_btn.show()
+            self.download_model_btn.hide()
+            self.choose_own_btn.hide()
+        else:
+            self._show_need_model(message or None)
+
+    def models_downloaded(self, paths: dict) -> None:
+        """The downloaded models are in the models folder: use them and carry on."""
+        self._model_download = "idle"
+        for key, path in paths.items():
+            setattr(self.settings, key, path)
+        self._save_settings()
+        self.show_settings()
+        self.model_changed.emit()
+        self.model_ready.emit()
 
     def _choose_model_file(self, continue_after: bool = True) -> None:
         path, _ = QFileDialog.getOpenFileName(self, "Choose the detection model", "",
@@ -864,21 +914,11 @@ class AnalyzeVideoPage(QWidget):
             installed = str(model_finder.install_model(path))
         except OSError:
             installed = str(path)  # still used for this session
-        self.need_model.setText("Control Vision needs its detection model.")
         self.set_model("detector", installed)
         self.model_changed.emit()
         if continue_after:
             self.model_ready.emit()
         return installed
-
-    def _download_model(self) -> None:  # pragma: no cover (hidden until download_available())
-        try:
-            path = model_finder.download_model()
-        except Exception as exc:
-            self.show_error(str(exc))
-            return
-        self.set_model("detector", str(path))
-        self.model_ready.emit()
 
     def set_project(self, has_project: bool) -> None:
         """Whether a project is open. Nothing waits for one: the first video makes one."""

@@ -828,6 +828,11 @@ class Callout(QFrame):
         self.action = None
         self.set_tone(tone)
 
+    def add_widget(self, widget: QWidget) -> QWidget:
+        """Another control on the row, after the text (and before an action set later)."""
+        self._row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+        return widget
+
     # QLabel-like API, so pages can treat it as their status line.
     def text(self) -> str:
         return self.label.text()

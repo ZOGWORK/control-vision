@@ -309,17 +309,28 @@ class ModelFinderTests(Isolated):
         from control_vision.app.pages.analysis import AnalyzeVideoPage
         page = AnalyzeVideoPage()
         self.assertFalse(page.need_model.isHidden())
-        self.assertIn("needs its detection model", page.need_model.text())
-        self.assertEqual(page.need_model.action.text(), "Choose model file…")
+        # The published models: 19.2 + 5.5 MB, offered as one download; nothing is fetched until Download.
+        self.assertEqual(page.need_model.text(),
+                         "Control Vision needs its detection models (25 MB, one-time download).")
+        self.assertFalse(page.download_model_btn.isHidden())
+        self.assertEqual(page.download_model_btn.text(), "Download")
+        self.assertEqual(page.choose_own_btn.text(), "Choose my own…")
+        self.assertTrue(page.model_progress.isHidden())
         self.assertTrue(page.models_card.isHidden())         # no settings card in the way
         self.assertTrue(page.model_status.isHidden())
-        # The download hook is there and switched off: no URL, no checksum, no button.
         manifest = model_finder.download_manifest()
-        self.assertEqual((manifest["detector"]["url"], manifest["detector"]["sha256"]), ("", ""))
-        self.assertFalse(model_finder.download_available())
+        self.assertTrue(model_finder.download_available())
+        self.assertEqual(manifest["detector"]["size"], 19189594)
+        self.assertEqual(manifest["cell_model"]["sha256"],
+                         "467be375cedef9a014e9509a1dfb7bf72a79f7e21608298be5cc77f6eb0a07b5")
+        self.assertTrue(manifest["detector"]["url"].startswith(
+            "https://github.com/ZOGWORK/control-vision/releases/download/v0.5.0/"))
+        # Without a published file, only "Choose my own…".
+        with mock.patch.object(model_finder, "download_manifest", return_value={"enabled": False}):
+            page.show_settings()
         self.assertTrue(page.download_model_btn.isHidden())
-        with self.assertRaises(RuntimeError):
-            model_finder.download_model()
+        self.assertIn("Choose the model file", page.need_model.text())
+        # A model found locally: no prompt at all.
         self.weights(self.folder / "models" / "biobuzz.pt")
         page.show_settings()
         self.assertTrue(page.need_model.isHidden())
@@ -343,7 +354,7 @@ class ChooseModelFlowTests(WindowTest):
         self.assertFalse(page.need_model.isHidden())
         window._analysis_models = {"detector": StubDetector(), "cell_model": StubCells()}  # stand-ins for the weights
         with mock.patch.object(page_module.QFileDialog, "getOpenFileName", return_value=(str(chosen), "")):
-            page.need_model.action.click()
+            page.choose_own_btn.click()
         copy = self.folder / "models" / "biobuzz-0.6.0-s960.pt"
         self.assertTrue(copy.is_file())                # found next time
         self.assertEqual(model_finder.find_models().detector, str(copy))
@@ -354,6 +365,129 @@ class ChooseModelFlowTests(WindowTest):
         # The same file chosen again is not copied twice.
         self.assertEqual(model_finder.install_model(chosen), copy)
         self.assertEqual(len(list((self.folder / "models").glob("*.pt"))), 1)
+
+
+
+def fake_release(files: dict):
+    """A manifest for ``files`` ({key: bytes}) and an opener that serves them from memory: no network."""
+    import hashlib
+    import io
+    manifest = {"enabled": True}
+    served = {}
+    for key, data in files.items():
+        url = f"https://example.invalid/{key}.pt"
+        manifest[key] = {"file": f"control-vision-{key}.pt", "url": url, "size": len(data),
+                         "sha256": hashlib.sha256(data).hexdigest()}
+        served[url] = data
+    return manifest, (lambda url: io.BytesIO(served[url]))
+
+
+class ModelDownloadTests(Isolated):
+    DETECTOR, CELLS = b"d" * 300_000, b"c" * 70_000
+
+    def test_a_download_reports_progress_and_lands_in_the_models_folder(self):
+        from control_vision.app import model_finder
+        manifest, opener = fake_release({"detector": self.DETECTOR})
+        seen = []
+        path = model_finder.download_file(manifest["detector"], opener=opener, chunk=65536,
+                                          progress=lambda done, total: seen.append((done, total)))
+        self.assertEqual(path, self.folder / "models" / "control-vision-detector.pt")
+        self.assertEqual(path.read_bytes(), self.DETECTOR)
+        self.assertEqual(seen[-1], (300_000, 300_000))
+        self.assertGreater(len(seen), 3)
+        self.assertEqual(list((self.folder / "models").glob("*.part")), [])
+
+    def test_a_bad_checksum_deletes_the_file(self):
+        from control_vision.app import model_finder
+        manifest, opener = fake_release({"detector": self.DETECTOR})
+        manifest["detector"]["sha256"] = "0" * 64
+        with self.assertRaisesRegex(ValueError, "did not match its checksum"):
+            model_finder.download_file(manifest["detector"], opener=opener)
+        self.assertEqual(list((self.folder / "models").iterdir()), [])
+        self.assertEqual(model_finder.find_models().detector, "")
+
+    def test_cancel_stops_and_deletes_the_partial_file(self):
+        from control_vision.app import model_finder
+        manifest, opener = fake_release({"detector": self.DETECTOR, "cell_model": self.CELLS})
+        worker = model_finder.ModelDownloadWorker(model_finder.download_plan(model_finder.FoundModels(), manifest),
+                                                  opener=opener)
+        failed, progress = [], []
+        worker.failed.connect(failed.append)
+        worker.progress.connect(lambda done, total: (progress.append(done), done > 100_000 and worker.cancel()))
+        worker.run()
+        self.assertEqual(failed, ["The download was cancelled."])
+        self.assertEqual(list((self.folder / "models").iterdir()), [])
+        self.assertLess(progress[-1], 300_000)
+
+
+class ModelDownloadWindowTests(WindowTest):
+    def test_download_then_the_analysis_carries_on(self):
+        from control_vision.app import model_finder
+        manifest, opener = fake_release({"detector": ModelDownloadTests.DETECTOR,
+                                         "cell_model": ModelDownloadTests.CELLS})
+        patcher = mock.patch.object(model_finder, "download_manifest", return_value=manifest)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        video = write_video(self.folder / "practice.mp4")
+        window = self.make_window()
+        window.analyse_file(video)
+        page = window.analyze_page
+        window.start_analysis()                      # nothing on this computer: the one row, nothing downloaded yet
+        self.assertFalse(window._analysis_active)
+        self.assertFalse(page.need_model.isHidden())
+        self.assertEqual(list((self.folder / "models").glob("*.pt")), [])
+        states = []
+        original = page.set_model_download
+        page.set_model_download = lambda *a, **k: (states.append(a), original(*a, **k))
+        window._model_opener = opener
+        window._analysis_models = {"detector": StubDetector(), "cell_model": StubCells()}  # stand-ins for the weights
+        page.download_model_btn.click()
+        self.assertFalse(page.cancel_download_btn.isHidden())
+        end = time.monotonic() + 20
+        while getattr(window, "_model_worker", None) is not None and time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(0.02)
+        self.assertIsNone(window._model_worker)
+        self.assertTrue(any(state[0] == "running" and state[1] > 0 for state in states))  # progress was shown
+        self.assertTrue((self.folder / "models" / "control-vision-detector.pt").is_file())
+        self.assertTrue((self.folder / "models" / "control-vision-cell_model.pt").is_file())
+        found = model_finder.find_models()
+        self.assertEqual(Path(found.detector).name, "control-vision-detector.pt")
+        self.assertEqual(Path(found.cell_model).name, "control-vision-cell_model.pt")
+        self.assertTrue(page.need_model.isHidden())
+        self.assertTrue(window._analysis_active)     # the analysis the user started carries on
+        self.wait_for_analysis(window)
+        self.assertEqual(window.tabs.currentIndex(), self.mw.RESULTS_TAB)
+
+    def test_a_failed_download_says_why_and_offers_again(self):
+        from control_vision.app import model_finder
+        manifest, opener = fake_release({"detector": ModelDownloadTests.DETECTOR})
+        manifest["detector"]["sha256"] = "f" * 64
+        patcher = mock.patch.object(model_finder, "download_manifest", return_value=manifest)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        window = self.make_window()
+        window._model_opener = opener
+        page = window.analyze_page
+        page.download_model_btn.click()
+        end = time.monotonic() + 20
+        while getattr(window, "_model_worker", None) is not None and time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(0.02)
+        self.assertIn("did not match its checksum", page.need_model.text())
+        self.assertEqual(page.need_model.property("tone"), "danger")
+        self.assertEqual(page.download_model_btn.text(), "Try again")
+        self.assertFalse(page.choose_own_btn.isHidden())
+        self.assertEqual(list((self.folder / "models").iterdir()), [])
+
+    def test_a_local_model_means_no_prompt(self):
+        (self.folder / "models").mkdir()
+        (self.folder / "models" / "biobuzz.pt").write_bytes(b"weights")
+        window = self.make_window()
+        page = window.analyze_page
+        self.assertTrue(page.need_model.isHidden())
+        self.assertTrue(page.download_model_btn.isHidden() or page.need_model.isHidden())
+        self.assertIn("found automatically", page.model_status.text())
 
 
 if __name__ == "__main__":

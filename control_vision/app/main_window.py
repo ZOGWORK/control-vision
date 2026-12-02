@@ -969,6 +969,8 @@ class MainWindow(FluentWindow):
         self.analyze_page.file_dropped.connect(self.analyse_file)
         self.analyze_page.model_ready.connect(self._model_ready)
         self.analyze_page.model_changed.connect(self._refresh_top_bar)
+        self.analyze_page.download_models.connect(self.start_model_download)
+        self.analyze_page.cancel_model_download.connect(self.cancel_model_download)
         self.analyze_page.analyze.connect(lambda: self.start_analysis())
         self.analyze_page.download.connect(self.start_download)
         self.analyze_page.cancel.connect(self.cancel_analysis)
@@ -2198,6 +2200,49 @@ class MainWindow(FluentWindow):
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysing {self.video_path.name}")
         self._show_status(f"Analysing {self.video_path.name}…")
         self._analysis_thread.start()
+
+    def start_model_download(self):
+        """Download the published models that are not on this computer (only after Download is pressed), off the UI
+        thread, into the models folder. ``self._model_opener`` (tests) replaces the network."""
+        from control_vision.app import model_finder
+        if getattr(self, "_model_worker", None) is not None:
+            return
+        page = self.analyze_page
+        plan = model_finder.download_plan(page.found)
+        if not plan:
+            return
+        worker = self._model_worker = model_finder.ModelDownloadWorker(plan, opener=getattr(self, "_model_opener",
+                                                                                              None))
+        thread = self._model_thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.progress.connect(lambda done, total: page.set_model_download("running", done, total))
+        worker.done.connect(self._models_downloaded)
+        worker.failed.connect(self._model_download_failed)
+        worker.done.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        page.set_model_download("running", 0, model_finder.plan_size(plan))
+        thread.start()
+
+    def cancel_model_download(self):
+        if getattr(self, "_model_worker", None) is not None:
+            self._model_worker.cancel()
+
+    def _model_download_finished(self):
+        thread = getattr(self, "_model_thread", None)
+        if thread is not None:
+            thread.quit()
+            thread.wait(5000)
+        self._model_worker = self._model_thread = None
+
+    def _models_downloaded(self, paths: dict):
+        self._model_download_finished()
+        self.notify("The detection models are downloaded.", "success")
+        self.analyze_page.models_downloaded(paths)
+
+    def _model_download_failed(self, message: str):
+        self._model_download_finished()
+        self.analyze_page.set_model_download("failed", message=message)
 
     def _model_ready(self):
         """A model was just chosen from the "needs its detection model" row: carry on with what was started."""
@@ -3746,6 +3791,8 @@ class MainWindow(FluentWindow):
              getattr(self, "_analysis_done", None), getattr(self, "_analysis_failed", None)),
             (getattr(self, "_download_worker", None), getattr(self, "_download_thread", None),
              getattr(self, "_download_done", None), getattr(self, "_download_failed", None)),
+            (getattr(self, "_model_worker", None), getattr(self, "_model_thread", None),
+             getattr(self, "_models_downloaded", None), getattr(self, "_model_download_failed", None)),
         ):
             if worker:
                 worker.cancel()

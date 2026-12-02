@@ -9,8 +9,8 @@ Order, first found wins (docs/USER_GUIDE.md "Analyse a video"):
 4. developer checkouts: the highest-version ``detector-v4/runs-v*/**/weights/best.pt`` in a folder above the app's
    code, and ``cell_runs/cells-v1/weights/best.pt`` under the analytics root (``analytics-v1``).
 
-Nothing is downloaded. ``config/model_download.json`` is the hook for a later "Download model" button: its URL and
-sha256 are empty and ``download_available()`` is False until the owner decides to publish the model.
+With nothing found, Analyse video offers to download the published models (``config/model_download.json``: the
+v0.5.0 release files, their sizes and sha256) into the models folder, only after the user presses Download.
 """
 from __future__ import annotations
 
@@ -21,6 +21,8 @@ import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
+
+from PySide6.QtCore import QObject, Signal
 
 MODEL_ENV = "CONTROL_VISION_MODEL"
 MODELS_DIR_ENV = "CONTROL_VISION_MODELS_DIR"   # tests and portable installs: a models folder of their own
@@ -188,9 +190,13 @@ def _sha256(path: Path) -> str:
     return digest.hexdigest()
 
 
-# ------------------------------------------------------------------ the "Download model" hook (switched off)
+# ------------------------------------------------------------------ downloading the published models
+class DownloadCancelled(Exception):
+    pass
+
+
 def download_manifest() -> dict:
-    """``config/model_download.json``: what a "Download model" button would fetch. Empty until published."""
+    """``config/model_download.json``: the published models (URL, size, sha256, file name) for "Download"."""
     try:
         data = json.loads(MANIFEST.read_text(encoding="utf-8"))
     except (OSError, ValueError):
@@ -199,29 +205,111 @@ def download_manifest() -> dict:
 
 
 def download_available(manifest: dict | None = None) -> bool:
-    """Whether the app may offer "Download model": only with ``enabled`` true and a URL and sha256 for the ball and
-    robot model. False today: publishing the model is the owner's decision."""
+    """Whether the app may offer "Download": ``enabled`` and a URL and sha256 for the ball and robot model."""
     manifest = download_manifest() if manifest is None else manifest
     entry = manifest.get("detector") or {}
     return bool(manifest.get("enabled") and entry.get("url") and entry.get("sha256"))
 
 
-def download_model(manifest: dict | None = None, folder: Path | None = None) -> Path:  # pragma: no cover (off)
-    """Download the ball and robot model into the models folder and check its sha256. Not reachable from the app
-    until ``download_available()`` is True (see the module docstring)."""
+def download_plan(found: FoundModels, manifest: dict | None = None) -> list[tuple[str, dict]]:
+    """The models still to download as (settings key, manifest entry): the ones not found on this computer."""
     manifest = download_manifest() if manifest is None else manifest
     if not download_available(manifest):
-        raise RuntimeError("Downloading the model is not available in this build.")
-    import urllib.request
-    entry = manifest["detector"]
+        return []
+    plan = []
+    for key, have in (("detector", found.detector), ("cell_model", found.cell_model)):
+        entry = manifest.get(key) or {}
+        if not have and entry.get("url") and entry.get("sha256"):
+            plan.append((key, entry))
+    return plan
+
+
+def plan_size(plan: list[tuple[str, dict]]) -> int:
+    return sum(int(entry.get("size") or 0) for _, entry in plan)
+
+
+def download_file(entry: dict, folder: Path | None = None, *, progress=None, cancelled=None, opener=None,
+                  chunk: int = 1 << 16) -> Path:
+    """Download one published model into the models folder and check its sha256. A mismatch, an error or a cancel
+    deletes the partial file (``DownloadCancelled`` for a cancel). ``progress(done, total)`` reports bytes;
+    ``opener(url)`` (tests) returns a file-like response instead of the network."""
     folder = folder or models_dir()
     folder.mkdir(parents=True, exist_ok=True)
-    target = folder / (entry.get("file") or "biobuzz-detector.pt")
-    partial = target.with_suffix(".part")
-    with urllib.request.urlopen(entry["url"], timeout=60) as response, open(partial, "wb") as out:
-        shutil.copyfileobj(response, out)
-    if _sha256(partial) != entry["sha256"].lower():
-        partial.unlink(missing_ok=True)
-        raise RuntimeError("The downloaded model did not match its checksum and was removed.")
-    partial.replace(target)
-    return target
+    target = folder / (entry.get("file") or Path(entry["url"]).name)
+    partial = target.with_name(target.name + ".part")
+    total = int(entry.get("size") or 0)
+    digest = hashlib.sha256()
+    done = 0
+    if opener is None:
+        import urllib.request
+
+        def opener(url):
+            request = urllib.request.Request(url, headers={"User-Agent": "ControlVision"})
+            return urllib.request.urlopen(request, timeout=60)
+    try:
+        with opener(entry["url"]) as response, open(partial, "wb") as out:
+            while True:
+                if cancelled is not None and cancelled():
+                    raise DownloadCancelled("The download was cancelled.")
+                block = response.read(chunk)
+                if not block:
+                    break
+                out.write(block)
+                digest.update(block)
+                done += len(block)
+                if progress is not None:
+                    progress(done, total)
+        if digest.hexdigest() != str(entry["sha256"]).lower():
+            raise ValueError(f"The downloaded {target.name} did not match its checksum, so it was deleted. "
+                             "Try again, or choose your own model file.")
+        if total and done != total:
+            raise ValueError(f"The downloaded {target.name} is incomplete, so it was deleted. Try again.")
+        partial.replace(target)
+        return target
+    except BaseException:
+        try:
+            partial.unlink()
+        except OSError:
+            pass
+        raise
+
+
+class ModelDownloadWorker(QObject):
+    """Downloads the planned models off the UI thread: ``progress(done, total)`` in bytes over all files, then
+    ``done({key: path})`` or ``failed(message)`` (a cancel says so)."""
+
+    progress = Signal(object, object)
+    done = Signal(dict)
+    failed = Signal(str)
+
+    def __init__(self, plan: list[tuple[str, dict]], folder: Path | None = None, opener=None):
+        super().__init__()
+        self.plan = plan
+        self.folder = folder
+        self.opener = opener
+        self.cancelled = False
+
+    def cancel(self):
+        self.cancelled = True
+
+    def run(self):
+        total = plan_size(self.plan)
+        before = 0
+        paths = {}
+        try:
+            for key, entry in self.plan:
+                path = download_file(entry, self.folder, opener=self.opener, cancelled=lambda: self.cancelled,
+                                     progress=lambda done, _total, base=before: self.progress.emit(base + done, total))
+                before += int(entry.get("size") or 0)
+                paths[key] = str(path)
+        except DownloadCancelled:
+            self.failed.emit("The download was cancelled.")
+            return
+        except ValueError as exc:
+            self.failed.emit(str(exc))
+            return
+        except Exception as exc:  # no connection, a refused request, a full disk
+            self.failed.emit(f"The models could not be downloaded ({exc}). Check the internet connection and try "
+                             "again, or choose your own model file.")
+            return
+        self.done.emit(paths)

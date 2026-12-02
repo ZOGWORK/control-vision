@@ -1196,13 +1196,16 @@ path is now a video in, the analysis out, with nothing to set up first. Screensh
   `detector-v4/runs-v*/**/weights/best.pt` (by version number, so 0.10 beats 0.9) and
   `analytics-v1/cell_runs/cells-v1/weights/best.pt` in a folder above the code. The first found is used:
   "Using model: <run name> (found automatically)" with **Change**, and the title bar's model pill names it. With
-  none found, one row replaces the settings card: "Control Vision needs its detection model. [Choose model file…]".
-  The file is copied into the models folder (a `best.pt` is named after its run; the same file is not copied
-  twice) and the analysis or download the user started carries on. Tests never search a real checkout or models
-  folder (a temporary one under the unittest runner).
-- **Downloading the model is a switched-off hook**: `config/model_download.json` has empty URL and sha256 and
-  `enabled: false`, so `download_available()` is False and the "Download model" button stays hidden. Filling the
-  manifest (the owner's decision to publish the weights) turns on a download that checks the sha256.
+  none found, one row replaces the settings card: "Control Vision needs its detection models (25 MB, one-time
+  download). [Download] [Choose my own…]". Tests never search a real checkout or models folder (a temporary one
+  under the unittest runner).
+- **Download** (only after that click) fetches the models not found locally from `config/model_download.json`
+  (the v0.5.0 release: `control-vision-detector-v0.5.0.pt`, 19,189,594 bytes, and `control-vision-cells-v1.pt`,
+  5,527,642 bytes, each with its sha256) into the models folder, off the UI thread, with a progress bar on the row
+  and **Cancel**. A file is written as `.part`, checked against its size and sha256, and deleted on a mismatch, an
+  error or a cancel; the row then says why, in the danger tone, with **Try again**. **Choose my own…** copies a
+  file into the models folder (a `best.pt` is named after its run; the same file is not copied twice). Either
+  way the analysis or download the user started carries on.
 - A first-time user, with a model on the computer, analyses a video in three clicks: Analyse a video, Choose a file
   (then pick it), Analyse.
 
