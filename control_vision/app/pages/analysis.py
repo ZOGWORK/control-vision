@@ -40,10 +40,9 @@ BALL_NAMES = {"pollen": "Pollen", "red_nectar": "Red nectar", "blue_nectar": "Bl
 def clock(seconds: float | None) -> str:
     if seconds is None:
         return MISSING
-    seconds = max(0.0, float(seconds))
-    h, rem = divmod(int(seconds), 3600)
+    whole, tenths = divmod(int(round(max(0.0, float(seconds)) * 10)), 10)  # rounded: 83.3 is 1:23.3, not 1:23.2
+    h, rem = divmod(whole, 3600)
     m, s = divmod(rem, 60)
-    tenths = int((seconds - int(seconds)) * 10)
     return (f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}") + (f".{tenths}" if tenths else "")
 
 

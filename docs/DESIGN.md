@@ -1076,7 +1076,8 @@ components; Home's second New project button hidden while the empty state shows 
   were built); Score and export beyond the gate.
 - Home / Projects wash and motion (Phase 5, and the brand pass); restyles of Calibrate field, Robots, Livestream
   splitter, Cycles and stats, Highlights, Scoring timeline; Datasets and Models pages.
-- YouTube download and automatic livestream clipping (the splitter keeps working; no new work).
+- Livestreams: automatic livestream clipping and downloading live streams (the splitter keeps working; the Video
+  link download takes uploaded videos only).
 - Live detections and score while recording; HIVE tips without the score overlay (e.g. from CELL fill, `hive.py`);
   shots on the top-down field; robot-to-team mapping for an analysis; batch analysis of several videos from the queue.
 

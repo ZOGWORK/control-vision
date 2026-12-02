@@ -163,6 +163,21 @@ class PageTests(TempDir):
         from control_vision.analytics.run import AnalysisOptions, analyze_video
         return analyze_video(self.video, AnalysisOptions(), detector=StubDetector(), cell_model=StubCells())
 
+    def test_clock_rounds_to_the_tenth(self):
+        from control_vision.app.pages.analysis import clock
+        self.assertEqual(clock(83.3), "1:23.3")
+        self.assertEqual(clock(5.1), "0:05.1")
+        self.assertEqual(clock(59.96), "1:00")
+        self.assertEqual(clock(3725.0), "1:02:05")
+        self.assertEqual(clock(None), "—")
+
+    def test_canvas_marks_use_dark_colours_in_every_theme(self):
+        # Robot numbers and labels on Robots sit on video and a dark disc: light text whatever the app theme.
+        from control_vision.app.frameview import tokens as canvas_tokens
+        from control_vision.ui import tokens
+        self.assertIs(canvas_tokens(), tokens.DARK)
+        self.assertNotEqual(canvas_tokens().text, tokens.LIGHT.text)
+
     def test_time_window_reads_minutes_and_seconds(self):
         from control_vision.app.pages.analysis import AnalyzeVideoPage, parse_time
         self.assertEqual(parse_time("1:05"), 65.0)
