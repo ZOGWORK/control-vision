@@ -27,6 +27,8 @@ from PySide6.QtCore import QObject, Signal
 MODEL_ENV = "CONTROL_VISION_MODEL"
 MODELS_DIR_ENV = "CONTROL_VISION_MODELS_DIR"   # tests and portable installs: a models folder of their own
 CELL_MODEL_ENV = "CONTROL_VISION_CELL_MODEL"
+FIELD_MODEL_ENV = "CONTROL_VISION_FIELD_MODEL"   # the field-corner model (analytics/field_model.py)
+FIELD_MODEL_TAG = "field"   # a .pt in the models folder with this in its name is the field model
 MODELS_DIR_NAME = ("Control Vision", "models")
 MANIFEST = Path(__file__).resolve().parent.parent / "config" / "model_download.json"
 SEARCH_LEVELS = 8   # how many folders above the code a developer checkout's detector-v4 may sit
@@ -82,6 +84,8 @@ def _folder_models(folder: Path) -> tuple[str, str]:
                        reverse=True)
     except OSError:
         return "", ""
+    # The field model (FIELD_MODEL_TAG in its name) is neither of these.
+    files = [p for p in files if FIELD_MODEL_TAG not in p.name.casefold()]
     cells = [p for p in files if "cell" in p.name.casefold()]
     others = [p for p in files if p not in cells]
     return (str(others[0]) if others else ""), (str(cells[0]) if cells else "")
@@ -122,6 +126,42 @@ def checkout_cell_model(start: Path | None = None) -> str:
             if _is_file(candidate):
                 return str(candidate)
     return ""
+
+
+def find_field_model(*, start: Path | None = None) -> str:
+    """The field-corner model: ``CONTROL_VISION_FIELD_MODEL``, else the newest ``*field*.pt`` in the models folder,
+    else (developer checkouts) the newest ``detector-v4/field/release/*.pt`` above the code; "" when there is none.
+    Under the unittest runner the checkout is searched only with an explicit ``start``."""
+    env = os.environ.get(FIELD_MODEL_ENV, "")
+    if _is_file(env):
+        return env
+    try:
+        found = sorted((p for p in models_dir().glob("*.pt") if FIELD_MODEL_TAG in p.name.casefold() and p.is_file()),
+                       key=lambda p: p.stat().st_mtime, reverse=True)
+    except OSError:
+        found = []
+    if found:
+        return str(found[0])
+    if start is None and _under_tests():
+        return ""
+    for folder in [start or Path(__file__).resolve().parent, *(start or Path(__file__).resolve()).parents][
+            :SEARCH_LEVELS]:
+        release = folder / "detector-v4" / "field" / "release"
+        try:
+            weights = sorted((p for p in release.glob("*.pt") if p.is_file()), key=lambda p: p.stat().st_mtime,
+                             reverse=True)
+        except OSError:
+            continue
+        if weights:
+            return str(weights[0])
+    return ""
+
+
+def field_model_download(manifest: dict | None = None) -> dict | None:
+    """The published field model's manifest entry (URL, size, sha256), or None while it is not published."""
+    manifest = download_manifest() if manifest is None else manifest
+    entry = manifest.get("field_model") or {}
+    return entry if manifest.get("enabled") and entry.get("url") and entry.get("sha256") else None
 
 
 def find_models(chosen_detector: str = "", chosen_cell: str = "", *, start: Path | None = None) -> FoundModels:

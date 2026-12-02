@@ -3,10 +3,14 @@
 Analysis never needs it: shots, scores and tips come from the video alone. The corners only add the top-down field
 on Field map. So the page offers it, and this panel makes it quick:
 
-1. It first tries to find the corners itself (``analytics.field_corners``) and shows them on the frame for a one-click
-   "Looks right". A wrong corner can be dragged into place.
-2. If that fails, it asks for four clicks, in an order a big example drawing shows, with the next corner named.
-   Points can be dragged, the last one undone, or all of them reset.
+1. Normally the field model has already found the corners (``analytics.field_model``, run when the video is added or
+   analysed). "Adjust" opens this panel with them in place (``start_adjust``), so a corner that is off is dragged,
+   not clicked again from scratch.
+2. Without the field model it tries the older outline finder (``analytics.field_corners``) and shows what it found
+   for a one-click "Looks right".
+3. When the model was not sure, or nothing was found, it asks for four clicks (``start_manual`` says why), in an
+   order a big example drawing shows, with the next corner named. Points can be dragged, the last one undone, or all
+   of them reset.
 
 ``FieldCalibration.saved`` carries the four corners (video pixels, top-left, top-right, bottom-right, bottom-left);
 ``homography()`` turns them into the image-to-field matrix the rest of the app uses.
@@ -106,6 +110,7 @@ class FieldCalibration(QWidget):
         from control_vision.app.pages.calibrate import CornerCanvas  # the setup page's canvas: click and drag
         self.detector = detector
         self.mode = "manual"
+        self.reason: str | None = None   # why the panel asks for clicks (the field model was not sure)
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.card = VisionCard(title="Mark the 4 field corners")
@@ -146,8 +151,25 @@ class FieldCalibration(QWidget):
         self.card.body.addWidget(holder(row))
 
     # ---- flow
+    def start_adjust(self, frame: np.ndarray | None, corners: list) -> None:
+        """Show ``frame`` with the corners found automatically already in place, to nudge."""
+        self.canvas.set_frame(frame)
+        self.reason = None
+        self.canvas.corners = [[float(x), float(y)] for x, y in corners]
+        self.mode = "adjust"
+        self._changed()
+
+    def start_manual(self, frame: np.ndarray | None, reason: str | None = None) -> None:
+        """Ask for four clicks straight away; ``reason`` says why (shown under the next step)."""
+        self.canvas.set_frame(frame)
+        self.reason = reason
+        self.canvas.corners = []
+        self.mode = "manual"
+        self._changed()
+
     def start(self, frame: np.ndarray | None) -> bool:
         """Show ``frame`` and try to find the corners. Returns whether they were found."""
+        self.reason = None
         self.canvas.set_frame(frame)
         found = None
         if frame is not None and self.detector is not None:
@@ -179,6 +201,7 @@ class FieldCalibration(QWidget):
         self._changed()
 
     def reset(self) -> None:
+        self.reason = None
         self.canvas.corners = []
         self.mode = "manual"
         self._changed()
@@ -201,23 +224,31 @@ class FieldCalibration(QWidget):
                 self.homography()
             except ValueError as exc:
                 problem = str(exc)
-        if self.mode == "auto" and count == 4:
+        if self.mode == "adjust" and count == 4:
+            self.step.setText("Found automatically. Drag any dot that is off its corner.")
+            self.hint.setText(problem or "The dots go on the floor corners, inside the wall. Then press Save.")
+            self.save_btn.setText("Save corners")
+        elif self.mode == "auto" and count == 4:
             self.step.setText("We found the field. Do the four dots sit on its corners?")
             self.hint.setText(problem or "If one is off, drag it into place. Then press Looks right.")
             self.save_btn.setText("Looks right")
         elif count < 4:
             self.step.setText(f"Click corner {count + 1} of 4: {CORNER_NAMES[count]}")
-            self.hint.setText("We couldn't find the corners by ourselves, so click them in the order the drawing "
-                              "shows. A corner hidden behind someone? Click where it would be."
-                              if count == 0 and self.mode == "manual" and self.detector is not None
-                              else "Drag a dot to move it.")
+            if count == 0 and self.mode == "manual" and self.reason:
+                self.hint.setText(f"{self.reason} Click the corners in the order the drawing shows. A corner hidden "
+                                  "behind someone? Click where it would be.")
+            elif count == 0 and self.mode == "manual" and self.detector is not None:
+                self.hint.setText("We couldn't find the corners by ourselves, so click them in the order the drawing "
+                                  "shows. A corner hidden behind someone? Click where it would be.")
+            else:
+                self.hint.setText("Drag a dot to move it.")
             self.save_btn.setText("Save corners")
         else:
             self.step.setText("All four corners marked.")
             self.hint.setText(problem or "Drag a dot to fine-tune it, then save.")
             self.save_btn.setText("Save corners")
         self.save_btn.setEnabled(count == 4 and problem is None)
-        self.manual_btn.setVisible(self.mode == "auto")
+        self.manual_btn.setVisible(self.mode in ("auto", "adjust"))
         self.undo_btn.setVisible(self.mode == "manual")
         self.undo_btn.setEnabled(count > 0)
         self.reset_btn.setVisible(self.mode == "manual")

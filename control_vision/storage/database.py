@@ -164,6 +164,11 @@ class ProjectDatabase:
             "(SELECT 1 FROM robots r JOIN videos v ON v.id=r.video_id WHERE r.id=scoring_events.robot_id)")
         if "origin_robot_id" not in event_columns:
             self.connection.execute("ALTER TABLE scoring_events ADD COLUMN origin_robot_id INTEGER")
+        calibration_columns = {row["name"] for row in self.connection.execute("PRAGMA table_info(calibrations)")}
+        if "source_json" not in calibration_columns:
+            # How the corners were made: NULL for clicked by hand (and older projects), else
+            # {"source": "model", "confidence": ...} for the field model, or "adjusted" after nudging its corners.
+            self.connection.execute("ALTER TABLE calibrations ADD COLUMN source_json TEXT")
         self._migrate_details()
         if added_analysis_status:
             # Old projects have no processing marker. Preserve access to videos
@@ -265,12 +270,26 @@ class ProjectDatabase:
         self.connection.commit()
         return _inserted_id(cursor)
 
-    def save_calibration(self, video_id: int, corners: list[list[float]], zones: dict[str, Any] | None = None) -> None:
+    def save_calibration(self, video_id: int, corners: list[list[float]], zones: dict[str, Any] | None = None,
+                         source: dict[str, Any] | None = None) -> None:
+        """Save a video's corners and zones. ``source`` says how the corners were made (None: by hand)."""
         self.connection.execute(
-            "INSERT OR REPLACE INTO calibrations(video_id,corners_json,zones_json) VALUES (?,?,?)",
-            (video_id, json.dumps(corners), json.dumps(zones or {})),
+            "INSERT OR REPLACE INTO calibrations(video_id,corners_json,zones_json,source_json) VALUES (?,?,?,?)",
+            (video_id, json.dumps(corners), json.dumps(zones or {}), json.dumps(source) if source else None),
         )
         self.connection.commit()
+
+    def calibration_source(self, video_id: int) -> dict[str, Any] | None:
+        """How the video's saved corners were made ({"source": "model" | "adjusted", ...}), or None (by hand, or no
+        corners)."""
+        row = self.connection.execute("SELECT source_json FROM calibrations WHERE video_id=?", (video_id,)).fetchone()
+        if row is None or not row["source_json"]:
+            return None
+        try:
+            value = json.loads(row["source_json"])
+        except ValueError:
+            return None
+        return value if isinstance(value, dict) else None
 
     def add_robot(self, video_id: int, team_number: int, alliance: str, seed_x: int, seed_y: int) -> int:
         cursor = self.connection.execute(

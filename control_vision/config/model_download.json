@@ -1,5 +1,5 @@
 {
-  "_comment": "The published models that Analyse video offers to download when none is found on the computer (control_vision/app/model_finder.py). Files are attached to the v0.5.0 release; the app checks each file's size and sha256 and deletes it on a mismatch.",
+  "_comment": "The published models that Analyse video offers to download when none is found on the computer (control_vision/app/model_finder.py). Files are attached to the v0.5.0 release; the app checks each file's size and sha256 and deletes it on a mismatch. field_model is offered only once its url is filled in.",
   "enabled": true,
   "detector": {
     "file": "control-vision-detector-v0.5.0.pt",
@@ -14,5 +14,12 @@
     "size": 5527642,
     "sha256": "467be375cedef9a014e9509a1dfb7bf72a79f7e21608298be5cc77f6eb0a07b5",
     "about": "HIVE CELL (made-or-missed) model"
+  },
+  "field_model": {
+    "file": "control-vision-field-v1.pt",
+    "url": "",
+    "size": 19763464,
+    "sha256": "216d202350e286951b4802d2973a57e08cd1daf325cab0c4941438de6276adc3",
+    "about": "Field corner model (YOLO11s-pose, 9 field points). The URL stays empty until the file is attached to a release; until then the app finds it on this computer only."
   }
 }
