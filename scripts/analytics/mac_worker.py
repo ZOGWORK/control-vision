@@ -15,8 +15,8 @@ from control_vision.analytics.detect import iter_detections, load_detections, sa
 from control_vision.analytics.overlay import read_overlay
 from control_vision.analytics.engine import ANALYSIS_VERSION
 from control_vision.analytics.hive import detect_cells, parse_cell_track
-from control_vision.analytics.io import (file_stamp, cache_tagged, file_digest, load_or, load_overlay, single_instance, tag_cache,
-                                        write_atomic)
+from control_vision.analytics.io import (file_stamp, cache_tagged, file_digest, free_gb, load_or, load_overlay, run_unblocked,
+                                        single_instance, tag_cache, write_atomic)
 from analyze import analyze
 
 if len(sys.argv) < 5:
@@ -137,20 +137,26 @@ def fetch(r, force=False):
     if not clip.exists():  # only complete downloads are renamed to `clip`
         part = clip.with_name(clip.stem + ".dl.mp4")
         end = r["end"] or r["t"] + 240
-        subprocess.run([sys.executable, "-m", "yt_dlp", "-q", "--no-warnings", "-f",
-                        "bv*[height<=1080][ext=mp4]/bv*[height<=1080]", "--download-sections",
-                        f"*{max(0, r['t'] - 3)}-{end + 5}", "-o", str(part),
-                        f"https://www.youtube.com/watch?v={r['videoId']}"], check=True, timeout=1500)
+        run_unblocked([sys.executable, "-m", "yt_dlp", "-q", "--no-warnings", "-f",
+                       "bv*[height<=1080][ext=mp4]/bv*[height<=1080]", "--download-sections",
+                       f"*{max(0, r['t'] - 3)}-{end + 5}", "-o", str(part),
+                       f"https://www.youtube.com/watch?v={r['videoId']}"], timeout=1500)
         _st = file_stamp(part)  # of the downloaded bytes, before they are published
         part.replace(clip)
         tag_cache(clip, source(r), _st)
     return clip
 
 
+MIN_FREE_GB = 2.0  # a clip is up to ~1 GB and three download at once; below this, stop before the disk fills
 done_ok = 0
 pool = ThreadPoolExecutor(3)
 futs = [pool.submit(fetch, r) for r in mine[:3]]
+stopped = None
 for n, r in enumerate(mine):
+    if free_gb(HERE) < MIN_FREE_GB:  # a full disk fails every write after it (amelia, 2026-12-01)
+        stopped = f"stopped before {r['event']} {r['label']}: {free_gb(HERE):.1f} GB free, need {MIN_FREE_GB:.0f}"
+        print(stopped, flush=True)
+        break
     ev, lab = r["event"], r["label"]
     rep_path = HERE / "reports" / ev / f"{lab}.json"
     clip = HERE / "clips" / f"{ev}_{lab}.mp4"
@@ -233,5 +239,13 @@ for n, r in enumerate(mine):
                 p.unlink()
             except OSError as exc:
                 print(ev, lab, "could not delete", p.name, exc, flush=True)
+if stopped:
+    pool.shutdown(wait=True, cancel_futures=True)
+    for p in (HERE / "clips").glob("*.mp4*"):  # downloads already started for matches this run will not reach
+        try:
+            p.unlink()
+        except OSError:
+            pass
+    sys.exit(stopped)
 if done_ok < len(mine):  # any failed match: let launchd / the operator see it (the rest are kept)
     sys.exit(f"{len(mine) - done_ok} of {len(mine)} matches failed")
