@@ -13,7 +13,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QObject, Qt
+import shiboken6
+from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication, QWidget
 from qfluentwidgets import Theme, setTheme, setThemeColor
@@ -157,6 +158,11 @@ def _set_focus_visible(widget: QWidget, visible: bool) -> None:
     widget.update()
 
 
+def _clear_if_alive(widget: QWidget) -> None:
+    if shiboken6.isValid(widget) and not widget.hasFocus():
+        _set_focus_visible(widget, False)
+
+
 class FocusVisibleFilter(QObject):
     """Sets ``focusVisible`` on a widget that got focus from the keyboard, so QSS draws the ring only then.
 
@@ -167,8 +173,10 @@ class FocusVisibleFilter(QObject):
         kind = event.type()
         if kind == QEvent.Type.FocusIn and isinstance(watched, QWidget):
             _set_focus_visible(watched, event.reason() in KEYBOARD_REASONS)
-        elif kind == QEvent.Type.FocusOut and isinstance(watched, QWidget):
-            _set_focus_visible(watched, False)
+        elif kind == QEvent.Type.FocusOut and isinstance(watched, QWidget) and watched.property("focusVisible"):
+            # A widget being destroyed gets FocusOut from its destructor; repolishing it there is unsafe, so the
+            # ring is cleared on the next turn of the event loop, and only if the widget still exists.
+            QTimer.singleShot(0, lambda widget=watched: _clear_if_alive(widget))
         elif kind == QEvent.Type.MouseButtonPress and isinstance(watched, QWidget):
             focused = QApplication.focusWidget()
             if focused is not None:

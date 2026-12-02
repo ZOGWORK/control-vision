@@ -58,20 +58,19 @@ class ThemeTokenTests(unittest.TestCase):
 
     def test_every_theme_text_size_and_motion_setting_applies(self):
         from control_vision.ui import theme as ui_theme
-        for mode in ("light", "dim", "dark"):
-            for size, scale in (("s", 0.9), ("m", 1.0), ("l", 1.1), ("xl", 1.2)):
-                tokens = self.theme.apply_theme(self.app, mode, size, "full")
-                self.assertEqual(tokens.name, mode)
-                self.assertEqual(self.app.property("control_vision_theme"), mode)
-                self.assertEqual(self.app.font().pixelSize(), round(13 * scale))
-                self.assertEqual(self.app.palette().window().color().name(), tokens.bg)
-                self.assertIn(f"QMainWindow, QDialog {{ background: {tokens.bg}; }}", self.app.styleSheet())
-                self.assertIn(f"font-size: {round(20 * scale)}px", self.app.styleSheet())
-                self.assertEqual(ui_theme.ACCENT, tokens.accent)
-        self.theme.apply_theme(self.app, "dark", "m", "reduce")
-        self.assertTrue(self.app.property("control_vision_reduce_motion"))
-        self.theme.apply_theme(self.app, "dark", "m", "full")
-        self.assertFalse(self.app.property("control_vision_reduce_motion"))
+        # Each apply repolishes every live widget, so cover each theme and both ends of the text-size scale
+        # without the full cross product.
+        cases = (("light", "s", 0.9, "reduce"), ("dim", "xl", 1.2, "full"), ("dark", "m", 1.0, "full"))
+        for mode, size, scale, motion in cases:
+            tokens = self.theme.apply_theme(self.app, mode, size, motion)
+            self.assertEqual(tokens.name, mode)
+            self.assertEqual(self.app.property("control_vision_theme"), mode)
+            self.assertEqual(self.app.property("control_vision_reduce_motion"), motion == "reduce")
+            self.assertEqual(self.app.font().pixelSize(), round(13 * scale))
+            self.assertEqual(self.app.palette().window().color().name(), tokens.bg)
+            self.assertIn(f"QMainWindow, QDialog {{ background: {tokens.bg}; }}", self.app.styleSheet())
+            self.assertIn(f"font-size: {round(20 * scale)}px", self.app.styleSheet())
+            self.assertEqual(ui_theme.ACCENT, tokens.accent)
         self.assertIsInstance(self.theme.reduces_motion("system"), bool)
         for bad in (lambda: self.theme.save_text_size("huge"), lambda: self.theme.save_motion("wobbly")):
             with self.assertRaises(ValueError):

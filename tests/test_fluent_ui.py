@@ -141,7 +141,13 @@ class TypeAndFocusTests(unittest.TestCase):
         focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
         self.assertTrue(button.property("focusVisible"))
         focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.TabFocusReason))
+        self.app.processEvents()  # cleared on the next turn of the loop, so a dying widget is never repolished
         self.assertFalse(button.property("focusVisible"))
+        doomed = QPushButton("Delete")
+        focus.eventFilter(doomed, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
+        focus.eventFilter(doomed, QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.OtherFocusReason))
+        doomed.deleteLater()
+        self.app.processEvents()
         focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason))
         self.assertFalse(button.property("focusVisible"))
         focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.ShortcutFocusReason))
