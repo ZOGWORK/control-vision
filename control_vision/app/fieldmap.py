@@ -253,6 +253,9 @@ class FieldMapPage(QWidget):
                                      "made shot landed, a cross where a miss came down.", "caption", "text_faint",
                                      wrap=True)
         self.shots_card.body.addWidget(self.shots_note)
+        self.robots_line = TokenLabel("", "caption", "text_muted", wrap=True)
+        self.robots_line.setAccessibleName("Robots in this video")
+        self.shots_card.body.addWidget(self.robots_line)
         self.shots_card.hide()
         layout.addWidget(self.shots_card, 2)
         self.card = VisionCard(title="Trails")
@@ -291,6 +294,13 @@ class FieldMapPage(QWidget):
             self.shot_view.set_frame(frame)
             count = len(result["shots"])
             self.shots_card.set_count(f"{count} shot{'' if count == 1 else 's'}, {made} made")
+            labels = result.get("robot_labels") or {}
+            per = []
+            for name, label in sorted(labels.items(), key=lambda kv: kv[1]):
+                n = sum(1 for shot in result["shots"] if shot.get("robot") == name)
+                per.append(f"{label}: {n} shot{'' if n == 1 else 's'}")
+            self.robots_line.setText(", ".join(per) if per else "")
+            self.robots_line.setVisible(bool(per))
         self.shots_card.setVisible(self._has_shots)
         self._sync_cards()
 

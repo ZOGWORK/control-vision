@@ -187,6 +187,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         raise InterruptedError("analysis cancelled")
 
     an = MatchAnalyzer(fps)
+    from .snapshots import RobotSnapshots
+    snaps = RobotSnapshots()   # each robot at its largest and sharpest, for the robot cards
     sample = max(1, int(round(o.every_s * fps)))
     cells: list | None = [] if cell_model is not None else None
     overlay = OverlayTimeline(False)
@@ -198,8 +200,10 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     last_tick = 0.0
 
     def flush():
-        for d in detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device, half=half):
+        for (_, _, frame), d in zip(buf, detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device,
+                                                       half=half)):
             an.step(d, None)
+            snaps.offer(d.t, frame, an.robots.slots.values())
         buf.clear()
 
     report_progress(STAGE_DETECT, 0.0, "")
@@ -275,7 +279,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,
-        "shots": shots, "tips": tips, "robots": robots,
+        "shots": shots, "tips": tips, "robots": robots, "robot_snapshots": snaps.export(),
         # the overlay's tip count at the end: a tip whose time could not be read (too few readings) still counts
         "tips_final": {a: rep["alliances"][a].get("tips_overlay") for a in ("red", "blue")},
         "alliances": rep["alliances"], "target_zones": rep["target_zones"],

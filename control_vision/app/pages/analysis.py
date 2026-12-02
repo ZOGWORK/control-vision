@@ -340,6 +340,8 @@ class AnalysisResultsView(QWidget):
     for the shot preview; `seek` is emitted with a time when a shot, tip or the timeline is clicked."""
 
     seek = Signal(float)
+    robot_info_changed = Signal(dict)   # a robot's alliance fixed or team number typed on its card
+    export_csv = Signal()
 
     def __init__(self):
         super().__init__()
@@ -370,6 +372,12 @@ class AnalysisResultsView(QWidget):
         for tile in (self.kpi_shots, self.kpi_made, self.kpi_missed, self.kpi_tips):
             kpis.addWidget(tile)
         layout.addWidget(self.kpis)
+
+        from control_vision.app.pages.robot_cards import RobotCards
+        self.robot_cards = RobotCards()
+        self.robot_cards.changed.connect(self.robot_info_changed)
+        self.robot_cards.export.connect(self.export_csv)
+        layout.addWidget(self.robot_cards)
 
         self.timeline_card = VisionCard(title="Score over time")
         self.timeline = ScoreTimeline()
@@ -403,11 +411,14 @@ class AnalysisResultsView(QWidget):
         self.robots_card = VisionCard(title="By robot")
         self.robots_table = _table(ROBOT_COLUMNS, numeric=range(2, len(ROBOT_COLUMNS)))
         self.robots_table.setAccessibleName("By robot")
+        # The label ("Red 1 · 27305") keeps its full width; the numbers share the rest.
+        self.robots_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         self.robots_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.robots_card.body.setContentsMargins(0, 0, 0, 0)
         self.robots_card.body.addWidget(self.robots_table)
-        self.robots_note = TokenLabel("Robots are numbered by alliance in the order the video first shows them "
-                                      "(R1, R2, B1, B2). Shots with no robot seen launching them count for the "
+        self.robots_note = TokenLabel("Robots are named by alliance from their bumpers (Red 1, Red 2, Blue 1, "
+                                      "Blue 2), with the team number when one is typed on its card. Shots with no "
+                                      "robot seen launching them count for the "
                                       "alliance only.", "caption", "text_faint", wrap=True)
         self.robots_card.body.addWidget(self.robots_note)
         self.robots_card.setMinimumWidth(380)
@@ -452,6 +463,7 @@ class AnalysisResultsView(QWidget):
                           else "needs the score overlay")
         self.timeline.set_result(result)
         self.timeline_card.count_label.setText("Score overlay" if not estimate else "Estimate")
+        self.robot_cards.show_result(result, result.get("robot_info") or {})
         self._fill_shots(result)
         self._fill_robots(result)
         self._fill_tips(result)
@@ -466,7 +478,7 @@ class AnalysisResultsView(QWidget):
         table.setRowCount(len(shots))
         for row, shot in enumerate(shots):
             table.setItem(row, 0, _item(clock(shot["t"])))
-            table.setItem(row, 1, _item(shot["robot"] or MISSING))
+            table.setItem(row, 1, _item(self._label(shot["robot"]) or MISSING))
             table.setItem(row, 2, _item(alliance_name(shot["alliance"])))
             table.setItem(row, 3, _item(BALL_NAMES.get(shot["ball"], shot["ball"])))
             outcome = shot["outcome"]
@@ -475,13 +487,22 @@ class AnalysisResultsView(QWidget):
         table.blockSignals(False)
         self.shots_card.set_count(len(shots))
 
+    def _label(self, name: str | None) -> str:
+        """A robot slot's label as shown (Red 1 · 27305), or "" for none."""
+        if not name:
+            return ""
+        return ((self.result or {}).get("robot_labels") or {}).get(name, name)
+
     def _fill_robots(self, result):
-        robots = sorted(result["robots"].items(), key=lambda kv: (kv[1]["alliance"] != "red", kv[0]))
+        from control_vision.app.robots import seen_robots
+        seen = set(seen_robots(result))
+        robots = sorted(((n, r) for n, r in result["robots"].items() if n in seen),
+                        key=lambda kv: (kv[1]["alliance"] != "red", self._label(kv[0])))
         table = self.robots_table
         table.setRowCount(len(robots))
         for row, (name, r) in enumerate(robots):
             acc = r.get("accuracy")
-            values = (name, alliance_name(r["alliance"]), r["shots"], r["made"], r["missed"],
+            values = (self._label(name), alliance_name(r["alliance"]), r["shots"], r["made"], r["missed"],
                       MISSING if acc is None else f"{round(100 * acc)}%", r["tips"], r["intakes"])
             for col, value in enumerate(values):
                 table.setItem(row, col, _item(value))
@@ -494,7 +515,8 @@ class AnalysisResultsView(QWidget):
         table.blockSignals(True)
         table.setRowCount(len(tips))
         for row, tip in enumerate(tips):
-            for col, value in enumerate((clock(tip["t"]), alliance_name(tip["alliance"]), tip["robot"] or MISSING,
+            for col, value in enumerate((clock(tip["t"]), alliance_name(tip["alliance"]),
+                                         self._label(tip["robot"]) or MISSING,
                                          tip["shots_since_prev_tip"])):
                 table.setItem(row, col, _item(value))
         table.blockSignals(False)
@@ -528,7 +550,8 @@ class AnalysisResultsView(QWidget):
         speed = f" · launched at {shot['speed_fps']:.0f} ft/s on screen" if shot.get("speed_fps") else ""
         outcome = {"made": "made", "missed": "missed"}.get(shot["outcome"], "outcome unsure")
         self.preview_caption.setText(
-            f"{clock(shot['t'])} · {shot['robot'] or 'robot not seen'} · {alliance_name(shot['alliance'])} · "
+            f"{clock(shot['t'])} · {self._label(shot['robot']) or 'robot not seen'} · "
+            f"{alliance_name(shot['alliance'])} · "
             f"{BALL_NAMES.get(shot['ball'], shot['ball'])} · {outcome}{speed}")
         self.timeline.set_cursor(float(shot["t"]))
         self.seek.emit(float(shot["t"]))

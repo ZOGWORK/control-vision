@@ -895,6 +895,7 @@ class MainWindow(FluentWindow):
         self.tabs.addTab(self.results_page, "Match results")
         self.tabs.addTab(self.field_map_page, "Field map")
         self.analysis_result = None
+        self.robot_info: dict = {}   # the user's robot alliances and team numbers for the loaded analysis
         self._analysis_active = False
         self._analysis_worker = None
         self._analysis_thread = None
@@ -960,6 +961,8 @@ class MainWindow(FluentWindow):
         self.results_page.open_queue.connect(lambda: self._go_to_tab(QUEUE_TAB))
         self.results_page.open_projects.connect(lambda: self._go_to_tab(PROJECTS_TAB))
         self.results_page.open_analyse.connect(lambda: self._go_to_tab(ANALYZE_TAB))
+        self.results_page.analysis.robot_info_changed.connect(self._robot_info_changed)
+        self.results_page.analysis.export_csv.connect(lambda: self.export_analysis_csv())
         self.results_page.open_review.connect(lambda: self._go_to_tab(3))
         self.results_page.open_timeline.connect(lambda: self._go_to_tab(4))
         self.results_page.export_scout.connect(self.export_json)
@@ -2013,7 +2016,7 @@ class MainWindow(FluentWindow):
     def refresh_results(self):
         if getattr(self, "analysis_result", None) and not self._processing_active:
             source = self.db.video_source(self.video_id) if self.db is not None and self.video_id is not None else None
-            self.results_page.show_analysis(dict(self.analysis_result, source=source))
+            self.results_page.show_analysis(dict(self.shown_analysis(), source=source))
             self.results_page.actions.setVisible(False)
             return
         try:
@@ -2024,8 +2027,55 @@ class MainWindow(FluentWindow):
         # Its header actions make sense only once there is a result to open or export.
         self.results_page.actions.setVisible(self.tabs.currentIndex() == RESULTS_TAB and results.state == "ready")
 
+    def shown_analysis(self) -> dict | None:
+        """The loaded analysis as shown: robots named by alliance, the user's fixes and team numbers applied."""
+        from control_vision.app.robots import apply_robot_info
+        return apply_robot_info(getattr(self, "analysis_result", None), getattr(self, "robot_info", {}))
+
+    def _robot_file(self) -> Path | None:
+        video_id = getattr(self, "_analysis_video_id", None) if self.video_id is None else self.video_id
+        folder = self.project_dir()
+        return result_path(folder, video_id) if folder is not None and video_id is not None else None
+
+    def _load_robot_info(self):
+        from control_vision.app.robots import load_info
+        path = self._robot_file()
+        self.robot_info = load_info(path) if path is not None else {}
+
+    def _robot_info_changed(self, info: dict):
+        """A robot card was edited: keep it with the video (it survives a re-analysis) and show it everywhere."""
+        from control_vision.app.robots import save_info
+        self.robot_info = info
+        path = self._robot_file()
+        if path is not None:
+            try:
+                save_info(path, info)
+            except OSError as exc:
+                self.notify(f"Could not save the robot details: {exc}", "danger")
+        self.refresh_results()
+        self._refresh_field_map_page()
+
+    def export_analysis_csv(self, folder=None) -> list:
+        """Save the shown analysis as CSV (shots and robots, with labels and team numbers)."""
+        from control_vision.app.robots import export_csv
+        result = self.shown_analysis()
+        if not result:
+            return []
+        if folder is None:
+            start = str((self.project_dir() or Path.home()) / "exports")
+            folder = QFileDialog.getExistingDirectory(self, "Save the CSV files in", start)
+            if not folder:
+                return []
+        try:
+            paths = export_csv(result, folder)
+        except OSError as exc:
+            self.notify(f"Could not save the CSV files: {exc}", "danger")
+            return []
+        self.notify(f"Saved {paths[0].name} and {paths[1].name}.", "success")
+        return paths
+
     def _refresh_field_map_page(self):
-        result = getattr(self, "analysis_result", None)
+        result = self.shown_analysis()
         self.field_map_page.frame_for_calibration = self._shots_frame
         self.field_map_page.set_calibration(self.corners if len(self.corners or []) == 4 else None)
         self.field_map_page.set_shots(result, self._shots_frame() if result else None)
@@ -2072,6 +2122,7 @@ class MainWindow(FluentWindow):
         folder = self.project_dir()
         self.analysis_result = (load_result(result_path(folder, self.video_id))
                                 if folder is not None and self.video_id is not None else None)
+        self._load_robot_info()
         self._shot_frame = None
         if self.analysis_result:
             self.tabs.setTabEnabled(FIELD_MAP_TAB, True)
@@ -2276,6 +2327,7 @@ class MainWindow(FluentWindow):
         self.analyze_page.finish()
         if self.video_id == self._analysis_video_id:
             self.analysis_result = result
+            self._load_robot_info()   # kept from an earlier analysis of the same video
             self._shot_frame = None
             self.tabs.setTabEnabled(FIELD_MAP_TAB, True)
             self._sync_nav()
@@ -2882,6 +2934,7 @@ class MainWindow(FluentWindow):
         self.capture = None
         self.video_id = self.video_path = self.metadata = None
         self.analysis_result = None
+        self.robot_info: dict = {}   # the user's robot alliances and team numbers for the loaded analysis
         self._shot_frame = None
         self.scoreboard_ocr = None
         self.corners = []

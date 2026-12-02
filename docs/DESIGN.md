@@ -1209,6 +1209,29 @@ path is now a video in, the analysis out, with nothing to set up first. Screensh
 - A first-time user, with a model on the computer, analyses a video in three clicks: Analyse a video, Choose a file
   (then pick it), Analyse.
 
+### Robots: alliance only, numbers optional
+
+The owner: "I just need to know which 2 robots are red alliance and which 2 robots are blue alliance… just have
+robot 1, 2, 3, and 4… take a picture of that and show them, and then the user can tell you which number it is".
+
+- Labels come from the bumper alliance the pipeline already assigns (slots R1, R2, B1, B2): **Red 1, Red 2, Blue 1,
+  Blue 2**, with the alliance dot, everywhere on the main path (`app/robots.py`). A video showing one alliance only
+  is a practice video: **Robot 1, Robot 2** in that colour. Slots the video never filled are not robots. Nothing
+  blocks or warns about unknown team numbers, and nothing on the main path reads them by OCR.
+- **Robot cards** on Match results (`app/pages/robot_cards.py`), 4 / 2 / 1 across: a snapshot of the robot from the
+  frame where it is largest and sharpest (box area × Laplacian focus, padded so the bumpers show; collected during
+  the analysis by `analytics/snapshots.py` from a pool of 24 candidates, then the best plus up to three alternates
+  at least 1.5 s apart, stored in the result as small JPEGs), ‹ › to flick through them, the label, a one-click
+  **Red / Blue** toggle and **Team number (optional)**.
+- What the user sets is saved beside the result, `analysis/video-<id>-robots.json`, so it survives re-analysing
+  the same video. `apply_robot_info` gives the result as shown: a fixed robot's shots follow it to the other
+  alliance and the estimated score and timeline are recomputed (a score read from the overlay stays as read; tips
+  keep the overlay's alliance). With a team number the label reads **Red 1 · 27305** in the shot and robot
+  tables, the shot caption, Field map's robots line and the CSV export (**Export CSV**: `<video>-shots.csv` and
+  `<video>-robots.csv`).
+- Above the cards: what was found ("2 red robots, 2 blue robots", "1 red robot, 1 blue robot"). When it is not two
+  of each, the note says that is fine for a practice video and to use Red or Blue on a card if a colour is wrong.
+
 ### Responsive
 
 The owner ran the brand-pass build in a small window (about 520 × 560, compact sidebar) and everything clipped or
