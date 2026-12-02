@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Match results</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@400&family=Space+Grotesk:wght@600;700&display=swap">
+<link rel="stylesheet" href="vision.css">
+<script src="https://unpkg.com/lucide@0.469.0/dist/umd/lucide.min.js"></script>
+<script src="vision.js"></script>
+<style>
+  .scores { display: grid; grid-template-columns: 1fr 1fr; }
+  .side-score { display: grid; grid-template-columns: auto 1fr; align-items: end; gap: 4px 16px; padding: 16px 20px; }
+  .side-score + .side-score { border-left: 1px solid var(--line); }
+  .side-score h3 { grid-column: 1 / -1; margin: 0; display: flex; gap: 8px; align-items: center; font: 500 12px/16px "Inter", sans-serif; color: var(--text-muted); }
+  .big { font: 600 32px/36px "Space Grotesk", sans-serif; font-variant-numeric: tabular-nums; letter-spacing: -0.5px; }
+  .big.r { color: var(--red-text); } .big.b { color: var(--blue-text); }
+  .official { color: var(--text-muted); padding-bottom: 5px; }
+  .official b { color: var(--text); font-weight: 500; font-variant-numeric: tabular-nums; }
+  .grid2 { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 12px; margin-top: 12px; }
+  .stack { display: grid; gap: 12px; }
+  .kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; margin-top: 12px; }
+  .kpi { padding: 12px 16px 14px; }
+  .kpi .l { display: flex; align-items: center; gap: 6px; color: var(--text-muted); font-size: 12px; font-weight: 500; }
+  .kpi .l svg.i { width: 14px; height: 14px; color: var(--text-faint); }
+  .kpi .v { margin-top: 6px; font: 600 24px/28px "Space Grotesk", sans-serif; font-variant-numeric: tabular-nums; }
+  .kpi .v small { font: 500 12px/16px "Inter", sans-serif; color: var(--text-faint); margin-left: 4px; }
+  .kpi .h { margin-top: 2px; font-size: 11px; line-height: 14px; color: var(--text-faint); font-weight: 500; }
+  th .pd { display: inline-block; width: 6px; height: 6px; border-radius: 50%; margin-right: 6px; background: var(--pc); vertical-align: 1px; }
+  td.ph { color: var(--text); }
+  td.total { font-weight: 600; }
+  /* Bars: thin, rounded data end, zero-based, the value beside the bar in text ink. */
+  .bars { display: grid; grid-template-columns: 44px 1fr 32px; gap: 10px 10px; align-items: center; }
+  .bars .who { font-variant-numeric: tabular-nums; }
+  .bars .track { height: 12px; position: relative; }
+  .bars .track span { position: absolute; left: 0; top: 0; bottom: 0; background: var(--c); border-radius: 0 4px 4px 0; }
+  .bars .val { text-align: right; font-variant-numeric: tabular-nums; }
+  .axis { display: grid; grid-template-columns: 44px 1fr 32px; gap: 10px; margin-top: 6px; }
+  .axis div { display: flex; justify-content: space-between; font-size: 11px; color: var(--text-faint); font-variant-numeric: tabular-nums; border-top: 1px solid var(--line); padding-top: 4px; }
+  .map { position: relative; aspect-ratio: 1; max-height: 360px; margin: 0 auto; background:
+      linear-gradient(var(--line) 1px, transparent 1px) 0 0 / calc(100% / 6) calc(100% / 6),
+      linear-gradient(90deg, var(--line) 1px, transparent 1px) 0 0 / calc(100% / 6) calc(100% / 6),
+      rgb(var(--ink) / 0.02);
+    border: 1px solid var(--line-strong); border-radius: 6px; }
+  .map svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+  .legend { display: flex; gap: 14px; flex-wrap: wrap; color: var(--text-muted); font-size: 12px; }
+  .legend .team::before { width: 10px; height: 3px; border-radius: 2px; }
+</style>
+</head>
+<body data-screen="results" data-crumbs="Worlds practice|Q-12|Match results">
+<div class="window">
+  <main class="content">
+    <div class="wash" aria-hidden="true"></div>
+    <div class="page">
+      <div class="head">
+        <div>
+          <h1><span class="mono" style="font-size:18px">Q-12</span> &ensp;Match results</h1>
+          <p>Scored from video. All 31 proposed events reviewed. The official score is shown beside ours, never mixed in.</p>
+        </div>
+        <div class="actions">
+          <button class="btn outline"><i data-lucide="chart-gantt" class="i"></i>Open timeline</button>
+          <button class="btn primary"><i data-lucide="file-output" class="i"></i>Export for Scout</button>
+        </div>
+      </div>
+
+      <section class="card scores" aria-label="Scores">
+        <div class="side-score">
+          <h3><span class="team r">Red</span><span class="faint">R1 · R2</span></h3>
+          <span class="big r">86</span>
+          <span class="official">Official <b>86</b> &middot; <span class="faint">matches</span></span>
+        </div>
+        <div class="side-score">
+          <h3><span class="team b">Blue</span><span class="faint">B1 · B2</span></h3>
+          <span class="big b">69</span>
+          <span class="official">Official <b>74</b> &middot; <span class="faint">5 more than ours: fouls are referee calls, not read from video</span></span>
+        </div>
+      </section>
+
+      <div class="kpis">
+        <div class="card kpi"><div class="l"><i data-lucide="check-check" class="i"></i>Confirmed events</div><div class="v">31</div><div class="h">0 rejected</div></div>
+        <div class="card kpi"><div class="l"><i data-lucide="triangle" class="i"></i>Hive tips</div><div class="v">5</div><div class="h">Red 3 · Blue 2</div></div>
+        <div class="card kpi"><div class="l"><i data-lucide="repeat" class="i"></i>Cycles</div><div class="v">29</div><div class="h">Zone trips, all four robots</div></div>
+        <div class="card kpi"><div class="l"><i data-lucide="timer" class="i"></i>Median cycle</div><div class="v">11.4<small>s</small></div><div class="h">Fastest 8.2 s · R1</div></div>
+      </div>
+
+      <div class="grid2">
+        <div class="stack">
+          <section class="card">
+            <header><h2>Points by phase</h2><div class="right"><span class="sub">Ours. Penalties come from the referee, so they stay —</span></div></header>
+            <table class="t">
+              <thead><tr><th>Alliance</th>
+                <th class="n"><span class="pd" style="--pc:var(--ph-auto)"></span>Auto</th>
+                <th class="n"><span class="pd" style="--pc:var(--ph-teleop)"></span>TeleOp</th>
+                <th class="n"><span class="pd" style="--pc:var(--ph-end)"></span>End state</th>
+                <th class="n"><span class="pd" style="--pc:var(--ph-pen)"></span>Penalty</th>
+                <th class="n sorted">Total</th></tr></thead>
+              <tbody>
+                <tr><td><span class="team r">Red</span></td><td class="n ph">26</td><td class="n ph">50</td><td class="n ph">10</td><td class="n faint">—</td><td class="n total">86</td></tr>
+                <tr><td><span class="team b">Blue</span></td><td class="n ph">23</td><td class="n ph">31</td><td class="n ph">15</td><td class="n faint">—</td><td class="n total">69</td></tr>
+              </tbody>
+            </table>
+          </section>
+          <section class="card">
+            <header><h2>Cycles by robot</h2><div class="right"><span class="sub">Zone trips in TeleOp</span></div></header>
+            <div class="body">
+              <div class="bars">
+                <span class="who team r">R1</span><div class="track"><span style="--c:var(--red); width:90%"></span></div><span class="val">9</span>
+                <span class="who team r">R2</span><div class="track"><span style="--c:var(--red); width:70%"></span></div><span class="val">7</span>
+                <span class="who team b">B1</span><div class="track"><span style="--c:var(--blue); width:80%"></span></div><span class="val">8</span>
+                <span class="who team b">B2</span><div class="track"><span style="--c:var(--blue); width:50%"></span></div><span class="val">5</span>
+              </div>
+              <div class="axis"><span></span><div><span>0</span><span>5</span><span>10</span></div><span></span></div>
+            </div>
+          </section>
+        </div>
+        <section class="card">
+          <header><h2>Field map</h2><div class="right"><span class="chip" style="height:24px;padding:0 10px">Whole match</span><button class="btn icon sm plain" title="Play trails"><i data-lucide="play" class="i"></i></button></div></header>
+          <div class="body">
+            <div class="map" aria-label="Top-down field, 12 by 12 feet, with each robot's path">
+              <svg viewBox="0 0 120 120" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="54" y="54" width="12" height="12" rx="1" stroke="currentColor" style="color:var(--text-faint)" stroke-width=".6" stroke-dasharray="1.5 1.5"/>
+                <path d="M8 100 C 20 80, 30 70, 46 64 S 60 40, 34 30 S 18 50, 40 62" stroke="var(--red)" stroke-width="1.1" opacity=".9"/>
+                <path d="M20 112 C 30 96, 50 90, 52 76 S 40 84, 30 96" stroke="var(--red)" stroke-width="1.1" opacity=".55"/>
+                <path d="M112 20 C 100 34, 90 46, 74 56 S 62 78, 86 90 S 104 70, 80 58" stroke="var(--blue)" stroke-width="1.1" opacity=".9"/>
+                <path d="M100 8 C 92 24, 78 30, 70 44 S 84 30, 96 22" stroke="var(--blue)" stroke-width="1.1" opacity=".55"/>
+                <circle cx="40" cy="62" r="2.2" fill="var(--red)" stroke="var(--surface-1)" stroke-width=".8"/>
+                <circle cx="30" cy="96" r="2.2" fill="var(--red)" stroke="var(--surface-1)" stroke-width=".8"/>
+                <circle cx="80" cy="58" r="2.2" fill="var(--blue)" stroke="var(--surface-1)" stroke-width=".8"/>
+                <circle cx="96" cy="22" r="2.2" fill="var(--blue)" stroke="var(--surface-1)" stroke-width=".8"/>
+              </svg>
+            </div>
+            <div class="legend" style="margin-top:12px"><span class="team r">R1 solid</span><span class="team r" style="opacity:.7">R2 light</span><span class="team b">B1 solid</span><span class="team b" style="opacity:.7">B2 light</span><span class="faint">Dot: position at 2:38</span></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>
