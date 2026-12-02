@@ -51,19 +51,36 @@ class AnalysisOptions:
     extra: dict = field(default_factory=dict)
 
 
-def pick_device(device: str | None = None) -> tuple[str, bool]:
-    """(device, half): the fastest device available; half precision only on CUDA."""
-    if device:
-        return device, device.startswith("cuda")
+def pick_device(device: str | int | None = None) -> tuple[str | int, bool]:
+    """(device, half): CUDA GPU 0 in half precision when torch can use one, else Apple's MPS, else the CPU.
+    An explicit `device` is used as given (half only on CUDA)."""
+    if device is not None and device != "":
+        return device, isinstance(device, int) or str(device).startswith("cuda")
     try:
         import torch
         if torch.cuda.is_available():
-            return "cuda:0", True
+            return 0, True
         if getattr(torch.backends, "mps", None) is not None and torch.backends.mps.is_available():
             return "mps", False
     except ImportError:
         pass
     return "cpu", False
+
+
+def describe_device(device: str | int | None = None) -> str:
+    """What the analysis will run on, for the user: "Using GPU: NVIDIA GeForce RTX 4050 Laptop GPU" or
+    "Using CPU (slower)"."""
+    chosen, _ = pick_device(device)
+    if chosen == "cpu":
+        return "Using CPU (slower)"
+    if chosen == "mps":
+        return "Using GPU: Apple silicon"
+    try:
+        import torch
+        index = chosen if isinstance(chosen, int) else int(str(chosen).split(":")[-1] or 0)
+        return f"Using GPU: {torch.cuda.get_device_name(index)}"
+    except Exception:  # a name is a nicety: the GPU is still used
+        return "Using GPU"
 
 
 def load_yolo(path: str | Path):
@@ -254,7 +271,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "models": {"detector": Path(str(o.detector)).name if o.detector else getattr(detector, "name", "custom"),
                    "cell_model": (Path(str(o.cell_model)).name if o.cell_model else
                                   (getattr(cell_model, "name", "custom") if cell_model is not None else None)),
-                   "imgsz": o.imgsz, "device": device},
+                   "imgsz": o.imgsz, "device": device, "device_label": describe_device(device)},
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,

@@ -20,7 +20,7 @@ This is the quickest way to results and needs no field calibration or robot seed
 2. **Choose video** and pick any video file, or paste a video link (see below): a match recording, a practice or phone video, a screen recording or a clipped livestream (MP4, MOV, MKV, AVI, M4V, WebM). The video is added to the project; it stays where it is. A score overlay or match timer is not needed.
 3. Leave **Whole video** ticked, or untick it and type the part to analyse as minutes:seconds (From 1:05 to 3:40).
 4. Under **Models**, choose the ball and robot model (a YOLO `.pt` file with the classes robot, yellow pollen, red nectar and blue nectar) and, if you have one, the CELL model. They are saved for this computer, not per project, and no weights ship with the app. Without a CELL model, made and missed come from where the flights end. **Frames** trades accuracy for speed: every frame, every 2nd or every 3rd.
-5. Press **Analyse video**. The stages (loading models, finding robots and balls, scoring shots, saving) show with a progress bar; **Cancel** stops after the current batch of frames. Analysis runs on a GPU when there is one (CUDA, or Apple's MPS); on a laptop CPU it is slow, about 0.4 seconds per frame at 960 pixels (12 seconds per second of 30 fps video), so a 4-minute match takes close to an hour: analyse the part you need, or every 2nd or 3rd frame.
+5. Press **Analyse video**. The stages (loading models, finding robots and balls, scoring shots, saving) show with a progress bar; **Cancel** stops after the current batch of frames. The Models card says what the analysis runs on: "Using GPU: <name>" or "Using CPU (slower)". On an NVIDIA GPU it runs at about the speed of the video (a 40-second part took 40 seconds on an RTX 4050 laptop GPU); on a laptop CPU it is about 12 times slower, so a 4-minute match takes close to an hour: use the GPU (below), analyse the part you need, or every 2nd or 3rd frame.
 6. When it is done, Match results opens with:
    - each alliance's **total score** over the analysed part and a **score over time** chart. When the video shows the FTC Live score overlay, the score is read from it. Without one the score is an estimate, 2 points per made shot and 20 per HIVE tip, and says so; LEAVE, PARK, end-game elements and fouls are not counted;
    - **every shot** with its time, robot, alliance, ball and made or missed. Click a shot to see the video frame where it lands with its flight drawn on it; click the chart or a tip to see the video at that moment;
@@ -28,6 +28,17 @@ This is the quickest way to results and needs no field calibration or robot seed
 7. **Field map** shows every flight on a frame of the video: a dot where a made shot landed, a cross where a miss came down.
 
 The analysis is saved in the project folder as `analysis/video-<id>.json`; choosing the same video again shows it, and Analyse video shows when it was made. Analysing again replaces it.
+
+### Use the GPU
+
+The app uses an NVIDIA GPU when the PyTorch it runs with was built for CUDA; `requirements.txt` installs the CPU-only build, and the packaged app is CPU-only for now. To analyse on the GPU from source:
+
+1. Make a separate virtual environment (CUDA PyTorch is about 3 GB) and install the app's packages: `python -m venv gpu-venv`, then `gpu-venv\Scripts\python -m pip install -r requirements.txt`.
+2. Replace PyTorch with the CUDA build for your driver, for example `gpu-venv\Scripts\python -m pip install --force-reinstall torch==2.15.0 torchvision==0.29.2 --index-url https://download.pytorch.org/whl/cu132`.
+3. Check it: `gpu-venv\Scripts\python -c "import torch; print(torch.cuda.is_available(), torch.cuda.get_device_name(0))"` should print `True` and your GPU.
+4. Run the app with it: `gpu-venv\Scripts\python -m control_vision`. Analyse video then says "Using GPU: <name>" and runs on GPU 0 in half precision. Without a usable GPU it falls back to the CPU by itself.
+
+To analyse without the app window, `python -m control_vision.analytics.run VIDEO DETECTOR.pt [CELL.pt] [--start S] [--end S] [--out result.json]` runs the same pipeline and prints the score and shots.
 
 ### From a video link
 

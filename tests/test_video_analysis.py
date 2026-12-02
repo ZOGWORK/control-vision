@@ -118,6 +118,68 @@ class PipelineTests(TempDir):
         self.assertEqual(totals["red"], {"shots": 3, "made": 2, "missed": 1, "tips": 1})
 
 
+class DeviceTests(unittest.TestCase):
+    """The GPU is used when torch can see one; otherwise the CPU (torch.cuda mocked: CI has no GPU)."""
+
+    def patched(self, cuda: bool, mps: bool = False, name="NVIDIA GeForce RTX 4050 Laptop GPU"):
+        from unittest.mock import patch
+        import torch
+        stack = [patch.object(torch.cuda, "is_available", return_value=cuda),
+                 patch.object(torch.cuda, "get_device_name", return_value=name),
+                 patch.object(torch.backends.mps, "is_available", return_value=mps)]
+        for p in stack:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_cuda_is_gpu_zero_in_half_precision(self):
+        from control_vision.analytics.run import describe_device, pick_device
+        self.patched(cuda=True)
+        self.assertEqual(pick_device(), (0, True))
+        self.assertEqual(describe_device(), "Using GPU: NVIDIA GeForce RTX 4050 Laptop GPU")
+
+    def test_no_gpu_is_the_cpu_in_full_precision(self):
+        from control_vision.analytics.run import describe_device, pick_device
+        self.patched(cuda=False)
+        self.assertEqual(pick_device(), ("cpu", False))
+        self.assertEqual(describe_device(), "Using CPU (slower)")
+
+    def test_apple_gpu_and_explicit_devices(self):
+        from control_vision.analytics.run import pick_device
+        self.patched(cuda=False, mps=True)
+        self.assertEqual(pick_device(), ("mps", False))
+        self.assertEqual(pick_device("cpu"), ("cpu", False))
+        self.assertEqual(pick_device(1), (1, True))
+        self.assertEqual(pick_device("cuda:1"), ("cuda:1", True))
+
+    def test_the_page_says_which_device(self):
+        qt_app()
+        from control_vision.app.pages.analysis import AnalyzeVideoPage
+        page = AnalyzeVideoPage()
+        self.patched(cuda=False)
+        self.assertEqual(page.show_device(), "Using CPU (slower)")
+        self.assertEqual(page.device_label.text(), "Using CPU (slower)")
+        self.assertIn("USER_GUIDE", page.device_label.toolTip())
+        self.patched(cuda=True)
+        self.assertEqual(page.show_device(), "Using GPU: NVIDIA GeForce RTX 4050 Laptop GPU")
+
+    def test_the_run_uses_the_chosen_device(self):
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        from analysis_fixtures import write_video as make
+        import tempfile as tf
+        self.patched(cuda=True)
+        seen = []
+
+        class Recording(StubDetector):
+            def predict(self, frames, **kwargs):
+                seen.append((kwargs.get("device"), kwargs.get("half")))
+                return super().predict(frames, **kwargs)
+
+        with tf.TemporaryDirectory() as folder:
+            result = analyze_video(make(Path(folder) / "v.mp4"), AnalysisOptions(), detector=Recording())
+        self.assertEqual(set(seen), {(0, True)})
+        self.assertEqual(result["models"]["device_label"], "Using GPU: NVIDIA GeForce RTX 4050 Laptop GPU")
+
+
 class SettingsAndWorkerTests(TempDir):
     def test_model_settings_are_saved_for_the_app(self):
         from control_vision.app.analysis import AnalysisSettings

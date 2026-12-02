@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
                                QWidget)
 from qfluentwidgets import ProgressBar
 
-from control_vision.analytics.run import STAGE_DETECT, STAGE_MODELS, STAGE_SCORE, summary
+from control_vision.analytics.run import STAGE_DETECT, STAGE_MODELS, STAGE_SCORE, describe_device, summary
 from control_vision.app.analysis import SPEEDS, AnalysisSettings
 from control_vision.ui import theme
 from control_vision.ui.components import (MISSING, Callout, Dot, KpiTile, StageList, TokenLabel, VisionCard,
@@ -665,7 +665,7 @@ class AnalyzeVideoPage(QWidget):
         self.cell_btn = make_button("Choose", "outline")
         self.cell_btn.clicked.connect(lambda *_: self._choose_model("cell_model"))
         grid.addWidget(self.cell_btn, 1, 2)
-        grid.addWidget(TokenLabel("Frames", "label", "text_muted"), 2, 0)
+        grid.addWidget(TokenLabel("How many frames", "label", "text_muted"), 2, 0)
         self.speed = QComboBox()
         self.speed.setAccessibleName("Frames to analyse")
         for value, text in SPEEDS:
@@ -674,6 +674,9 @@ class AnalyzeVideoPage(QWidget):
         grid.addWidget(self.speed, 2, 1, 1, 2)
         grid.setColumnStretch(1, 1)
         self.models_card.body.addLayout(grid)
+        self.device_label = TokenLabel("", "label", "text_muted")
+        self.device_label.setAccessibleName("Analysis device")
+        self.models_card.body.addWidget(self.device_label)
         self.models_note = TokenLabel("The models are set once for the app. Without a CELL model, made and missed "
                                       "come from where flights end.", "caption", "text_faint", wrap=True)
         self.models_card.body.addWidget(self.models_note)
@@ -702,6 +705,22 @@ class AnalyzeVideoPage(QWidget):
         self.set_project(False)
 
     # ---- state
+    def showEvent(self, event):
+        super().showEvent(event)
+        if not self.device_label.text():
+            # Asking torch about the GPU takes a moment the first time: after the page has painted.
+            from PySide6.QtCore import QTimer
+            QTimer.singleShot(0, self.show_device)
+
+    def show_device(self) -> str:
+        """Say what the analysis will run on ("Using GPU: <name>" or "Using CPU (slower)")."""
+        text = describe_device()
+        self.device_label.setText(text)
+        self.device_label.setToolTip("" if text.startswith("Using GPU") else
+                                     "This copy of the app has no GPU support. docs/USER_GUIDE.md says how to run it "
+                                     "with the GPU.")
+        return text
+
     def show_settings(self) -> None:
         s = self.settings
         self.detector_label.setText(Path(s.detector).name if s.detector else "Not chosen")

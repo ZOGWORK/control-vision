@@ -1051,6 +1051,32 @@ offscreen on a short public YouTube upload (19 s, the earliest YouTube video, no
 file with its title, uploader and link, analysed 284 frames in 118 s and opened Match results (no shots, as expected):
 `docs/design/phase4/link-download/`. The video itself is not committed.
 
+**GPU.** `analytics.run.pick_device` uses CUDA GPU 0 in half precision when `torch.cuda.is_available()`, then
+Apple's MPS, then the CPU; `describe_device` gives the Models card its line ("Using GPU: NVIDIA GeForce RTX 4050
+Laptop GPU" / "Using CPU (slower)"), asked after the page first paints, and the result records it. The same Q12
+0:50-1:30 window (1,199 frames):
+
+| | Time | Per second of video |
+|---|---|---|
+| CPU (`.venv`, torch 2.15.0+cpu), through the app | 487 s | 12.2 s |
+| GPU (`train-gpu-venv`, torch 2.15.0+cu132, RTX 4050 Laptop), pipeline only | 39.5 s | 1.0 s |
+| GPU, through the app offscreen | 79 s | 2.0 s |
+
+Same score, shots and tips on both. The in-app GPU run is slower than the bare pipeline: the UI thread shares the
+GIL with the worker (progress signals, repaints, the offscreen script's polling); not investigated further here.
+**Packaging follow-up:** the packaged exe stays CPU-only in this PR. CUDA torch's libraries are about 3.0 GB against
+0.33 GB for the CPU build, so a GPU build would add roughly 2.6 GB to the bundle; it wants its own download or an
+optional add-on. `docs/USER_GUIDE.md` "Use the GPU" says how to run from source with CUDA torch.
+
+**Merged with the brand pass** (`claude/ui-brand-pass`, merge commit, no rebase). Conflicts and how both were kept:
+`ui/tokens.py` (the brand pass's readable/form widths plus Phase 4's `page_pad_bottom` 32), `pages/home.py` (the
+brand pass's accent KPI cards inside Phase 4's row that hides until there is data; Phase 4's header buttons),
+`main_window.py` (both sets of imports; the brand pass's Settings page replaces Phase 4's rebuilt one; the brand
+pass's page column and wash with Phase 4's header actions beside the title, and the 32 px bottom padding;
+`_show_processing` freezes the wash and toggles Cancel). Match results opts into the wash (`page.overview`); Analyse
+video, Field map and Record keep to the readable width (`page.readable`). Labels follow the brand pass's plain words
+(file names in tooltips; "How many frames").
+
 **The Phase 4 pages that support it.** Processing queue (queue table with status chips, setup checklist, the stage
 list), Match results (review-based), Field map page; minimum window 1100 × 700; page bottom padding 32; the last 20
 hex colours out of `main_window.py` (`HEX_PENDING` is empty); canvas colours from `tokens.DARK`; Import videos' two
