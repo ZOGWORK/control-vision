@@ -70,7 +70,8 @@ def friendly_error(exc: BaseException) -> str:
         return MSG_PRIVATE
     if ("getaddrinfo" in low or "failed to resolve" in low or "name or service not known" in low
             or "timed out" in low or "connection" in low or "network is unreachable" in low
-            or "unable to download webpage" in low or "urlopen error" in low):
+            or "unable to download webpage" in low or "unable to download api page" in low
+            or "urlopen error" in low or "ssl" in low or "eof occurred" in low):
         return MSG_NETWORK
     if "unsupported url" in low or "no video formats" in low or "is not a valid url" in low:
         return MSG_UNSUPPORTED
@@ -104,6 +105,15 @@ def progress_text(d: dict) -> tuple[float | None, str]:
     return frac, " · ".join(p for p in parts if p)
 
 
+class _QuietLogger:
+    """yt-dlp's messages go nowhere: errors reach the user through DownloadError, in plain words."""
+
+    def debug(self, msg):
+        pass
+
+    info = warning = error = debug
+
+
 def _youtube_dl_class():
     from yt_dlp import YoutubeDL
     return YoutubeDL
@@ -132,7 +142,7 @@ def download_video(url: str, folder: str | Path, *, ffmpeg: str | None = None,
 
     opts = {"format": FORMAT, "merge_output_format": "mp4", "noplaylist": True, "quiet": True, "no_warnings": True,
             "noprogress": True, "windowsfilenames": True, "outtmpl": str(folder / "%(title).80B [%(id)s].%(ext)s"),
-            "progress_hooks": [hook], "retries": 3}
+            "progress_hooks": [hook], "retries": 3, "logger": _QuietLogger()}
     if ffmpeg:
         opts["ffmpeg_location"] = ffmpeg
     YoutubeDL = ydl_class or _youtube_dl_class()

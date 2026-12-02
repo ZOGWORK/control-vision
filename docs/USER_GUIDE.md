@@ -17,10 +17,10 @@ Anything you still need to check is shown in amber: flagged events and low-confi
 This is the quickest way to results and needs no field calibration or robot seeding.
 
 1. Open or create a project (results are saved in it), then open **Analyse video**.
-2. **Choose video** and pick any video file: a match recording, a practice or phone video, a screen recording or a clipped livestream (MP4, MOV, MKV, AVI, M4V, WebM). The video is added to the project; it stays where it is. A score overlay or match timer is not needed.
+2. **Choose video** and pick any video file, or paste a video link (see below): a match recording, a practice or phone video, a screen recording or a clipped livestream (MP4, MOV, MKV, AVI, M4V, WebM). The video is added to the project; it stays where it is. A score overlay or match timer is not needed.
 3. Leave **Whole video** ticked, or untick it and type the part to analyse as minutes:seconds (From 1:05 to 3:40).
 4. Under **Models**, choose the ball and robot model (a YOLO `.pt` file with the classes robot, yellow pollen, red nectar and blue nectar) and, if you have one, the CELL model. They are saved for this computer, not per project, and no weights ship with the app. Without a CELL model, made and missed come from where the flights end. **Frames** trades accuracy for speed: every frame, every 2nd or every 3rd.
-5. Press **Analyse video**. The stages (loading models, finding robots and balls, scoring shots, saving) show with a progress bar; **Cancel** stops after the current batch of frames. Analysis runs on a GPU when there is one (CUDA, or Apple's MPS); on a laptop CPU it is slow, about one second per frame at 960 pixels, so a 4-minute match takes over an hour: analyse the part you need, or every 2nd or 3rd frame.
+5. Press **Analyse video**. The stages (loading models, finding robots and balls, scoring shots, saving) show with a progress bar; **Cancel** stops after the current batch of frames. Analysis runs on a GPU when there is one (CUDA, or Apple's MPS); on a laptop CPU it is slow, about 0.4 seconds per frame at 960 pixels (12 seconds per second of 30 fps video), so a 4-minute match takes close to an hour: analyse the part you need, or every 2nd or 3rd frame.
 6. When it is done, Match results opens with:
    - each alliance's **total score** over the analysed part and a **score over time** chart. When the video shows the FTC Live score overlay, the score is read from it. Without one the score is an estimate, 2 points per made shot and 20 per HIVE tip, and says so; LEAVE, PARK, end-game elements and fouls are not counted;
    - **every shot** with its time, robot, alliance, ball and made or missed. Click a shot to see the video frame where it lands with its flight drawn on it; click the chart or a tip to see the video at that moment;
@@ -28,6 +28,10 @@ This is the quickest way to results and needs no field calibration or robot seed
 7. **Field map** shows every flight on a frame of the video: a dot where a made shot landed, a cross where a miss came down.
 
 The analysis is saved in the project folder as `analysis/video-<id>.json`; choosing the same video again shows it, and Analyse video shows when it was made. Analysing again replaces it.
+
+### From a video link
+
+Paste the link of an uploaded video (YouTube or another site yt-dlp supports) into **Video link** and press **Download and analyse**. The best version up to 1080p is downloaded as MP4 into the project's `videos` folder, with its progress (percent, speed, time left) and **Cancel**; FFmpeg (the app's own, or the one set in Settings) joins video and sound. When it finishes, the video is added to the project and analysed exactly like a chosen file, and the results say which video it was, who uploaded it and its link. Livestreams and playlists are refused: paste one uploaded video's link. When something goes wrong the page says why in plain words: a private or removed video, no internet connection, a full disk, or YouTube asking to confirm the computer isn't a bot (try again later, or download the video yourself and use Choose video). Choose the models before downloading: the app checks them first so a long download is not wasted.
 
 ## Record with a camera
 
