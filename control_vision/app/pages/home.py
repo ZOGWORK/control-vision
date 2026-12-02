@@ -27,12 +27,13 @@ def has_stats(stats: HomeStats) -> bool:
 
 
 def model_stat(model: ModelVersion | None) -> tuple[str, str]:
-    """Average mAP is the active model's mAP50, with the version named; never invented."""
+    """Model accuracy is the active model's mAP50 (0-1), with the version named; never invented. Plain words on
+    Home: the measure's name is in Models, under Advanced."""
     if model is None:
-        return "—", "No active model. Add one under Models."
+        return "—", "No model yet. Add one under Advanced › Models."
     if model.map50 is None:
         return "—", f"{model.name}: not measured yet"
-    return f"{model.map50:.2f}", f"mAP50 · {model.name}"
+    return f"{model.map50:.2f}", f"{model.name}, on test videos"
 
 
 class ProjectCard(QWidget):
@@ -88,7 +89,7 @@ class ProjectCard(QWidget):
 
 class HomePage(QWidget):
     new_project = Signal()
-    import_video = Signal()
+    analyse = Signal()
     resume = Signal()
     open_project = Signal(object)
     open_processing = Signal()
@@ -102,19 +103,20 @@ class HomePage(QWidget):
         outer.setContentsMargins(0, 0, 0, 0)
         outer.setSpacing(16)
 
-        # One primary (New project, rightmost) and one outline (Import video). While there are no projects the
-        # empty-state card carries New project, so the header's is hidden: one primary per page.
+        # The one primary is "Analyse a video" (rightmost): a video in, the analysis out, no setup first
+        # (docs/DESIGN.md "Simple flow"). New project is an outline beside it.
         # On a narrow window the buttons move under the date line as a group, and the line wraps rather than clip.
         top = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignVCenter, stack_spacing=8)
         self.greeting = widgets.label("", role="title", wrap=True)
         self.greeting.setAccessibleName("Today")
         top.add(self.greeting, 1)
-        self.import_btn = make_button("Import video", "outline", icon=VisionIcon.FILE_VIDEO)
-        self.import_btn.clicked.connect(lambda *_: self.import_video.emit())
-        self.new_btn = make_button("New project", "primary", icon=VisionIcon.PLUS)
+        self.new_btn = make_button("New project", "outline", icon=VisionIcon.PLUS)
         self.new_btn.clicked.connect(lambda *_: self.new_project.emit())
+        self.analyse_btn = make_button("Analyse a video", "primary", icon=VisionIcon.SCAN_SEARCH)
+        self.analyse_btn.setAccessibleName("Analyse a video")
+        self.analyse_btn.clicked.connect(lambda *_: self.analyse.emit())
         buttons = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
-        for control in (self.import_btn, self.new_btn):
+        for control in (self.new_btn, self.analyse_btn):
             buttons.addWidget(control)
         top.add(holder(buttons), whole=True)
         self.top_row = holder(top)
@@ -129,7 +131,7 @@ class HomePage(QWidget):
                                              icon=VisionIcon.LIST_VIDEO, accent=True)
         self.stat_cycles = widgets.StatCard("Cycles counted", "0", "Zone-trip cycles in analysed matches",
                                             icon=VisionIcon.REPEAT)
-        self.stat_map = widgets.StatCard("Average mAP", "—", "No active model", icon=VisionIcon.BOX)
+        self.stat_map = widgets.StatCard("Model accuracy", "—", "No model yet", icon=VisionIcon.BOX)
         self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video", icon=VisionIcon.CLOCK)
         for card in (self.stat_matches, self.stat_cycles, self.stat_map, self.stat_hours):
             stats.addWidget(card)
@@ -192,8 +194,8 @@ class HomePage(QWidget):
 
         self.empty = widgets.EmptyState(
             "No projects yet",
-            "A project holds the videos and calibration for one event.",
-            "New project", self.new_project.emit)
+            "Analyse a video and a project is made for it. Or start an empty project for an event.",
+            "New project", self.new_project.emit, primary=False)
         outer.addWidget(self.empty, 1)
         self.no_match = widgets.label("No projects match that filter.", role="muted")
         self.no_match.setAlignment(Qt.AlignmentFlag.AlignCenter)
@@ -247,7 +249,6 @@ class HomePage(QWidget):
             cards.append(card)
         self.grid.set_widgets(cards)
         self.empty.setVisible(not any_projects)
-        self.new_btn.setVisible(any_projects)
         self.scroll.setVisible(any_projects)
         self.no_match.setVisible(any_projects and not visible)
         self.season_filter.setEnabled(any_projects)

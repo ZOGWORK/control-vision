@@ -418,11 +418,13 @@ video player, field map, scoring timeline, labelling canvas, calibration canvas.
 
 ### Sidebar navigation
 
-- `NavigationInterface` with groups from `addItemHeader`: **Projects** (Home, Projects), **Match setup** (Import
-  videos, Livestream splitter, Calibrate field, Robots), **Match workflow** (Processing queue, Review queue, Match
-  results, Scoring timeline, Field map, Cycles and stats, Highlights, Score and export), **Training** (Datasets,
-  Models), **Reference** (BIOBUZZ rules). "Set up and process" becomes the Processing queue plus a per-match
-  setup checklist on Match results; "Current project" moves into the breadcrumb.
+- Superseded in part by "Simple flow" below: the main path (Home, Analyse video, Match results, Field map, Record,
+  Projects, BIOBUZZ rules), then one **Advanced** row that opens the expert pages. Earlier design, kept for the
+  row and pill styles: `NavigationInterface` with groups from `addItemHeader`: **Projects** (Home, Projects),
+  **Match setup** (Import videos, Livestream splitter, Calibrate field, Robots), **Match workflow** (Processing
+  queue, Review queue, Match results, Scoring timeline, Field map, Cycles and stats, Highlights, Score and export),
+  **Training** (Datasets, Models), **Reference** (BIOBUZZ rules). "Set up and process" becomes the Processing
+  queue plus a per-match setup checklist on Match results; "Current project" moves into the breadcrumb.
 - Group header: caption role (11/500; the label role is 12/500), `text_faint`, sentence case, 14px above, 4px below.
 - Item: 32px, 6px radius, 18px icon in `text_faint`, label 13 muted. Hover: ink 5%, text. Selected: ink 8% fill,
   text 500, icon in text, and Fluent's own 3 × 16px indicator pill in `accent` (a separate element inside the
@@ -1151,6 +1153,45 @@ differs from the spec above:
 - **Settings file.** `CONTROL_VISION_SETTINGS=<path.ini>` points the app's settings at an INI file (tests, shots);
   otherwise the registry as before.
 - Shots: `docs/design/brand/` (Dark, Dim, Light).
+
+### Simple flow
+
+The owner: the app was too hard to use, "and like calibrate and stuff it should be very easy to do". The main
+path is now a video in, the analysis out, with nothing to set up first. Screenshots: `docs/design/simple-flow/`.
+
+- **Home**'s one primary is **Analyse a video** (rightmost; New project is an outline beside it). It opens Analyse
+  video.
+- **Analyse video** shows three equal ways in, side by side (stacked below about 700 px): **Choose a file** (a
+  video file can also be dropped anywhere on the page), **Paste a link** (Download and analyse) and **Record**.
+  Once a video is chosen, one confirm row shows its name and length, an optional **Only part of it** (From / to)
+  and the one **Analyse** button. Then the stages and progress, then Match results. The models sit folded under
+  **Analysis settings**; that card opens by itself only when something must be set (no ball and robot model).
+- **No project first.** With no project open, the first video makes one: named after the video's title or file
+  name, in `Documents/Control Vision/<name>` (a number is added when the name or folder is taken), with a toast
+  ("Made a project for this video: … Rename it any time in Projects."). Later videos go into the open project.
+  A link downloaded with no project open lands in `Documents/Control Vision/Downloaded videos` first.
+- **Calibration is optional and never a blocker.** The main path never says "Needs calibration". Field map offers
+  it: "Want shots on the top-down field? Mark the 4 field corners." The app first looks for the corners itself
+  (`analytics/field_corners.py`: the grey field mat as the largest convex four-sided shape, not touching the frame
+  edges) and shows them for one click, **Looks right**, with each dot draggable and **Mark them myself**. When it
+  finds nothing it goes straight to four clicks: a drawn field shows corners 1–4 in order (far left, far right,
+  near right, near left, the camera's side at the bottom) with the next one highlighted, and **Undo**, **Start
+  over** and **Cancel**. Saved corners become the video's calibration (the zones are kept) and Field map adds
+  **On the field**: where each shot was taken from, from above. The floor is what is mapped, so a ball high above
+  it (near a raised goal) cannot be placed; the card says how many were placed. On the Q12 frame the corner
+  finder fails (people stand on the near edge), so four clicks it is; on a clear view it finds them.
+- **Advanced.** Import videos, Livestream splitter, Calibrate field, Robots, Processing queue, Review queue, Scoring
+  timeline, Cycles and stats, Highlights, Score and export, Datasets and Models are under one sidebar row,
+  **Advanced** (a chevron, never selected), closed by default; opening or closing it is remembered
+  (`sidebar/advanced_open`). A link or shortcut to an expert page opens the group for that window so its row shows.
+  Every page is still reachable; `Ctrl+1…9` follow the rows (Home … BIOBUZZ rules, then Import videos and
+  Livestream splitter).
+- Import videos' link box hands the link to Analyse video's download instead of saying it is not available; its
+  "To import" list is as tall as its rows (up to eight) and the empty line is short and centred.
+- Plain words on the main path: no "holdout", "camera view", "manifest" or "mAP" (Home says **Model accuracy**,
+  "on test videos"); Match results' empty states all lead to **Analyse a video**.
+- A first-time user, with the model chosen once, analyses a video in three clicks: Analyse a video, Choose a file
+  (then pick it), Analyse.
 
 ### Responsive
 

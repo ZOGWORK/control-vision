@@ -196,9 +196,10 @@ class ShellWindowTests(unittest.TestCase):
         window = self.window
         self.assertIn("process the video", window.nav_items[4].toolTip())
         window._set_results_enabled(True)
-        # Ctrl+1-9 go to the first nine pages: Home to Processing queue (Analyse video and Record come third).
+        # Ctrl+1-9 go to the first nine pages: the main path, then Import videos and Livestream splitter.
         self.assertEqual(window.nav_items[4].toolTip(), "Scoring timeline")
-        self.assertEqual(window.nav_items[1].toolTip(), "Processing queue (Ctrl+9)")
+        self.assertEqual(window.nav_items[1].toolTip(), "Processing queue")
+        self.assertEqual(window.nav_items[15].toolTip(), "Livestream splitter (Ctrl+9)")
         self.assertEqual(window.nav_items[2].toolTip(), "Cycles and stats")
         window._set_review_badge(2)
         window._sync_nav()
@@ -424,9 +425,12 @@ class FluentShellTests(unittest.TestCase):
         from control_vision.ui import tokens
         from control_vision.ui.icons import VisionIcon
         window, mw = self.window, self.mw
-        self.assertEqual([header.text() for header in window.nav_headers],
-                         ["Projects", "Analyse", "Match setup", "Match workflow", "Training", "Reference"])
-        labels = [text for key, text, _ in mw.NAV_ENTRIES if key != "section"]
+        # The main path, then one "Advanced" row that opens the expert pages (docs/DESIGN.md "Simple flow").
+        self.assertEqual(window.nav_headers, [])
+        self.assertEqual(window.advanced_toggle.text(), "Advanced")
+        labels = [text for key, text, _ in mw.NAV_ENTRIES if key != "advanced"]
+        self.assertEqual(labels[:7], ["Home", "Analyse video", "Match results", "Field map", "Record", "Projects",
+                                      "BIOBUZZ rules"])
         self.assertEqual([item.text() for item in window.nav_items.values()], labels)
         self.assertNotIn("Current project", labels)  # it moved into the breadcrumb
         expected_icons = {mw.HOME_TAB: VisionIcon.HOUSE, mw.PROJECTS_TAB: VisionIcon.FOLDER_OPEN,
@@ -452,7 +456,7 @@ class FluentShellTests(unittest.TestCase):
         window._set_results_enabled(True)
         shortcuts = {shortcut.key().toString(QKeySequence.SequenceFormat.PortableText): shortcut
                      for shortcut in window.findChildren(QShortcut)}
-        first_nine = [key for key, _, _ in mw.NAV_ENTRIES if key != "section"][:9]
+        first_nine = [key for key, _, _ in mw.NAV_ENTRIES if key != "advanced"][:9]
         for number, key in enumerate(first_nine, start=1):
             shortcuts[f"Ctrl+{number}"].activated.emit()
             self.assertEqual(window.tabs.currentIndex(), key, number)

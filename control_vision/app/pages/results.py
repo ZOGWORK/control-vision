@@ -208,6 +208,7 @@ class MatchResultsPage(QWidget):
     open_timeline = Signal()
     export_scout = Signal()
     open_projects = Signal()
+    open_analyse = Signal()
 
     def __init__(self):
         super().__init__()
@@ -238,7 +239,7 @@ class MatchResultsPage(QWidget):
         actions.addWidget(self.timeline_btn)
         actions.addWidget(self.export_btn)
 
-        self.empty = EmptyStateCard("No results yet", "", "Set up and process", self._empty_action)
+        self.empty = EmptyStateCard("No results yet", "", "Analyse a video", self._empty_action)
         layout.addWidget(self.empty)
         self.gate = Callout("", "pending", icon=VisionIcon.LOCK)
         self.gate.setAccessibleName("Score and export gate")
@@ -318,10 +319,11 @@ class MatchResultsPage(QWidget):
         self.show_results(self._results)
 
     def _empty_action(self):
-        if self._results.state == "no_project":
-            self.open_projects.emit()
-        else:
+        """Every empty state leads to Analyse video, except a match still processing (its queue)."""
+        if self._results.state == "processing":
             self.open_queue.emit()
+        else:
+            self.open_analyse.emit()
 
     def results(self) -> MatchResults:
         return self._results
@@ -341,16 +343,15 @@ class MatchResultsPage(QWidget):
         self.analysis.hide()
         match = results.match or MISSING
         empty = {
-            "no_project": ("No project open", "Open or create a project, then process a match to see its score.",
-                           "Open projects"),
-            "no_match": ("No match loaded", "Choose a match in the Processing queue to see its results.",
-                         "Processing queue"),
-            "not_processed": (f"No results yet for {match}", "Process this match to see its score.",
-                              "Set up and process"),
+            "no_project": ("No project open", "Analyse a video to see its score here, or open a project.",
+                           "Analyse a video"),
+            "no_match": ("No match loaded", "Analyse a video to see its score here.", "Analyse a video"),
+            "not_processed": (f"No results yet for {match}", "Analyse this match to see its score.",
+                              "Analyse a video"),
             "processing": (f"{match} is processing", "Results appear here when processing finishes.",
                            "Processing queue"),
-            "failed": (f"No results for {match}", "The last processing run did not finish. Process this match again.",
-                       "Set up and process"),
+            "failed": (f"No results for {match}", "The last run did not finish. Analyse this match again.",
+                       "Analyse a video"),
         }.get(results.state)
         ready = results.state == "ready"
         self.empty.setVisible(not ready)

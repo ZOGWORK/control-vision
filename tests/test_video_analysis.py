@@ -251,7 +251,7 @@ class PageTests(TempDir):
                 parse_time(bad)
         page = AnalyzeVideoPage()
         self.assertEqual(page.time_window(), (0.0, None))
-        page.whole.setChecked(False)
+        page.part.setChecked(True)
         page.set_video("practice.mp4", "", 120.0)
         page.start_edit.setText("0:30")
         page.end_edit.setText("1:10")
@@ -268,12 +268,13 @@ class PageTests(TempDir):
         from control_vision.analytics.run import STAGE_DETECT
         from control_vision.app.pages.analysis import AnalyzeVideoPage
         page = AnalyzeVideoPage()
-        self.assertFalse(page.empty.isHidden())
+        # Three ways in, no project needed; the confirm row appears once a video is chosen.
+        self.assertFalse(page.inputs.isHidden())
+        self.assertTrue(page.video_card.isHidden())
         self.assertFalse(page.analyze_btn.isEnabled())
-        page.set_project(True)
-        self.assertTrue(page.empty.isHidden())
-        self.assertFalse(page.analyze_btn.isEnabled())
+        self.assertTrue(page.window_row.isHidden())  # the whole video unless "Only part of it"
         page.set_video("practice.mp4", "320×180", 2.0)
+        self.assertFalse(page.video_card.isHidden())
         self.assertTrue(page.analyze_btn.isEnabled())
         page.set_running(True)
         self.assertFalse(page.analyze_btn.isEnabled())
@@ -433,7 +434,7 @@ class WindowFlowTests(TempDir):
     def test_video_in_analysis_out(self):
         mw, window = self.mw, self.window
         window._go_to_tab(mw.ANALYZE_TAB)
-        self.assertTrue(window.analyze_page.empty.isHidden())
+        self.assertFalse(window.analyze_page.inputs.isHidden())
         video_id = window.add_analysis_video(self.video)
         self.assertIsNotNone(video_id)
         self.assertEqual(window.analyze_page.video_name.text(), "practice.mp4")
@@ -467,7 +468,7 @@ class WindowFlowTests(TempDir):
         window.start_analysis()
         self.assertFalse(window._analysis_active)
         self.assertIn("Choose the ball and robot model", window.analyze_page.error.text())
-        window.analyze_page.whole.setChecked(False)
+        window.analyze_page.part.setChecked(True)
         window.analyze_page.start_edit.setText("x")
         window.start_analysis({"detector": StubDetector()})
         self.assertFalse(window._analysis_active)

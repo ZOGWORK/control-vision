@@ -14,7 +14,8 @@ from PySide6.QtGui import QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import QHBoxLayout, QSlider, QVBoxLayout, QWidget
 
 from control_vision.ui import theme, tokens
-from control_vision.ui.components import MISSING, FilterChip, TokenLabel, VisionCard, qcolor
+from control_vision.ui.components import MISSING, Callout, FilterChip, TokenLabel, VisionCard, make_button, qcolor
+from control_vision.ui.icons import VisionIcon
 from control_vision.ui.states import EmptyStateCard
 
 FIELD_FEET = 12.0
@@ -49,6 +50,8 @@ class FieldMap(QWidget):
         self.zones: dict = {}
         self.draft: list[list[float]] = []
         self.show_legend = legend
+        # Where shots were taken, in feet (x, y up, alliance, outcome): a dot for made, a cross for missed.
+        self.landings: list[tuple[float, float, str, str]] = []
 
     # ---- geometry
     def _field_rect(self) -> QRectF:
@@ -141,6 +144,21 @@ class FieldMap(QWidget):
             painter.setBrush(colour)
             painter.drawEllipse(mapped[-1], 4.4, 4.4)
 
+        for x, y, alliance, outcome in self.landings:
+            point = self.to_widget(min(FIELD_FEET, max(0.0, x)), min(FIELD_FEET, max(0.0, y)))
+            colour = self._track_colour(alliance, 0.95)
+            if outcome == "missed":
+                painter.setPen(QPen(colour, 2))
+                r = 4.5
+                painter.drawLine(QPointF(point.x() - r, point.y() - r), QPointF(point.x() + r, point.y() + r))
+                painter.drawLine(QPointF(point.x() - r, point.y() + r), QPointF(point.x() + r, point.y() - r))
+            else:
+                painter.setPen(QPen(qcolor(t.surface_1), 1.5))
+                painter.setBrush(colour if outcome == "made" else Qt.BrushStyle.NoBrush)
+                if outcome != "made":
+                    painter.setPen(QPen(colour, 1.5))
+                painter.drawEllipse(point, 5, 5)
+
         if self.show_legend:
             self._paint_legend(painter, rect)
 
@@ -184,9 +202,13 @@ class FieldMap(QWidget):
 
 
 class FieldMapPage(QWidget):
-    """The Field map page: the loaded match's trails, the whole match or the 8 s up to a moment you scrub to."""
+    """The Field map page: an analysed video's shots on a frame and, once its four corners are marked, on the field
+    from above; a processed match's trails, the whole match or the 8 s up to a moment you scrub to.
+
+    Marking the corners is optional and offered, never required (docs/DESIGN.md "Simple flow")."""
 
     open_queue = Signal()
+    corners_saved = Signal(list)   # four [x, y] video pixels
 
     def __init__(self):
         super().__init__()
@@ -194,9 +216,34 @@ class FieldMapPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
-        self.empty = EmptyStateCard("No match loaded", "Choose a processed match in the Processing queue to see its trails.",
-                                    "Processing queue", self.open_queue.emit)
+        self.empty = EmptyStateCard("Nothing to show yet", "Analyse a video to see its shots here.",
+                                    "Analyse a video", self.open_queue.emit)
         layout.addWidget(self.empty)
+        # Optional: the four corners put the shots on the field from above.
+        self.frame_for_calibration = None   # set by the window: () -> a BGR frame of the video, or None
+        self.calibrate_prompt = Callout("Want shots on the top-down field? Mark the 4 field corners. It takes a "
+                                        "few seconds, and we try to find them for you.", "info", icon=VisionIcon.MAP)
+        self.calibrate_prompt.set_action("Mark the corners", self.start_calibration)
+        self.calibrate_prompt.hide()
+        layout.addWidget(self.calibrate_prompt)
+        from control_vision.app.field_calibration import FieldCalibration
+        self.calibration = FieldCalibration()
+        self.calibration.saved.connect(self._corners_saved)
+        self.calibration.cancelled.connect(self._calibration_closed)
+        self.calibration.hide()
+        layout.addWidget(self.calibration)
+        self.top_card = VisionCard(title="On the field")
+        self.top_card.set_count("Where each shot was taken from, seen from above")
+        self.redo_btn = make_button("Redo corners", "plain", size="sm")
+        self.redo_btn.clicked.connect(lambda *_: self.start_calibration())
+        self.top_card.add_action(self.redo_btn)
+        self.top_map = FieldMap(legend=False, minimum=260)
+        self.top_map.setAccessibleName("Where shots were taken on the field")
+        self.top_card.body.addWidget(self.top_map, 1)
+        self.top_card.hide()
+        layout.addWidget(self.top_card, 2)
+        self._result: dict | None = None
+        self._corners: list | None = None
         from control_vision.app.pages.analysis import ShotView  # the page module imports this one's FieldMap users
         self.shots_card = VisionCard(title="Shots")
         self.shot_view = ShotView(minimum=320)
@@ -237,27 +284,75 @@ class FieldMapPage(QWidget):
     def set_shots(self, result: dict | None, frame=None) -> None:
         """An analysed video's shot paths and landing spots, drawn on `frame` (BGR) from that video."""
         self._has_shots = bool(result)
+        self._result = result
         if result:
             made = sum(s["outcome"] == "made" for s in result["shots"])
             self.shot_view.set_shots(result["shots"], result["size"])
             self.shot_view.set_frame(frame)
-            self.shots_card.set_count(f"{len(result['shots'])} shots, {made} made")
+            count = len(result["shots"])
+            self.shots_card.set_count(f"{count} shot{'' if count == 1 else 's'}, {made} made")
         self.shots_card.setVisible(self._has_shots)
         self._sync_cards()
 
     def _sync_cards(self) -> None:
-        # Trails need a calibrated, processed match; with only an analysis the shots card stands alone.
+        # Trails need a processed match; with only an analysis the shots card stands alone.
+        calibrating = not self.calibration.isHidden()
         self.empty.setVisible(not self._has_tracks and not self._has_shots)
-        self.card.setVisible(self._has_tracks or not self._has_shots)
+        self.card.setVisible(self._has_tracks)
+        self._show_landings()
+        self.calibrate_prompt.setVisible(self._has_shots and not self._corners and not calibrating)
+        self.top_card.setVisible(self._has_shots and bool(self._corners) and not calibrating)
+        self.shots_card.setVisible(self._has_shots and not calibrating)
+
+    # ---- the optional corners
+    def set_calibration(self, corners: list | None) -> None:
+        """The video's saved field corners (four [x, y]), or None."""
+        self._corners = [list(point) for point in corners] if corners and len(corners) == 4 else None
+        self._sync_cards()
+
+    def _show_landings(self) -> None:
+        from control_vision.app.field_calibration import project_landings
+        landings = []
+        if self._result and self._corners:
+            try:
+                landings = project_landings(self._result, self._corners)
+            except ValueError:
+                landings = []
+        self.top_map.landings = landings
+        made = sum(outcome == "made" for *_, outcome in landings)
+        total = len((self._result or {}).get("shots", []))
+        text = f"{len(landings)} of {total} shot{'' if total == 1 else 's'} placed, {made} made"
+        if len(landings) < total:
+            text += " · a ball high above the floor (near a raised goal) can't be placed"
+        self.top_card.set_count(text)
+        self.top_map.update()
+
+    def start_calibration(self) -> bool:
+        """Open the corners panel on a frame of the video; returns whether the corners were found by themselves."""
+        frame = self.frame_for_calibration() if self.frame_for_calibration is not None else None
+        self.calibration.show()
+        found = self.calibration.start(frame)
+        self._sync_cards()
+        return found
+
+    def _corners_saved(self, corners: list) -> None:
+        self.calibration.hide()
+        self._corners = corners
+        self._sync_cards()
+        self.corners_saved.emit(corners)
+
+    def _calibration_closed(self) -> None:
+        self.calibration.hide()
+        self._sync_cards()
 
     def set_match(self, name: str | None, tracks: dict, alliances: dict, labels: dict, zones: dict,
                   duration: float) -> None:
         self.duration = float(duration or 0.0)
         self.map.tracks, self.map.alliances, self.map.labels, self.map.zones = tracks, alliances, labels, zones
         if name is None:
-            self.empty.set_text("No match loaded", "Choose a processed match in the Processing queue to see its trails.")
+            self.empty.set_text("Nothing to show yet", "Analyse a video to see its shots here.")
         elif not tracks:
-            self.empty.set_text(f"No trails yet for {name}", "Process this match to see where each robot went.")
+            self.empty.set_text(f"Nothing to show yet for {name}", "Analyse it to see its shots here.")
         self._has_tracks = name is not None and bool(tracks)
         self._sync_cards()
         self.card.set_count(name or None)

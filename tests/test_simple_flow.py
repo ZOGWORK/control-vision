@@ -1,0 +1,250 @@
+"""The simple flow (docs/DESIGN.md "Simple flow"): Home -> Analyse a video -> a file -> the results, with no project
+set up first; the expert pages folded under "Advanced"; the field corners optional, found by themselves when they can
+be and four clicks when they cannot.
+
+The video is a tiny synthetic clip and the models are stubs (tests/analysis_fixtures.py)."""
+import os
+import sys
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import numpy as np
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analysis_fixtures import StubCells, StubDetector, write_video  # noqa: E402
+
+# The video is 320 x 180; these outline a field seen from the stands (far side narrower).
+CORNERS = [[60.0, 40.0], [260.0, 40.0], [300.0, 160.0], [20.0, 160.0]]
+
+
+def qt_app():
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    from PySide6.QtWidgets import QApplication
+    return QApplication.instance() or QApplication([])
+
+
+class Isolated(unittest.TestCase):
+    """A temporary folder for the video, the projects, the app's config and its settings."""
+
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory(ignore_cleanup_errors=True)
+        self.addCleanup(folder.cleanup)
+        self.folder = Path(folder.name)
+        for name, value in (("CONTROL_VISION_CONFIG_DIR", self.folder / "config"),
+                            ("CONTROL_VISION_SETTINGS", self.folder / "settings.ini")):
+            old = os.environ.get(name)
+            os.environ[name] = str(value)
+            self.addCleanup(lambda name=name, old=old: os.environ.pop(name) if old is None
+                            else os.environ.__setitem__(name, old))
+        self.app = qt_app()
+
+
+class WindowTest(Isolated):
+    def make_window(self):
+        from control_vision.app import main_window as mw
+        self.mw = mw
+        projects = self.folder / "Documents" / "Control Vision"
+        patcher = mock.patch.object(mw.MainWindow, "_default_project_folder",
+                                    staticmethod(lambda name: projects / name))
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        window = mw.MainWindow()
+        self.addCleanup(self.close, window)
+        return window
+
+    @staticmethod
+    def close(window):
+        from PySide6.QtCore import QCoreApplication, QEvent
+        if window.db:
+            window.db.close()
+            window.db = None
+        window.close()
+        window.deleteLater()
+        QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
+
+    def wait_for_analysis(self, window, timeout=30.0):
+        from PySide6.QtTest import QTest
+        end = time.monotonic() + timeout
+        while window._analysis_active and time.monotonic() < end:
+            self.app.processEvents()
+            time.sleep(0.02)  # releases the GIL so the worker thread runs
+        self.assertFalse(window._analysis_active, "analysis did not finish")
+        QTest.qWait(50)
+
+
+class SimpleFlowTests(WindowTest):
+    def test_home_to_results_with_no_project_open(self):
+        video = write_video(self.folder / "Q12 practice.mp4")
+        window = self.make_window()
+        mw = self.mw
+        self.assertIsNone(window.project_id)
+        # 1. Home's primary: Analyse a video.
+        window._go_to_tab(mw.HOME_TAB)
+        window.home_page.analyse_btn.click()
+        self.assertEqual(window.tabs.currentIndex(), mw.ANALYZE_TAB)
+        page = window.analyze_page
+        self.assertFalse(page.inputs.isHidden())
+        self.assertTrue(page.video_card.isHidden())
+        # 2. Choose a file: a project is made for it, named after the video, and the confirm row shows it.
+        with mock.patch.object(mw.QFileDialog, "getOpenFileName", return_value=(str(video), "")):
+            page.choose_btn.click()
+        self.assertIsNotNone(window.project_id)
+        folder = self.folder / "Documents" / "Control Vision" / "Q12 practice"
+        self.assertTrue((folder / "control_vision.sqlite").is_file())
+        self.assertIn("Made a project for this video: Q12 practice", window.last_message)
+        self.assertFalse(page.video_card.isHidden())
+        self.assertEqual(page.video_name.text(), "Q12 practice.mp4")
+        self.assertTrue(page.analyze_btn.isEnabled())
+        # 3. Analyse: progress, then the results open.
+        window.start_analysis({"detector": StubDetector(), "cell_model": StubCells()})
+        self.assertTrue(window._analysis_active)
+        self.wait_for_analysis(window)
+        self.assertEqual(window.tabs.currentIndex(), mw.RESULTS_TAB)
+        self.assertTrue(window.results_page.showing_analysis())
+        self.assertEqual(window.results_page.analysis.shots_table.rowCount(), 1)
+        # A second video goes into the same project: no new project each time.
+        project = window.project_id
+        other = write_video(self.folder / "second.mp4")
+        window.analyse_file(other)
+        self.assertEqual(window.project_id, project)
+
+    def test_a_dropped_file_and_a_second_project_with_the_same_name(self):
+        video = write_video(self.folder / "match.mp4")
+        window = self.make_window()
+        window.analyze_page.file_dropped.emit(video)
+        self.assertEqual(window.analyze_page.video_name.text(), "match.mp4")
+        first = window.project_dir()
+        window.db.close()
+        window.db, window.project_id = None, None
+        self.assertTrue(window.ensure_project("match"))
+        self.assertNotEqual(window.project_dir(), first)  # never reuses another project's folder
+
+    def test_project_names_from_titles(self):
+        name = self.make_window()._project_name_for
+        self.assertEqual(name("Q12_practice"), "Q12 practice")
+        self.assertEqual(name('Finals: "Match 3" / day 2?'), "Finals Match 3 day 2")
+        self.assertEqual(name("   "), "My videos")
+        self.assertLessEqual(len(name("x" * 200)), 60)
+
+
+class AdvancedGroupTests(WindowTest):
+    def test_advanced_is_closed_by_default_remembered_and_still_navigates(self):
+        window = self.make_window()
+        mw = self.mw
+        main = [text for key, text, _ in mw.NAV_ENTRIES[:mw.NAV_ENTRIES.index(("advanced", "Advanced", None))]]
+        self.assertEqual(main, ["Home", "Analyse video", "Match results", "Field map", "Record", "Projects",
+                                "BIOBUZZ rules"])
+        self.assertFalse(window.advanced_toggle.is_open())
+        for key in mw.ADVANCED_TABS:
+            self.assertTrue(window.nav_items[key].isHidden(), key)
+        for key in (mw.HOME_TAB, mw.ANALYZE_TAB, mw.RESULTS_TAB, mw.RECORD_TAB, mw.PROJECTS_TAB):
+            self.assertFalse(window.nav_items[key].isHidden(), key)
+        # Opening it shows every expert page, and the choice is remembered for the next window.
+        window.advanced_toggle.click()
+        self.assertTrue(window.advanced_toggle.is_open())
+        for key in mw.ADVANCED_TABS:
+            self.assertFalse(window.nav_items[key].isHidden(), key)
+        window._nav_clicked(mw.MODELS_TAB)
+        self.assertEqual(window.tabs.currentIndex(), mw.MODELS_TAB)
+        self.assertTrue(self.make_window().advanced_toggle.is_open())
+        window.advanced_toggle.click()
+        self.assertTrue(self.make_window().advanced_toggle.is_open() is False)
+        # A link or shortcut to an expert page opens the group so its row shows.
+        window._go_to_tab(mw.IMPORT_TAB)
+        self.assertEqual(window.tabs.currentIndex(), mw.IMPORT_TAB)
+        self.assertFalse(window.nav_items[mw.IMPORT_TAB].isHidden())
+
+    def test_a_link_pasted_on_import_videos_is_downloaded_on_analyse_video(self):
+        window = self.make_window()
+        mw = self.mw
+        calls = []
+        with mock.patch.object(mw.MainWindow, "start_download", lambda self, text, ydl_class=None: calls.append(text)):
+            window._go_to_tab(mw.IMPORT_TAB)
+            window.import_page.youtube.setText("https://youtu.be/abcdefghijk")
+            window.import_page.link_btn.click()
+        self.assertEqual(calls, ["https://youtu.be/abcdefghijk"])
+        self.assertEqual(window.tabs.currentIndex(), mw.ANALYZE_TAB)
+        self.assertEqual(window.analyze_page.link_edit.text(), "https://youtu.be/abcdefghijk")
+
+
+class CalibrationTests(Isolated):
+    def frame(self):
+        return np.zeros((180, 320, 3), dtype=np.uint8)
+
+    def test_found_corners_are_offered_for_one_click(self):
+        from control_vision.app.field_calibration import FieldCalibration
+        panel = FieldCalibration(detector=lambda frame: CORNERS)
+        saved = []
+        panel.saved.connect(saved.append)
+        self.assertTrue(panel.start(self.frame()))
+        self.assertEqual(panel.mode, "auto")
+        self.assertEqual(panel.save_btn.text(), "Looks right")
+        self.assertTrue(panel.save_btn.isEnabled())
+        self.assertFalse(panel.manual_btn.isHidden())
+        panel.save_btn.click()
+        self.assertEqual(saved, [CORNERS])
+
+    def test_nothing_found_or_a_bad_quad_falls_back_to_four_clicks(self):
+        from control_vision.app.field_calibration import FieldCalibration
+        for detector in (lambda frame: None, lambda frame: [[0, 0], [1, 0], [2, 0], [3, 0]],
+                         lambda frame: 1 / 0):
+            panel = FieldCalibration(detector=detector)
+            self.assertFalse(panel.start(self.frame()))
+            self.assertEqual(panel.mode, "manual")
+            self.assertEqual(panel.corners(), [])
+            self.assertIn("corner 1 of 4", panel.step.text())
+            self.assertFalse(panel.save_btn.isEnabled())
+        # "Mark them myself" also clears found corners.
+        panel = FieldCalibration(detector=lambda frame: CORNERS)
+        panel.start(self.frame())
+        panel.manual_btn.click()
+        self.assertEqual((panel.mode, panel.corners()), ("manual", []))
+
+    def test_four_clicks_make_the_homography_with_undo_and_reset(self):
+        import cv2
+        from control_vision.app.field_calibration import FieldCalibration
+        from control_vision.pipeline.homography import matrix_from_corners
+        panel = FieldCalibration(detector=None)
+        panel.start(self.frame())
+        for x, y in CORNERS[:3]:
+            panel.canvas._press(x, y)
+        panel.canvas._press(5.0, 5.0)        # a wrong fourth click...
+        panel.undo_btn.click()               # ...undone
+        self.assertEqual(len(panel.corners()), 3)
+        self.assertIn("corner 4 of 4", panel.step.text())
+        panel.canvas._press(*CORNERS[3])
+        self.assertEqual(panel.corners(), CORNERS)
+        self.assertTrue(panel.save_btn.isEnabled())
+        matrix = panel.homography()
+        np.testing.assert_allclose(matrix, matrix_from_corners(CORNERS))
+        field = cv2.perspectiveTransform(np.asarray([CORNERS], dtype=np.float32), matrix)[0]
+        np.testing.assert_allclose(field, [[0, 0], [12, 0], [12, 12], [0, 12]], atol=1e-3)
+        panel.reset_btn.click()
+        self.assertEqual(panel.corners(), [])
+
+    def test_field_map_offers_the_corners_and_saves_them(self):
+        from control_vision.app.fieldmap import FieldMapPage
+        page = FieldMapPage()
+        page.calibration.detector = lambda frame: CORNERS
+        page.frame_for_calibration = self.frame
+        result = {"shots": [{"alliance": "blue", "outcome": "made", "path": [[150, 60], [160, 50], [165, 100]],
+                             "t": 1.0, "t_end": 1.5, "robot": "B1"}], "size": [320, 180], "window": [0, 2]}
+        page.set_shots(result, self.frame())
+        self.assertFalse(page.calibrate_prompt.isHidden())   # optional, never a blocker
+        self.assertFalse(page.shots_card.isHidden())
+        saved = []
+        page.corners_saved.connect(saved.append)
+        self.assertTrue(page.start_calibration())
+        self.assertFalse(page.calibration.isHidden())
+        page.calibration.save_btn.click()
+        self.assertEqual(saved, [CORNERS])
+        self.assertTrue(page.calibration.isHidden())
+        self.assertTrue(page.calibrate_prompt.isHidden())
+        self.assertFalse(page.top_card.isHidden())
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -15,7 +15,6 @@ from control_vision.ui.responsive import FlowLayout, ReflowLayout, holder
 from control_vision.app import widgets
 from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app.media import FileCheck, FileChecker, SUPPORTED_TEXT, format_clock
-from control_vision.app.pages.wizard import YOUTUBE
 
 CAMERA_VIEWS = (("Unknown", "unknown"), ("Wide", "wide"), ("Close", "close"))
 QUEUE_COLUMNS = ("File", "Duration", "Resolution", "Fps", "Size", "Camera view", "Match", "Holdout", "Status")
@@ -80,6 +79,7 @@ class ImportPage(QWidget):
     open_calibrate = Signal(int)
     open_identity = Signal(int)
     new_project = Signal()
+    download_link = Signal(str)      # a pasted video link: the window downloads and analyses it
 
     def __init__(self, checker: FileChecker | None = None):
         super().__init__()
@@ -117,10 +117,12 @@ class ImportPage(QWidget):
         hint_box.setMinimumWidth(240)
         drop_layout.add(hint_box, 1)
         self.browse_btn = widgets.button("Browse…", on_click=self.browse)
-        self.youtube = QLineEdit(); self.youtube.setPlaceholderText("Or paste a YouTube link")
-        self.youtube.setAccessibleName("YouTube link"); self.youtube.setFixedWidth(260)
+        self.youtube = QLineEdit(); self.youtube.setPlaceholderText("Or paste a video link")
+        self.youtube.setAccessibleName("Video link"); self.youtube.setFixedWidth(260)
+        self.youtube.returnPressed.connect(self.check_link)
+        self.link_btn = widgets.button("Download and analyse", on_click=self.check_link)
         controls = FlowLayout(spacing=8)
-        for control in (self.browse_btn, self.youtube, widgets.button("Check link", on_click=self.check_link)):
+        for control in (self.browse_btn, self.youtube, self.link_btn):
             controls.addWidget(control)
         drop_layout.add(holder(controls), whole=True)
         body.addWidget(drop)
@@ -138,9 +140,11 @@ class ImportPage(QWidget):
         self.table.setAccessibleName("Videos to import")
         self.table.files_dropped.connect(self.add_paths)
         self.table.itemSelectionChanged.connect(self._selection_changed)
-        left_layout.addWidget(self.table, 1)
+        left_layout.addWidget(self.table)
         self.queue_empty = widgets.label("Nothing to import yet. Drop files above or press Browse.", role="muted",
                                          wrap=True)
+        self.queue_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.queue_empty.setContentsMargins(0, 12, 0, 12)
         left_layout.addWidget(self.queue_empty)
         actions = ReflowLayout(spacing=8, stack_spacing=8)
         self.remove_btn = widgets.button("Remove selected", on_click=self.remove_selected)
@@ -155,6 +159,7 @@ class ImportPage(QWidget):
         main = QHBoxLayout(); main.setSpacing(8); main.addWidget(self.count); main.addWidget(self.import_btn)
         actions.add(holder(main), whole=True)
         left_layout.addWidget(holder(actions))
+        left_layout.addStretch(1)
         split.add(left, 3)
 
         preview = widgets.card()
@@ -169,7 +174,7 @@ class ImportPage(QWidget):
         preview_layout.addWidget(self.preview_info)
         preview_layout.addStretch(1)
         split.add(preview, 1, row_width=300)
-        body.addWidget(holder(split), 3)
+        body.addWidget(holder(split))
 
         body.addWidget(widgets.section_label("In this project"))
         self.project_table = QTableWidget(0, len(PROJECT_COLUMNS))
@@ -383,6 +388,9 @@ class ImportPage(QWidget):
         table.blockSignals(False)
         self.queue_empty.setVisible(not self.queue)
         table.setVisible(bool(self.queue))
+        # The list is as tall as its rows (up to eight, then it scrolls), not a tall empty box.
+        rows = min(len(self.queue), 8)
+        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + rows * 40 + 2 * table.frameWidth() + 2)
         self._update_count()
         self._selection_changed()
 
@@ -491,15 +499,16 @@ class ImportPage(QWidget):
         return ids
 
     def check_link(self) -> None:
+        """A pasted link goes to the download-and-analyse flow on Analyse video (``download_link``)."""
         link = self.youtube.text().strip()
-        self.youtube_status.show()
-        if not YOUTUBE.match(link):
+        if not link:
+            self.youtube_status.show()
             self.youtube_status.set_tone("danger")
-            self.youtube_status.setText("That link did not load. Check it and try again.")
+            self.youtube_status.setText("Paste a video link first.")
             return
-        self.youtube_status.set_tone("pending")
-        self.youtube_status.setText(f"⚠ {link}\nDownloading from YouTube is not available in this build, and nothing "
-                                    "is downloaded without your OK. Save the video as an MP4, then add the file.")
+        self.youtube_status.hide()
+        self.youtube.clear()
+        self.download_link.emit(link)
 
 
 class DropTable(QTableWidget):

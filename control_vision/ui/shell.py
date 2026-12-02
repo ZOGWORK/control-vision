@@ -211,6 +211,29 @@ class NavItem(NavigationPushButton):
                          Qt.AlignmentFlag.AlignVCenter, self.text())
 
 
+class NavGroupToggle(NavItem):
+    """A sidebar row that opens and closes a group of rows below it ("Advanced"): a chevron, never selected."""
+
+    toggled = Signal(bool)
+
+    def __init__(self, text: str, parent=None):
+        super().__init__(VisionIcon.CHEVRON_RIGHT, text, parent)
+        self.isSelectable = False
+        self._open = False
+        self.clicked.connect(lambda *_: self.set_open(not self._open))
+
+    def is_open(self) -> bool:
+        return self._open
+
+    def set_open(self, open_: bool, emit: bool = True) -> None:
+        self._open = bool(open_)
+        self._icon = VisionIcon.CHEVRON_DOWN if self._open else VisionIcon.CHEVRON_RIGHT
+        self.setAccessibleName(f"{self.text()}, {'open' if self._open else 'closed'}")
+        self.update()
+        if emit:
+            self.toggled.emit(self._open)
+
+
 class NavHeader(NavigationItemHeader):
     """A sidebar group header: 11/500 in ``text_faint``, sentence case, 14px above and 4px below."""
 

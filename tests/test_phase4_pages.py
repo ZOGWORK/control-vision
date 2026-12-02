@@ -155,11 +155,11 @@ class MatchResultsPageTests(unittest.TestCase):
         page.show_results(MatchResults("not_processed", "Q-12"))
         # UI skill rule 5: with a project open it never says "Open a project".
         self.assertEqual(page.empty.title.text(), "No results yet for Q-12")
-        self.assertIn("Process this match", page.empty.text.text())
-        self.assertEqual(page.empty.action.text(), "Set up and process")
+        self.assertIn("Analyse this match", page.empty.text.text())
+        self.assertEqual(page.empty.action.text(), "Analyse a video")
         self.assertNotIn("Open a project", page.empty.title.text() + page.empty.text.text())
         opened = []
-        page.open_queue.connect(lambda: opened.append(True))
+        page.open_analyse.connect(lambda: opened.append(True))
         page.empty.action.click()
         self.assertEqual(opened, [True])
         self.assertTrue(page.score_card.isHidden())
@@ -241,7 +241,7 @@ class FieldMapTests(unittest.TestCase):
         self.assertEqual(page.map.current_time, 79.0)
         self.assertEqual(page.time.text(), "1:19 / 2:38")
         page.set_match("Q-13", {}, {}, {}, {}, 158.0)
-        self.assertEqual(page.empty.title.text(), "No trails yet for Q-13")
+        self.assertEqual(page.empty.title.text(), "Nothing to show yet for Q-13")
 
 
 class StageListTests(unittest.TestCase):
@@ -269,7 +269,7 @@ class HomeRulesTests(unittest.TestCase):
     def setUp(self):
         self.app = qt_app()
 
-    def test_one_new_project_button_and_no_kpi_row_before_data(self):
+    def test_one_primary_button_and_no_kpi_row_before_data(self):
         from control_vision.app import library
         from control_vision.app.pages.home import HomePage, has_stats
         from control_vision.ui.components import VisionPrimaryButton
@@ -277,10 +277,10 @@ class HomeRulesTests(unittest.TestCase):
         page.refresh([], library.HomeStats(), None, None)
         self.assertFalse(has_stats(library.HomeStats()))
         self.assertTrue(page.stats_row.isHidden())
-        self.assertTrue(page.new_btn.isHidden())  # the empty-state card carries New project
+        # The one primary is Analyse a video (docs/DESIGN.md "Simple flow"); New project is never a second one.
         visible_primary = [button for button in page.findChildren(VisionPrimaryButton) if not button.isHidden()
                            and button.isVisibleTo(page)]
-        self.assertEqual([button.text() for button in visible_primary], ["New project"])
+        self.assertEqual([button.text() for button in visible_primary], ["Analyse a video"])
         stats = library.HomeStats()
         stats.matches_analysed = 1
         self.assertTrue(has_stats(stats))
@@ -357,10 +357,10 @@ class WindowTests(ProjectFixture):
         mw = self.mw
         workflow = [text for key, text, _ in mw.NAV_ENTRIES if key in
                     (mw.QUEUE_TAB, 3, mw.RESULTS_TAB, 4, mw.FIELD_MAP_TAB, 2, 5, 6)]
-        self.assertEqual(workflow, ["Processing queue", "Review queue", "Match results", "Scoring timeline",
-                                    "Field map", "Cycles and stats", "Highlights", "Score and export"])
-        self.assertEqual(self.window.nav_items[mw.RESULTS_TAB].toolTip(), "Match results")
-        self.assertEqual(self.window.nav_items[mw.ANALYZE_TAB].toolTip(), "Analyse video (Ctrl+3)")
+        self.assertEqual(workflow, ["Match results", "Field map", "Processing queue", "Review queue",
+                                    "Scoring timeline", "Cycles and stats", "Highlights", "Score and export"])
+        self.assertEqual(self.window.nav_items[mw.RESULTS_TAB].toolTip(), "Match results (Ctrl+3)")
+        self.assertEqual(self.window.nav_items[mw.ANALYZE_TAB].toolTip(), "Analyse video (Ctrl+2)")
 
     def test_match_results_is_open_without_a_processed_match_and_explains_why(self):
         mw, window = self.mw, self.window

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import json
+import re
 import sqlite3
 import csv
 import shutil
@@ -47,7 +48,7 @@ from control_vision.ui import tokens
 from control_vision.ui.icons import VisionIcon
 from control_vision.ui.components import (Callout, Kbd, StageList, TokenLabel, VisionCard, VisionIconButton, make_button,
                                          style_input, toast)
-from control_vision.ui.shell import (NavHeader, NavItem, TitlePill, VisionBreadcrumbBar, VisionTitleBar, count_badge,
+from control_vision.ui.shell import (NavGroupToggle, NavHeader, NavItem, TitlePill, VisionBreadcrumbBar, VisionTitleBar, count_badge,
                                      style_count_badge)
 from control_vision.ui.responsive import FlowLayout, ReflowLayout, holder as responsive_holder
 from control_vision.ui.table import STATUS_ROLE, style_table
@@ -411,25 +412,26 @@ IMPORT_TAB, SPLITTER_TAB, CALIBRATE_TAB, IDENTITY_TAB = 14, 15, 16, 17
 RESULTS_TAB, FIELD_MAP_TAB = 18, 19
 ANALYZE_TAB, RECORD_TAB = 20, 21
 
-# The sidebar (docs/DESIGN.md "Sidebar navigation"): group headers, then (tab, label, Lucide icon). The first nine
-# pages get Ctrl+1..Ctrl+9 in this order. Settings opens from the title bar; the current project's page (tab 0) is
-# reached from the breadcrumb's project part.
+# The sidebar (docs/DESIGN.md "Simple flow"): the main path first, then everything else under one "Advanced" group
+# that is closed by default (and remembered). Entries are (tab, label, Lucide icon); ("advanced", ...) is the group's
+# row. The first nine pages get Ctrl+1..Ctrl+9 in this order. Settings opens from the title bar; the current project's
+# page (tab 0) is reached from the breadcrumb's project part.
 NAV_ENTRIES = (
-    ("section", "Projects", None), (HOME_TAB, "Home", VisionIcon.HOUSE),
-    (PROJECTS_TAB, "Projects", VisionIcon.FOLDER_OPEN),
-    ("section", "Analyse", None), (ANALYZE_TAB, "Analyse video", VisionIcon.SCAN_SEARCH),
-    (RECORD_TAB, "Record", VisionIcon.VIDEO),
-    ("section", "Match setup", None), (IMPORT_TAB, "Import videos", VisionIcon.FILE_VIDEO),
-    (SPLITTER_TAB, "Livestream splitter", VisionIcon.SCISSORS), (CALIBRATE_TAB, "Calibrate field", VisionIcon.SCAN),
-    (IDENTITY_TAB, "Robots", VisionIcon.BOT),
-    ("section", "Match workflow", None), (QUEUE_TAB, "Processing queue", VisionIcon.LIST_VIDEO),
-    (3, "Review queue", VisionIcon.FLAG), (RESULTS_TAB, "Match results", VisionIcon.TROPHY),
-    (4, "Scoring timeline", VisionIcon.CHART_GANTT), (FIELD_MAP_TAB, "Field map", VisionIcon.MAP),
-    (2, "Cycles and stats", VisionIcon.REPEAT), (5, "Highlights", VisionIcon.CLAPPERBOARD),
-    (6, "Score and export", VisionIcon.FILE_OUTPUT),
-    ("section", "Training", None), (DATASETS_TAB, "Datasets", VisionIcon.DATABASE), (MODELS_TAB, "Models", VisionIcon.BOX),
-    ("section", "Reference", None), (RULES_TAB, "BIOBUZZ rules", VisionIcon.BOOK_OPEN),
+    (HOME_TAB, "Home", VisionIcon.HOUSE), (ANALYZE_TAB, "Analyse video", VisionIcon.SCAN_SEARCH),
+    (RESULTS_TAB, "Match results", VisionIcon.TROPHY), (FIELD_MAP_TAB, "Field map", VisionIcon.MAP),
+    (RECORD_TAB, "Record", VisionIcon.VIDEO), (PROJECTS_TAB, "Projects", VisionIcon.FOLDER_OPEN),
+    (RULES_TAB, "BIOBUZZ rules", VisionIcon.BOOK_OPEN),
+    ("advanced", "Advanced", None),
+    (IMPORT_TAB, "Import videos", VisionIcon.FILE_VIDEO), (SPLITTER_TAB, "Livestream splitter", VisionIcon.SCISSORS),
+    (CALIBRATE_TAB, "Calibrate field", VisionIcon.SCAN), (IDENTITY_TAB, "Robots", VisionIcon.BOT),
+    (QUEUE_TAB, "Processing queue", VisionIcon.LIST_VIDEO), (3, "Review queue", VisionIcon.FLAG),
+    (4, "Scoring timeline", VisionIcon.CHART_GANTT), (2, "Cycles and stats", VisionIcon.REPEAT),
+    (5, "Highlights", VisionIcon.CLAPPERBOARD), (6, "Score and export", VisionIcon.FILE_OUTPUT),
+    (DATASETS_TAB, "Datasets", VisionIcon.DATABASE), (MODELS_TAB, "Models", VisionIcon.BOX),
 )
+# The pages under "Advanced".
+ADVANCED_TABS = tuple(key for key, _, _ in NAV_ENTRIES[[k for k, _, _ in NAV_ENTRIES].index("advanced") + 1:])
+ADVANCED_SETTING = "sidebar/advanced_open"
 
 # Pages with no sidebar row of their own highlight their parent's row and have their own page title.
 NAV_PARENTS = {WIZARD_TAB: PROJECTS_TAB, 0: PROJECTS_TAB}
@@ -902,7 +904,8 @@ class MainWindow(FluentWindow):
         self._download_thread = None
         self._analysis_models = None  # tests: stub models for the analysis a download or recording starts
         self.analyze_page = AnalyzeVideoPage()
-        self.record_page = RecordPage(self.project_dir)
+        # Recordings go into the open project, or a shared folder until the project is made for them.
+        self.record_page = RecordPage(lambda: self.project_dir() or self._default_project_folder("Recordings"))
         self.tabs.addTab(self.analyze_page, "Analyse video")
         self.tabs.addTab(self.record_page, "Record")
         self.tabs.tabBar().hide()
@@ -921,7 +924,7 @@ class MainWindow(FluentWindow):
 
         self.project_btn.clicked.connect(self.show_new_project_wizard)
         self.home_page.new_project.connect(self.show_new_project_wizard)
-        self.home_page.import_video.connect(self._import_from_home)
+        self.home_page.analyse.connect(lambda: self._go_to_tab(ANALYZE_TAB))
         self.home_page.resume.connect(lambda: self.open_project_path(self.library.last()))
         self.home_page.open_project.connect(self.open_project_path)
         self.home_page.open_processing.connect(lambda: self._go_to_tab(1))
@@ -943,6 +946,7 @@ class MainWindow(FluentWindow):
         self.import_page.open_splitter.connect(self.open_in_splitter)
         self.import_page.open_calibrate.connect(self.open_in_calibrate)
         self.import_page.open_identity.connect(self.open_in_identity)
+        self.import_page.download_link.connect(self.download_and_analyse)
         self.splitter_page.clips_created.connect(self._videos_added)
         self.splitter_page.open_calibrate.connect(lambda: self.tabs.setCurrentIndex(CALIBRATE_TAB))
         self.calibrate_page.saved.connect(self._setup_saved)
@@ -955,11 +959,14 @@ class MainWindow(FluentWindow):
         self.add_videos_btn.clicked.connect(self._add_videos)
         self.results_page.open_queue.connect(lambda: self._go_to_tab(QUEUE_TAB))
         self.results_page.open_projects.connect(lambda: self._go_to_tab(PROJECTS_TAB))
+        self.results_page.open_analyse.connect(lambda: self._go_to_tab(ANALYZE_TAB))
         self.results_page.open_review.connect(lambda: self._go_to_tab(3))
         self.results_page.open_timeline.connect(lambda: self._go_to_tab(4))
         self.results_page.export_scout.connect(self.export_json)
-        self.field_map_page.open_queue.connect(lambda: self._go_to_tab(QUEUE_TAB))
+        self.field_map_page.open_queue.connect(lambda: self._go_to_tab(ANALYZE_TAB))
+        self.field_map_page.corners_saved.connect(self._field_corners_saved)
         self.analyze_page.choose_video.connect(self.choose_analysis_video)
+        self.analyze_page.file_dropped.connect(self.analyse_file)
         self.analyze_page.analyze.connect(lambda: self.start_analysis())
         self.analyze_page.download.connect(self.start_download)
         self.analyze_page.cancel.connect(self.cancel_analysis)
@@ -1137,10 +1144,11 @@ class MainWindow(FluentWindow):
         self._review_pending = 0
         shortcut_number = 0
         for key, text, icon in NAV_ENTRIES:
-            if key == "section":
-                header = NavHeader(text)
-                nav.addWidget(f"group-{text}", header, position=NavigationItemPosition.SCROLL)
-                self.nav_headers.append(header)
+            if key == "advanced":
+                self.advanced_toggle = NavGroupToggle(text)
+                self.advanced_toggle.setToolTip("Setup, review, training and the other expert pages")
+                nav.addWidget("group-advanced", self.advanced_toggle, position=NavigationItemPosition.SCROLL)
+                self.advanced_toggle.toggled.connect(self._advanced_toggled)
                 continue
             item = NavItem(icon, text)
             nav.addWidget(f"page-{key}", item, onClick=lambda *_, index=key: self._nav_clicked(index),
@@ -1157,8 +1165,22 @@ class MainWindow(FluentWindow):
             item.installEventFilter(ToolTipFilter(item, tokens.DURATION_MS["tooltip"], ToolTipPosition.RIGHT))
             self.nav_items[key] = item
             self._nav_labels[key] = text
+        self.advanced_toggle.set_open(theme.settings().value(ADVANCED_SETTING, False, type=bool), emit=False)
+        self._show_advanced(self.advanced_toggle.is_open())
         if self.width() >= SIDEBAR_COMPACT_BELOW:
             nav.expand(useAni=False)
+
+    def _show_advanced(self, open_: bool):
+        for key in ADVANCED_TABS:
+            self.nav_items[key].setVisible(open_)
+
+    def _advanced_toggled(self, open_: bool):
+        """The Advanced group opened or closed by its row: shown or hidden, and remembered."""
+        self._show_advanced(open_)
+        try:
+            theme.settings().setValue(ADVANCED_SETTING, open_)
+        except Exception:  # settings that cannot be written still work for this session
+            pass
 
     def _build_title_bar(self):
         bar = self.titleBar
@@ -1559,13 +1581,6 @@ class MainWindow(FluentWindow):
         else:
             self.tabs.setCurrentIndex(HOME_TAB)
 
-    def _import_from_home(self):
-        if self.db is None:
-            self.show_new_project_wizard()
-            return
-        self.tabs.setCurrentIndex(1)
-        self.import_video()
-
     def _is_open_project(self, path) -> bool:
         current = getattr(self.db, "path", None) if self.db else None
         try:
@@ -1716,6 +1731,10 @@ class MainWindow(FluentWindow):
         index = self.tabs.currentIndex()
         # A page without its own sidebar entry highlights its parent (the wizard and the project belong to Projects).
         key = index if index in self.nav_items else NAV_PARENTS.get(index)
+        if key in ADVANCED_TABS and not self.advanced_toggle.is_open():
+            # An expert page reached by a link or a shortcut: open the group so its row shows (not remembered).
+            self.advanced_toggle.set_open(True, emit=False)
+            self._show_advanced(True)
         if key is not None:
             self.navigationInterface.setCurrentItem(f"page-{key}")
 
@@ -1996,6 +2015,8 @@ class MainWindow(FluentWindow):
 
     def _refresh_field_map_page(self):
         result = getattr(self, "analysis_result", None)
+        self.field_map_page.frame_for_calibration = self._shots_frame
+        self.field_map_page.set_calibration(self.corners if len(self.corners or []) == 4 else None)
         self.field_map_page.set_shots(result, self._shots_frame() if result else None)
         if self.video_path is None or not self.db:
             self.field_map_page.set_match(None, {}, {}, {}, {}, 0.0)
@@ -2003,12 +2024,22 @@ class MainWindow(FluentWindow):
         _, tracks, alliances, labels = self._robots_and_tracks() if self.tabs.isTabEnabled(FIELD_MAP_TAB) else ([], {}, {}, {})
         self.field_map_page.set_match(self.match_label(), tracks, alliances, labels, self.zones, self.duration)
 
+    def _field_corners_saved(self, corners: list):
+        """The optional corners from Field map: saved as the video's calibration, the zones kept."""
+        if not self.db or self.video_id is None:
+            return
+        self.corners = [[round(float(x), 2), round(float(y), 2)] for x, y in corners]
+        self.db.save_calibration(self.video_id, self.corners, self.zones)
+        self.notify("Field corners saved. The shots are on the field now.", "success")
+        self._refresh_workflow()
+        self._refresh_field_map_page()
+
     # ----- Analyse video and Record: a video in, the analysis out -----
 
     def _sync_analysis_pages(self):
         has_project = self.db is not None and self.project_id is not None
         self.analyze_page.set_project(has_project)
-        self.record_page.set_project(has_project)
+        self.record_page.set_project(True)  # no project needed: one is made when the recording is saved
         self._show_analysis_video()
 
     def _show_analysis_video(self):
@@ -2047,11 +2078,57 @@ class MainWindow(FluentWindow):
         return self._shot_frame
 
     def choose_analysis_video(self):
-        if _video_switch_blocked(self) or not self.db or self.project_id is None:
+        if _video_switch_blocked(self):
             return
         selected, _ = QFileDialog.getOpenFileName(self, "Choose a video to analyse", "", VIDEO_FILTER)
         if selected:
-            self.add_analysis_video(Path(selected))
+            self.analyse_file(Path(selected))
+
+    def analyse_file(self, path) -> int | None:
+        """A chosen or dropped video: into the open project (one is made for it when none is open), then shown in
+        the confirm row on Analyse video. Returns its id."""
+        path = Path(path)
+        if _video_switch_blocked(self) or not self.ensure_project(path.stem):
+            return None
+        self._go_to_tab(ANALYZE_TAB)
+        return self.add_analysis_video(path)
+
+    @staticmethod
+    def _project_name_for(title: str) -> str:
+        """A project name from a video title or file name: readable, and safe as a folder name."""
+        text = re.sub(r'[<>:"/\\|?*\x00-\x1f]+', " ", str(title or "")).replace("_", " ")
+        text = re.sub(r"\s+", " ", text).strip(" .")
+        return (text[:60].rstrip(" .") or "My videos")
+
+    def ensure_project(self, title: str) -> bool:
+        """Make sure a project is open. With none open, make one named after the video (in the default folder under
+        Documents) and say so; it can be renamed later. Returns whether a project is open."""
+        if self.db is not None and self.project_id is not None:
+            return True
+        from control_vision.app.library import unique_name
+        from control_vision.app.pages.wizard import ProjectSpec, create_project
+        base = self._project_name_for(title)
+        names = self._library_names()
+        name = unique_name(base, names)
+        folder = self._default_project_folder(name)
+        number = 2
+        while (folder / "control_vision.sqlite").exists():
+            name = unique_name(f"{base} ({number})", names)
+            folder = self._default_project_folder(name)
+            number += 1
+        spec = ProjectSpec(name=name, event_name="", event_code=None, event_date=datetime.now().date().isoformat(),
+                           notes="", folder=folder)
+        try:
+            path = create_project(spec)
+        except OSError as exc:
+            self.analyze_page.show_error(f"Could not make a project folder for this video: {exc}")
+            return False
+        self.library.register(path)
+        if not self.open_project_path(path):
+            return False
+        self.notify(f"Made a project for this video: {name}. Rename it any time in Projects.", "success")
+        self.refresh_dashboard()
+        return True
 
     def add_analysis_video(self, path: Path) -> int | None:
         """Add a video file to the open project (once) and load it. Returns its id, or None when it cannot be read."""
@@ -2147,11 +2224,17 @@ class MainWindow(FluentWindow):
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysis stopped: {message}")
         self._show_status(message, "danger")
 
+    def download_and_analyse(self, text: str, ydl_class=None):
+        """A link pasted somewhere else (Import videos): shown in Analyse video's link box and downloaded there."""
+        self._go_to_tab(ANALYZE_TAB)
+        self.analyze_page.link_edit.setText(text)
+        self.start_download(text, ydl_class)
+
     def start_download(self, text: str, ydl_class=None):
         """Download a pasted video link into the project's videos folder, then analyse it like a chosen file.
         `ydl_class` (tests) replaces yt_dlp.YoutubeDL."""
         page = self.analyze_page
-        if self._download_active or self._analysis_active or not self.db or self.project_id is None:
+        if self._download_active or self._analysis_active:
             return
         if _video_switch_blocked(self):
             return
@@ -2169,7 +2252,11 @@ class MainWindow(FluentWindow):
         except Exception:
             ffmpeg = None  # yt-dlp then looks on PATH; single-file formats still download
         self._download_url = url
-        self._download_worker = DownloadWorker(url, self.project_dir() / "videos", ffmpeg, ydl_class)
+        # Into the open project's videos folder; with none open, a shared downloads folder (the project is made
+        # from the video's title once it is here).
+        folder = (self.project_dir() / "videos" if self.db is not None and self.project_id is not None
+                  else self._default_project_folder("Downloaded videos"))
+        self._download_worker = DownloadWorker(url, folder, ffmpeg, ydl_class)
         self._download_thread = QThread(self)
         self._download_worker.moveToThread(self._download_thread)
         self._download_thread.started.connect(self._download_worker.run)
@@ -2190,6 +2277,8 @@ class MainWindow(FluentWindow):
         self._download_active = False
         self.analyze_page.set_running(False)
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Downloaded {Path(info['path']).name}")
+        if not self.ensure_project(info.get("title") or Path(info["path"]).stem):
+            return
         video_id = self.add_analysis_video(Path(info["path"]))
         if video_id is None:
             self.analyze_page.show_error(self.analyze_page.error.text() or "The downloaded video could not be read.")
@@ -2206,7 +2295,11 @@ class MainWindow(FluentWindow):
         self._show_status(message, "danger")
 
     def _recorded(self, path):
-        """A finished recording: add it to the project, then analyse it when the Record page says so."""
+        """A finished recording: add it to the project (one is made when none is open), then analyse it when the
+        Record page says so."""
+        if not self.ensure_project(Path(path).stem):
+            self._go_to_tab(ANALYZE_TAB)
+            return
         video_id = self.add_analysis_video(Path(path))
         if video_id is None:
             self._go_to_tab(ANALYZE_TAB)

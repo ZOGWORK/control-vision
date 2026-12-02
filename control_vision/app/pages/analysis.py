@@ -23,10 +23,9 @@ from control_vision.analytics.run import STAGE_DETECT, STAGE_MODELS, STAGE_SCORE
 from control_vision.app.analysis import SPEEDS, AnalysisSettings
 from control_vision.ui import theme
 from control_vision.ui.responsive import FlowLayout, GridFlowLayout, ReflowLayout, holder
-from control_vision.ui.components import (MISSING, Callout, Dot, KpiTile, StageList, TokenLabel, VisionCard,
+from control_vision.ui.components import (MISSING, Callout, Dot, Glyph, KpiTile, StageList, TokenLabel, VisionCard,
                                           make_button, qcolor)
 from control_vision.ui.icons import VisionIcon
-from control_vision.ui.states import EmptyStateCard
 from control_vision.ui.table import STATUS_ROLE, style_table
 
 STAGE_SAVE = "Saving results"
@@ -545,8 +544,28 @@ class AnalysisResultsView(QWidget):
 
 
 # ------------------------------------------------------------------------------------------------------- input page
+VIDEO_SUFFIXES = (".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v")
+
+
+class _ChoiceCard(VisionCard):
+    """One of the three ways in: a large icon, a title, one line, then its control."""
+
+    def __init__(self, icon: VisionIcon, title: str, text: str):
+        super().__init__()
+        self.body.setContentsMargins(20, 20, 20, 20)
+        self.body.setSpacing(10)
+        self.body.addWidget(Glyph(icon, 28, "accent"))
+        self.title_text = TokenLabel(title, "title", "text")
+        self.body.addWidget(self.title_text)
+        note = TokenLabel(text, "body", "text_muted", wrap=True)
+        self.body.addWidget(note)
+        self.body.addStretch(1)
+        self.setMinimumWidth(220)
+
+
 class AnalyzeVideoPage(QWidget):
-    """Pick a video, choose the part to analyse and the models, run the analysis and follow it."""
+    """Three ways in (a file, a link, the camera), one confirm row, then progress. Drop a video file anywhere on
+    the page to choose it (``file_dropped``)."""
 
     choose_video = Signal()
     analyze = Signal()
@@ -555,6 +574,7 @@ class AnalyzeVideoPage(QWidget):
     open_results = Signal()
     record = Signal()
     download = Signal(str)   # a pasted video link
+    file_dropped = Signal(object)   # a Path dropped on the page
 
     def __init__(self, settings: AnalysisSettings | None = None):
         super().__init__()
@@ -575,24 +595,13 @@ class AnalyzeVideoPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
-        # Header actions (the window puts them in the page header).
+        # Header actions (the window puts them in the page header): only Cancel, while a run is going.
         actions = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
         self.actions = holder(actions)
         self.cancel_btn = make_button("Cancel", "plain")
         self.cancel_btn.clicked.connect(lambda *_: self.cancel.emit())
         self.cancel_btn.hide()
-        self.record_btn = make_button("Record", "outline", icon=VisionIcon.VIDEO)
-        self.record_btn.clicked.connect(lambda *_: self.record.emit())
-        self.analyze_btn = make_button("Analyse video", "primary", icon=VisionIcon.PLAY)
-        self.analyze_btn.clicked.connect(lambda *_: self.analyze.emit())
-        for button in (self.cancel_btn, self.record_btn, self.analyze_btn):
-            actions.addWidget(button)
-
-        self.empty = EmptyStateCard("No project open", "Analysis results are saved in a project. Open one, or "
-                                    "create one for this event or practice session.", "Open projects",
-                                    self.open_projects.emit, icon=VisionIcon.FOLDER_OPEN)
-        self.empty.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)
-        layout.addWidget(self.empty)
+        actions.addWidget(self.cancel_btn)
 
         self.last = Callout("", "success")
         self.last.set_action("Open results", self.open_results.emit)
@@ -603,57 +612,87 @@ class AnalyzeVideoPage(QWidget):
         self.error.hide()
         layout.addWidget(self.error)
 
-        # The video and the models side by side while both have room; stacked on a narrow window.
-        row = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
-        self.video_card = VisionCard(title="Video")
-        self.choose_btn = make_button("Choose video", "outline", icon=VisionIcon.FILE_VIDEO)
+        # Three equal ways in, side by side (stacked on a narrow window). No project needed first: the window makes
+        # one when the first video arrives (docs/DESIGN.md "Simple flow").
+        choices = GridFlowLayout(spacing=12, min_tile=220, columns=(3, 1))
+        self.file_card = _ChoiceCard(VisionIcon.FILE_VIDEO, "Choose a file",
+                                     "A match, practice or phone video. Or drop it anywhere on this page.")
+        self.choose_btn = make_button("Choose a file", "outline", icon=VisionIcon.FILE_VIDEO)
         self.choose_btn.clicked.connect(lambda *_: self.choose_video.emit())
-        self.video_card.add_action(self.choose_btn)
-        self.video_name = TokenLabel("No video chosen", "body", "text", weight=500, wrap=True)
-        self.video_details = TokenLabel("A match recording, a practice or phone video, a screen recording or a "
-                                        "clipped livestream: MP4, MOV, MKV, AVI or WebM. No score overlay or match "
-                                        "timer is needed.", "caption", "text_faint", wrap=True)
-        self.video_card.body.addWidget(self.video_name)
-        self.video_card.body.addWidget(self.video_details)
-        self.whole = QCheckBox("Whole video")
-        self.whole.setChecked(True)
-        self.whole.setAccessibleName("Analyse the whole video")
-        self.whole.toggled.connect(self._sync_window)
-        # The link field and its button; the button moves under the field when the card is narrow.
-        link = ReflowLayout(spacing=8, stack_spacing=8)
+        self.file_card.body.addWidget(self.choose_btn)
+        self.link_card = _ChoiceCard(VisionIcon.LINK, "Paste a link", "YouTube or any uploaded video. We download it, "
+                                     "then analyse it.")
         self.link_edit = QLineEdit()
-        self.link_edit.setPlaceholderText("Or paste a video link (YouTube or other uploaded video)")
+        self.link_edit.setPlaceholderText("https://…")
         self.link_edit.setAccessibleName("Video link")
         self.link_edit.returnPressed.connect(self._download_clicked)
         self.link_edit.textChanged.connect(lambda *_: self._sync_buttons())
-        self.link_edit.setMinimumWidth(320)  # room for the whole placeholder before the button moves under it
-        link.add(self.link_edit, 1)
+        self.link_card.body.addWidget(self.link_edit)
         self.download_btn = make_button("Download and analyse", "outline")
         self.download_btn.clicked.connect(lambda *_: self._download_clicked())
-        link.add(self.download_btn, whole=True)
-        self.video_card.body.addWidget(holder(link))
-        self.video_card.body.addWidget(self.whole)
+        self.link_card.body.addWidget(self.download_btn)
+        self.record_card = _ChoiceCard(VisionIcon.VIDEO, "Record", "Film with a webcam, a phone used as a webcam or "
+                                       "a capture card. It is analysed when you stop.")
+        self.record_btn = make_button("Record", "outline", icon=VisionIcon.VIDEO)
+        self.record_btn.clicked.connect(lambda *_: self.record.emit())
+        self.record_card.body.addWidget(self.record_btn)
+        for card in (self.file_card, self.link_card, self.record_card):
+            choices.addWidget(card)
+        self.inputs = holder(choices)
+        layout.addWidget(self.inputs)
+
+        # The one confirm row: the video, an optional part of it, and Analyse.
+        self.video_card = VisionCard()
+        confirm = ReflowLayout(spacing=16, stack_spacing=10)
+        about = QVBoxLayout()
+        about.setSpacing(2)
+        self.video_name = TokenLabel("No video chosen", "body", "text", weight=600, elide=True)
+        self.video_name.setAccessibleName("Video")
+        self.video_details = TokenLabel("", "caption", "text_muted", wrap=True)
+        about.addWidget(self.video_name)
+        about.addWidget(self.video_details)
+        about_box = holder(about)
+        about_box.setMinimumWidth(200)
+        confirm.add(about_box, 1)
+        self.part = QCheckBox("Only part of it")
+        self.part.setAccessibleName("Analyse only part of the video")
+        self.part.toggled.connect(self._sync_window)
         window = QHBoxLayout()
         window.setSpacing(8)
         self.start_edit = QLineEdit()
         self.start_edit.setPlaceholderText("0:00")
         self.start_edit.setAccessibleName("Start time")
+        self.start_edit.setFixedWidth(72)
         self.end_edit = QLineEdit()
         self.end_edit.setPlaceholderText("end")
         self.end_edit.setAccessibleName("End time")
+        self.end_edit.setFixedWidth(72)
         window.addWidget(TokenLabel("From", "label", "text_muted"))
-        window.addWidget(self.start_edit, 1)
+        window.addWidget(self.start_edit)
         window.addWidget(TokenLabel("to", "label", "text_muted"))
-        window.addWidget(self.end_edit, 1)
-        self.window_row = QWidget()
-        self.window_row.setLayout(window)
-        window.setContentsMargins(0, 0, 0, 0)
-        self.video_card.body.addWidget(self.window_row)
-        self.video_card.body.addStretch(1)
-        self.video_card.setMinimumWidth(360)
-        row.add(self.video_card, 1)
+        window.addWidget(self.end_edit)
+        self.window_row = holder(window)
+        part = QHBoxLayout()
+        part.setSpacing(12)
+        part.addWidget(self.part)
+        part.addWidget(self.window_row)
+        confirm.add(holder(part), whole=True)
+        self.analyze_btn = make_button("Analyse", "primary", icon=VisionIcon.PLAY)
+        self.analyze_btn.clicked.connect(lambda *_: self.analyze.emit())
+        confirm.add(self.analyze_btn, whole=True)
+        self.video_card.body.addWidget(holder(confirm))
+        self.video_card.hide()
+        layout.addWidget(self.video_card)
 
-        self.models_card = VisionCard(title="Models")
+        # The models are set once; their card stays folded away unless something is missing.
+        self.settings_btn = make_button("Analysis settings", "plain", icon=VisionIcon.CHEVRON_DOWN)
+        self.settings_btn.setAccessibleName("Show or hide the analysis settings")
+        self.settings_btn.clicked.connect(lambda *_: self.models_card.setVisible(self.models_card.isHidden()))
+        settings_row = QHBoxLayout()
+        settings_row.addWidget(self.settings_btn)
+        settings_row.addStretch(1)
+        layout.addWidget(holder(settings_row))
+        self.models_card = VisionCard()  # the "Analysis settings" button above names it
         grid = QGridLayout()
         grid.setHorizontalSpacing(12)
         grid.setVerticalSpacing(8)
@@ -663,7 +702,7 @@ class AnalyzeVideoPage(QWidget):
         self.detector_btn = make_button("Choose", "outline")
         self.detector_btn.clicked.connect(lambda *_: self._choose_model("detector"))
         grid.addWidget(self.detector_btn, 0, 2)
-        grid.addWidget(TokenLabel("CELL model", "label", "text_muted"), 1, 0)
+        grid.addWidget(TokenLabel("Made-or-missed model", "label", "text_muted"), 1, 0)
         self.cell_label = TokenLabel("", "body", "text", wrap=True)
         grid.addWidget(self.cell_label, 1, 1)
         self.cell_btn = make_button("Choose", "outline")
@@ -681,14 +720,11 @@ class AnalyzeVideoPage(QWidget):
         self.device_label = TokenLabel("", "label", "text_muted")
         self.device_label.setAccessibleName("Analysis device")
         self.models_card.body.addWidget(self.device_label)
-        self.models_note = TokenLabel("The models are set once for the app. Without a CELL model, made and missed "
-                                      "come from where flights end.", "caption", "text_faint", wrap=True)
+        self.models_note = TokenLabel("Set once for the app. Without a made-or-missed model, made and missed come "
+                                      "from where each flight ends.", "caption", "text_faint", wrap=True)
         self.models_card.body.addWidget(self.models_note)
-        self.models_card.body.addStretch(1)
-        self.models_card.setMinimumWidth(360)
-        row.add(self.models_card, 1)
-        self.inputs = holder(row)
-        layout.addWidget(self.inputs)
+        self.models_card.hide()
+        layout.addWidget(self.models_card)
 
         self.progress_card = VisionCard(title="Progress")
         self.progress_bar = ProgressBar()
@@ -703,6 +739,7 @@ class AnalyzeVideoPage(QWidget):
         layout.addWidget(self.progress_card)
         layout.addStretch(1)
         self._running = False
+        self.setAcceptDrops(True)
         self.show_settings()
         self._sync_window()
         self.set_project(False)
@@ -758,18 +795,40 @@ class AnalyzeVideoPage(QWidget):
         self.show_settings()
 
     def set_project(self, has_project: bool) -> None:
+        """Whether a project is open. Nothing waits for one: the first video makes one."""
         self.has_project = has_project
-        self.empty.setVisible(not has_project)
-        self.inputs.setVisible(has_project)
-        self.record_btn.setEnabled(has_project and not self._running)
         self._sync_buttons()
+
+    # ---- drag and drop: a video file dropped anywhere on the page
+    @staticmethod
+    def _dropped_video(event) -> Path | None:
+        for url in event.mimeData().urls() if event.mimeData().hasUrls() else []:
+            path = Path(url.toLocalFile())
+            if path.suffix.lower() in VIDEO_SUFFIXES:
+                return path
+        return None
+
+    def dragEnterEvent(self, event):  # noqa: N802 (Qt name)
+        if not self._running and self._dropped_video(event) is not None:
+            event.acceptProposedAction()
+
+    def dragMoveEvent(self, event):  # noqa: N802 (Qt name)
+        if not self._running and self._dropped_video(event) is not None:
+            event.acceptProposedAction()
+
+    def dropEvent(self, event):  # noqa: N802 (Qt name)
+        path = self._dropped_video(event)
+        if path is not None and not self._running:
+            event.acceptProposedAction()
+            self.file_dropped.emit(path)
 
     def set_video(self, name: str | None, details: str = "", duration: float | None = None) -> None:
         self.duration = duration
         self.video_name.setText(name or "No video chosen")
-        if details:
-            self.video_details.setText(details)
+        self.video_name.setToolTip(name or "")
+        self.video_details.setText(details if name else "")
         self.end_edit.setPlaceholderText(clock(duration) if duration else "end")
+        self.video_card.setVisible(bool(name))
         self._sync_buttons()
 
     def set_last(self, text: str | None) -> None:
@@ -781,19 +840,19 @@ class AnalyzeVideoPage(QWidget):
         self.error.setVisible(bool(text))
 
     def _sync_window(self, *_):
-        self.window_row.setVisible(not self.whole.isChecked())
+        self.window_row.setVisible(self.part.isChecked())
 
     def _sync_buttons(self):
-        ready = (getattr(self, "has_project", False) and self.video_name.text() != "No video chosen"
-                 and not self._running)
+        ready = self.video_name.text() != "No video chosen" and not self._running
         self.analyze_btn.setEnabled(bool(ready))
         problem = self.settings.problem()
         self.analyze_btn.setToolTip(problem or ("" if ready else "Choose a video first"))
-        for widget in (self.choose_btn, self.detector_btn, self.cell_btn, self.speed, self.whole, self.start_edit,
-                       self.end_edit, self.link_edit):
+        if problem and self.models_card.isHidden():
+            self.models_card.show()  # something to set: show where, instead of hiding it
+        for widget in (self.choose_btn, self.detector_btn, self.cell_btn, self.speed, self.part, self.start_edit,
+                       self.end_edit, self.link_edit, self.record_btn):
             widget.setEnabled(not self._running)
-        self.download_btn.setEnabled(not self._running and getattr(self, "has_project", False)
-                                     and bool(self.link_edit.text().strip()))
+        self.download_btn.setEnabled(not self._running and bool(self.link_edit.text().strip()))
 
     def _download_clicked(self):
         if self.download_btn.isEnabled():
@@ -802,7 +861,7 @@ class AnalyzeVideoPage(QWidget):
     def time_window(self) -> tuple[float, float | None]:
         """(start, end) seconds to analyse; ValueError with a message for the user when the times do not make
         sense."""
-        if self.whole.isChecked():
+        if not self.part.isChecked():
             return 0.0, None
         try:
             start = parse_time(self.start_edit.text()) or 0.0
@@ -821,7 +880,6 @@ class AnalyzeVideoPage(QWidget):
         if running:
             self.stage_names = ([STAGE_DOWNLOAD] if download else []) + list(STAGES)
         self.cancel_btn.setVisible(running)
-        self.record_btn.setEnabled(not running and getattr(self, "has_project", False))
         if running:
             self.show_error(None)
             self.last.hide()
