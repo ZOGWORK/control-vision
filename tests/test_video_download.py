@@ -240,7 +240,7 @@ class WindowDownloadTests(Base):
         self.assertIn("doesn't look like a video link", window.analyze_page.error.text())
         window.start_download("https://youtu.be/abc123", fake_ydl(self.video))
         self.assertFalse(window._download_active)
-        self.assertIn("Choose the ball and robot model", window.analyze_page.error.text())
+        self.assertFalse(window.analyze_page.need_model.isHidden())  # no model: the one row asks for it
 
 
 if __name__ == "__main__":

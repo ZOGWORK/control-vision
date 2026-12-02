@@ -34,7 +34,9 @@ class Isolated(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.folder = Path(folder.name)
         for name, value in (("CONTROL_VISION_CONFIG_DIR", self.folder / "config"),
-                            ("CONTROL_VISION_SETTINGS", self.folder / "settings.ini")):
+                            ("CONTROL_VISION_SETTINGS", self.folder / "settings.ini"),
+                            ("CONTROL_VISION_MODELS_DIR", self.folder / "models"),
+                            ("CONTROL_VISION_MODEL", ""), ("CONTROL_VISION_CELL_MODEL", "")):
             old = os.environ.get(name)
             os.environ[name] = str(value)
             self.addCleanup(lambda name=name, old=old: os.environ.pop(name) if old is None
@@ -244,6 +246,114 @@ class CalibrationTests(Isolated):
         self.assertTrue(page.calibration.isHidden())
         self.assertTrue(page.calibrate_prompt.isHidden())
         self.assertFalse(page.top_card.isHidden())
+
+
+class ModelFinderTests(Isolated):
+    """The first-run model step: found on this computer when it can be, one row asking for the file when not."""
+
+    def weights(self, path, data=b"weights"):
+        path = Path(path)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(data)
+        return path
+
+    def test_the_env_var_wins(self):
+        from control_vision.app import model_finder
+        mine = self.weights(self.folder / "env" / "mine.pt")
+        cells = self.weights(self.folder / "env" / "my-cells.pt")
+        self.weights(self.folder / "models" / "folder.pt")
+        chosen = self.weights(self.folder / "chosen.pt")
+        with mock.patch.dict(os.environ, {"CONTROL_VISION_MODEL": str(mine), "CONTROL_VISION_CELL_MODEL": str(cells)}):
+            found = model_finder.find_models(str(chosen))
+        self.assertEqual((found.detector, found.detector_source), (str(mine), model_finder.ENV))
+        self.assertEqual((found.cell_model, found.cell_source), (str(cells), model_finder.ENV))
+        # Without it, the user's own choice comes before the folder.
+        found = model_finder.find_models(str(chosen))
+        self.assertEqual((found.detector, found.detector_source), (str(chosen), model_finder.CHOSEN))
+
+    def test_the_models_folder_is_found(self):
+        from control_vision.app import model_finder
+        local = self.folder / "LocalAppData"
+        with mock.patch.dict(os.environ, {"LOCALAPPDATA": str(local), "CONTROL_VISION_MODELS_DIR": ""}), \
+                mock.patch.object(model_finder, "_under_tests", return_value=False), \
+                mock.patch.object(model_finder, "checkout_detector", return_value=""), \
+                mock.patch.object(model_finder, "checkout_cell_model", return_value=""):
+            folder = local / "Control Vision" / "models"
+            self.assertEqual(model_finder.models_dir(), folder)
+            self.assertEqual(model_finder.find_models().detector, "")
+            detector = self.weights(folder / "biobuzz-0.6.0.pt")
+            cells = self.weights(folder / "cells-v1.pt")
+            found = model_finder.find_models()
+        self.assertEqual((found.detector, found.detector_source), (str(detector), model_finder.MODELS_FOLDER))
+        self.assertEqual((found.cell_model, found.cell_source), (str(cells), model_finder.MODELS_FOLDER))
+
+    def test_a_developer_checkout_gives_the_highest_version(self):
+        from control_vision.app import model_finder
+        root = self.folder / "work"
+        code = root / "control-vision" / "control_vision" / "app"
+        code.mkdir(parents=True)
+        for version in ("0.4.0", "0.6.0", "0.10.0", "0.9.2"):
+            self.weights(root / "detector-v4" / f"runs-v{version}" / f"biobuzz-{version}" / "weights" / "best.pt")
+        self.weights(root / "detector-v4" / "work" / "speedtest" / "weights" / "best.pt")   # not a runs-v* folder
+        cells = self.weights(root / "analytics-v1" / "cell_runs" / "cells-v1" / "weights" / "best.pt")
+        found = model_finder.find_models(start=code)
+        self.assertEqual(Path(found.detector).parent.parent.name, "biobuzz-0.10.0")  # 0.10 > 0.9: by number
+        self.assertEqual(found.detector_source, model_finder.CHECKOUT)
+        self.assertEqual(found.cell_model, str(cells))
+        self.assertEqual(model_finder.display_name(found.detector), "biobuzz-0.10.0")
+        # Tests never search a real checkout on their own.
+        self.assertEqual(model_finder.find_models().detector, "")
+
+    def test_found_models_say_so_and_nothing_found_shows_the_one_row(self):
+        from control_vision.app import model_finder
+        from control_vision.app.pages.analysis import AnalyzeVideoPage
+        page = AnalyzeVideoPage()
+        self.assertFalse(page.need_model.isHidden())
+        self.assertIn("needs its detection model", page.need_model.text())
+        self.assertEqual(page.need_model.action.text(), "Choose model file…")
+        self.assertTrue(page.models_card.isHidden())         # no settings card in the way
+        self.assertTrue(page.model_status.isHidden())
+        # The download hook is there and switched off: no URL, no checksum, no button.
+        manifest = model_finder.download_manifest()
+        self.assertEqual((manifest["detector"]["url"], manifest["detector"]["sha256"]), ("", ""))
+        self.assertFalse(model_finder.download_available())
+        self.assertTrue(page.download_model_btn.isHidden())
+        with self.assertRaises(RuntimeError):
+            model_finder.download_model()
+        self.weights(self.folder / "models" / "biobuzz.pt")
+        page.show_settings()
+        self.assertTrue(page.need_model.isHidden())
+        self.assertEqual(page.model_status.text(), "Using model: biobuzz.pt (found automatically)")
+        self.assertFalse(page.change_model_btn.isHidden())
+
+
+class ChooseModelFlowTests(WindowTest):
+    def test_choosing_the_model_copies_it_and_the_analysis_carries_on(self):
+        from control_vision.app import model_finder
+        from control_vision.app.pages import analysis as page_module
+        video = write_video(self.folder / "practice.mp4")
+        chosen = self.folder / "Downloads" / "biobuzz-0.6.0-s960" / "weights" / "best.pt"
+        chosen.parent.mkdir(parents=True)
+        chosen.write_bytes(b"weights")
+        window = self.make_window()
+        window.analyse_file(video)
+        page = window.analyze_page
+        window.start_analysis()                        # no model on this computer yet
+        self.assertFalse(window._analysis_active)
+        self.assertFalse(page.need_model.isHidden())
+        window._analysis_models = {"detector": StubDetector(), "cell_model": StubCells()}  # stand-ins for the weights
+        with mock.patch.object(page_module.QFileDialog, "getOpenFileName", return_value=(str(chosen), "")):
+            page.need_model.action.click()
+        copy = self.folder / "models" / "biobuzz-0.6.0-s960.pt"
+        self.assertTrue(copy.is_file())                # found next time
+        self.assertEqual(model_finder.find_models().detector, str(copy))
+        self.assertTrue(page.need_model.isHidden())
+        self.assertTrue(window._analysis_active)       # the analysis the user started carries on
+        self.wait_for_analysis(window)
+        self.assertEqual(window.tabs.currentIndex(), self.mw.RESULTS_TAB)
+        # The same file chosen again is not copied twice.
+        self.assertEqual(model_finder.install_model(chosen), copy)
+        self.assertEqual(len(list((self.folder / "models").glob("*.pt"))), 1)
 
 
 if __name__ == "__main__":

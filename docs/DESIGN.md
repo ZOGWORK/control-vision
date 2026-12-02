@@ -1190,7 +1190,20 @@ path is now a video in, the analysis out, with nothing to set up first. Screensh
   "To import" list is as tall as its rows (up to eight) and the empty line is short and centred.
 - Plain words on the main path: no "holdout", "camera view", "manifest" or "mAP" (Home says **Model accuracy**,
   "on test videos"); Match results' empty states all lead to **Analyse a video**.
-- A first-time user, with the model chosen once, analyses a video in three clicks: Analyse a video, Choose a file
+- **No first-run model step when a model is on the computer** (`app/model_finder.py`). Before asking, the app looks
+  at `CONTROL_VISION_MODEL` / `CONTROL_VISION_CELL_MODEL`, the user's own choice, any `.pt` in
+  `%LOCALAPPDATA%/Control Vision/models`, and in a developer checkout the highest-version
+  `detector-v4/runs-v*/**/weights/best.pt` (by version number, so 0.10 beats 0.9) and
+  `analytics-v1/cell_runs/cells-v1/weights/best.pt` in a folder above the code. The first found is used:
+  "Using model: <run name> (found automatically)" with **Change**, and the title bar's model pill names it. With
+  none found, one row replaces the settings card: "Control Vision needs its detection model. [Choose model file…]".
+  The file is copied into the models folder (a `best.pt` is named after its run; the same file is not copied
+  twice) and the analysis or download the user started carries on. Tests never search a real checkout or models
+  folder (a temporary one under the unittest runner).
+- **Downloading the model is a switched-off hook**: `config/model_download.json` has empty URL and sha256 and
+  `enabled: false`, so `download_available()` is False and the "Download model" button stays hidden. Filling the
+  manifest (the owner's decision to publish the weights) turns on a download that checks the sha256.
+- A first-time user, with a model on the computer, analyses a video in three clicks: Analyse a video, Choose a file
   (then pick it), Analyse.
 
 ### Responsive

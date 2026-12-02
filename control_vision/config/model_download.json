@@ -1,0 +1,14 @@
+{
+  "_comment": "Hook for a later 'Download model' button (control_vision/app/model_finder.py). Left empty on purpose: publishing the model is the owner's decision. To switch it on, fill url and sha256 for the published file and set enabled to true.",
+  "enabled": false,
+  "detector": {
+    "file": "biobuzz-detector.pt",
+    "url": "",
+    "sha256": ""
+  },
+  "cell_model": {
+    "file": "biobuzz-cells.pt",
+    "url": "",
+    "sha256": ""
+  }
+}

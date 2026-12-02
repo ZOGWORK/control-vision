@@ -967,6 +967,8 @@ class MainWindow(FluentWindow):
         self.field_map_page.corners_saved.connect(self._field_corners_saved)
         self.analyze_page.choose_video.connect(self.choose_analysis_video)
         self.analyze_page.file_dropped.connect(self.analyse_file)
+        self.analyze_page.model_ready.connect(self._model_ready)
+        self.analyze_page.model_changed.connect(self._refresh_top_bar)
         self.analyze_page.analyze.connect(lambda: self.start_analysis())
         self.analyze_page.download.connect(self.start_download)
         self.analyze_page.cancel.connect(self.cancel_analysis)
@@ -1548,9 +1550,16 @@ class MainWindow(FluentWindow):
         file_name = Path(path).name if isinstance(path, (str, Path)) else ""
         self._breadcrumb_tooltip = "\n".join(part for part in (event, file_name) if part)
         model = details.get("model_name")
+        found = getattr(getattr(self, "analyze_page", None), "found", None)
         if model:
             self.top_model.set_content("Model", str(model), "success")
             self.top_model.setToolTip(f"Detector model {model}. Open Models")
+        elif found is not None and found.detector:
+            # No project model, but Analyse video has one (found on this computer or chosen): say that one.
+            from control_vision.app.model_finder import display_name
+            model = display_name(found.detector)
+            self.top_model.set_content("Model", model, "success")
+            self.top_model.setToolTip(f"Detection model for Analyse video: {found.detector}. Open Models")
         else:
             self.top_model.set_content("No model", dot="review")
             self.top_model.setToolTip("No detector model in this project. Open Models")
@@ -2156,9 +2165,15 @@ class MainWindow(FluentWindow):
             return
         models = models or self._analysis_models
         page = self.analyze_page
-        problem = None if models else page.settings.problem()
+        problem = None if models else page.model_problem()
         if problem:
-            page.show_error(problem)
+            if not page.found.detector:
+                # Nothing found: the one row asks for the file, and this analysis starts once it is chosen.
+                self._after_model = lambda: self.start_analysis(after_download=after_download)
+                self._go_to_tab(ANALYZE_TAB)
+                page.ask_for_model()
+            else:
+                page.show_error(problem)
             return
         try:
             start, end = page.time_window()
@@ -2166,7 +2181,7 @@ class MainWindow(FluentWindow):
             page.show_error(str(exc))
             return
         self._analysis_video_id = self.video_id
-        self._analysis_worker = AnalysisWorker(self.video_path, page.settings.options(start, end), models)
+        self._analysis_worker = AnalysisWorker(self.video_path, page.effective_settings().options(start, end), models)
         self._analysis_thread = QThread(self)
         self._analysis_worker.moveToThread(self._analysis_thread)
         self._analysis_thread.started.connect(self._analysis_worker.run)
@@ -2183,6 +2198,14 @@ class MainWindow(FluentWindow):
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysing {self.video_path.name}")
         self._show_status(f"Analysing {self.video_path.name}…")
         self._analysis_thread.start()
+
+    def _model_ready(self):
+        """A model was just chosen from the "needs its detection model" row: carry on with what was started."""
+        self._refresh_top_bar()
+        action, self._after_model = getattr(self, "_after_model", None), None
+        if action is not None:
+            self.analyze_page.show_error(None)
+            action()
 
     def cancel_analysis(self):
         if self._download_worker is not None and self._download_active:
@@ -2243,9 +2266,13 @@ class MainWindow(FluentWindow):
         except ValueError as exc:
             page.show_error(str(exc))
             return
-        problem = None if self._analysis_models else page.settings.problem()
+        problem = None if self._analysis_models else page.model_problem()
         if problem:  # say so before a long download, not after it
-            page.show_error(problem)
+            if not page.found.detector:
+                self._after_model = lambda: self.start_download(text, ydl_class)
+                page.ask_for_model()
+            else:
+                page.show_error(problem)
             return
         try:
             ffmpeg = ffmpeg_executable(self.ffmpeg_path_edit.text().strip() or None)

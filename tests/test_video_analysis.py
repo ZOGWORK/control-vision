@@ -467,7 +467,7 @@ class WindowFlowTests(TempDir):
         window.add_analysis_video(self.video)
         window.start_analysis()
         self.assertFalse(window._analysis_active)
-        self.assertIn("Choose the ball and robot model", window.analyze_page.error.text())
+        self.assertFalse(window.analyze_page.need_model.isHidden())  # no model: the one row asks for it
         window.analyze_page.part.setChecked(True)
         window.analyze_page.start_edit.setText("x")
         window.start_analysis({"detector": StubDetector()})
@@ -498,7 +498,7 @@ class WindowFlowTests(TempDir):
         self.assertFalse(window._analysis_active)
         window.record_page.analyse_after.setChecked(True)
         window._recorded(self.video)  # no detector chosen: says so instead of running
-        self.assertIn("Choose the ball and robot model", window.analyze_page.error.text())
+        self.assertFalse(window.analyze_page.need_model.isHidden())  # no model: the one row asks for it
 
 
 if __name__ == "__main__":

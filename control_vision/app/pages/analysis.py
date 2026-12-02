@@ -20,6 +20,7 @@ from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDia
 from qfluentwidgets import ProgressBar
 
 from control_vision.analytics.run import STAGE_DETECT, STAGE_MODELS, STAGE_SCORE, describe_device, summary
+from control_vision.app import model_finder
 from control_vision.app.analysis import SPEEDS, AnalysisSettings
 from control_vision.ui import theme
 from control_vision.ui.responsive import FlowLayout, GridFlowLayout, ReflowLayout, holder
@@ -575,11 +576,14 @@ class AnalyzeVideoPage(QWidget):
     record = Signal()
     download = Signal(str)   # a pasted video link
     file_dropped = Signal(object)   # a Path dropped on the page
+    model_ready = Signal()          # a model file was chosen from the "needs its detection model" row
+    model_changed = Signal()        # any model file was chosen (that row or Change)
 
     def __init__(self, settings: AnalysisSettings | None = None):
         super().__init__()
         self.setObjectName("Page")
-        self.settings = settings or AnalysisSettings.load()
+        self.settings = settings or AnalysisSettings.load()   # what the user chose (Analysis settings)
+        self.found = model_finder.FoundModels()                 # what the analysis will use (model_finder)
         self.duration: float | None = None
         outer = QVBoxLayout(self)
         outer.setContentsMargins(0, 0, 0, 0)
@@ -684,13 +688,33 @@ class AnalyzeVideoPage(QWidget):
         self.video_card.hide()
         layout.addWidget(self.video_card)
 
-        # The models are set once; their card stays folded away unless something is missing.
+        # No model found on this computer: one row asks for the file (copied into the models folder, so it is found
+        # next time), instead of the settings card. The "Download model" button is the switched-off hook in
+        # model_finder (config/model_download.json); it stays hidden until the owner publishes the model.
+        self.need_model = Callout("Control Vision needs its detection model.", "info", icon=VisionIcon.BOX)
+        self.need_model.setAccessibleName("Control Vision needs its detection model")
+        self.need_model.set_action("Choose model file…", self._choose_model_file)
+        self.need_model.hide()
+        layout.addWidget(self.need_model)
+        self.download_model_btn = make_button("Download model", "outline")
+        self.download_model_btn.clicked.connect(lambda *_: self._download_model())
+        self.download_model_btn.hide()
+
+        # The model in use, with Change; the rest of the settings fold away under "Analysis settings".
+        self.model_status = TokenLabel("", "caption", "text_muted", elide=True)
+        self.model_status.setAccessibleName("Model in use")
+        self.change_model_btn = make_button("Change", "plain")
+        self.change_model_btn.setAccessibleName("Change the model")
+        self.change_model_btn.clicked.connect(lambda *_: self._choose_model_file(continue_after=False))
         self.settings_btn = make_button("Analysis settings", "plain", icon=VisionIcon.CHEVRON_DOWN)
         self.settings_btn.setAccessibleName("Show or hide the analysis settings")
         self.settings_btn.clicked.connect(lambda *_: self.models_card.setVisible(self.models_card.isHidden()))
         settings_row = QHBoxLayout()
+        settings_row.addWidget(self.model_status, 1)
+        settings_row.addStretch(0)  # keeps the buttons at the right while the status is hidden
+        settings_row.addWidget(self.change_model_btn)
+        settings_row.addWidget(self.download_model_btn)
         settings_row.addWidget(self.settings_btn)
-        settings_row.addStretch(1)
         layout.addWidget(holder(settings_row))
         self.models_card = VisionCard()  # the "Analysis settings" button above names it
         grid = QGridLayout()
@@ -763,10 +787,24 @@ class AnalyzeVideoPage(QWidget):
 
     def show_settings(self) -> None:
         s = self.settings
-        self.detector_label.setText(Path(s.detector).name if s.detector else "Not chosen")
-        self.cell_label.setText(Path(s.cell_model).name if s.cell_model else "None (outcome from flight ends)")
-        self.detector_label.setToolTip(s.detector)
-        self.cell_label.setToolTip(s.cell_model)
+        found = self.found = model_finder.find_models(s.detector, s.cell_model)
+        auto = " (found automatically)"
+        self.detector_label.setText(model_finder.display_name(found.detector)
+                                    + ("" if found.detector_source == model_finder.CHOSEN else auto)
+                                    if found.detector else "Not chosen")
+        self.cell_label.setText(model_finder.display_name(found.cell_model)
+                                + ("" if found.cell_source == model_finder.CHOSEN else auto)
+                                if found.cell_model else "None (outcome from flight ends)")
+        self.detector_label.setToolTip(found.detector)
+        self.cell_label.setToolTip(found.cell_model)
+        if found.detector:
+            self.model_status.setText(f"Using model: {model_finder.display_name(found.detector)}"
+                                      + ("" if found.detector_source == model_finder.CHOSEN else auto))
+            self.model_status.setToolTip(found.detector)
+        self.model_status.setVisible(bool(found.detector))
+        self.change_model_btn.setVisible(bool(found.detector))
+        self.need_model.setVisible(not found.detector)
+        self.download_model_btn.setVisible(not found.detector and model_finder.download_available())
         index = self.speed.findData(s.stride)
         self.speed.blockSignals(True)
         self.speed.setCurrentIndex(index if index >= 0 else 0)
@@ -793,6 +831,54 @@ class AnalyzeVideoPage(QWidget):
         setattr(self.settings, key, path)
         self._save_settings()
         self.show_settings()
+
+    def effective_settings(self) -> AnalysisSettings:
+        """The settings the analysis runs with: the stored ones with the models found on this computer."""
+        s = self.settings
+        return AnalysisSettings(detector=self.found.detector, cell_model=self.found.cell_model, imgsz=s.imgsz,
+                                stride=s.stride)
+
+    def model_problem(self) -> str | None:
+        """Why an analysis cannot start for want of a model, or None."""
+        self.show_settings()  # a model may have been added since
+        if not self.found.detector:
+            return "Control Vision needs its detection model."
+        return self.effective_settings().problem()
+
+    def ask_for_model(self) -> None:
+        """Nothing found: point at the one row that fixes it."""
+        self.show_settings()
+        self.need_model.show()
+        self.need_model.setText("Control Vision needs its detection model. Choose the model file and the analysis "
+                                "carries on.")
+
+    def _choose_model_file(self, continue_after: bool = True) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the detection model", "",
+                                              "YOLO weights (*.pt);;All files (*)")
+        if path:
+            self.install_model(path, continue_after)
+
+    def install_model(self, path: str, continue_after: bool = True) -> str:
+        """Copy the chosen model into the models folder (found next time), use it, and say it is ready."""
+        try:
+            installed = str(model_finder.install_model(path))
+        except OSError:
+            installed = str(path)  # still used for this session
+        self.need_model.setText("Control Vision needs its detection model.")
+        self.set_model("detector", installed)
+        self.model_changed.emit()
+        if continue_after:
+            self.model_ready.emit()
+        return installed
+
+    def _download_model(self) -> None:  # pragma: no cover (hidden until download_available())
+        try:
+            path = model_finder.download_model()
+        except Exception as exc:
+            self.show_error(str(exc))
+            return
+        self.set_model("detector", str(path))
+        self.model_ready.emit()
 
     def set_project(self, has_project: bool) -> None:
         """Whether a project is open. Nothing waits for one: the first video makes one."""
@@ -845,12 +931,9 @@ class AnalyzeVideoPage(QWidget):
     def _sync_buttons(self):
         ready = self.video_name.text() != "No video chosen" and not self._running
         self.analyze_btn.setEnabled(bool(ready))
-        problem = self.settings.problem()
-        self.analyze_btn.setToolTip(problem or ("" if ready else "Choose a video first"))
-        if problem and self.models_card.isHidden():
-            self.models_card.show()  # something to set: show where, instead of hiding it
+        self.analyze_btn.setToolTip("" if ready else "Choose a video first")
         for widget in (self.choose_btn, self.detector_btn, self.cell_btn, self.speed, self.part, self.start_edit,
-                       self.end_edit, self.link_edit, self.record_btn):
+                       self.end_edit, self.link_edit, self.record_btn, self.change_model_btn):
             widget.setEnabled(not self._running)
         self.download_btn.setEnabled(not self._running and bool(self.link_edit.text().strip()))
 
