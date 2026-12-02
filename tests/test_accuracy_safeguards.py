@@ -1090,7 +1090,8 @@ class AppStateTests(unittest.TestCase):
         self.window.process_btn.setEnabled(False)
         self.window.processing_done((([(1, 0, 0.0, 1.0, 1.0, 0.9)], [], []), "yolo"))
         self.assertFalse(self.window._processing_active)
-        self.assertTrue(self.window.process_btn.isEnabled())
+        # Released: Process match is no longer held as "Processing" (it waits for a chosen match instead).
+        self.assertNotEqual(self.window.process_btn.toolTip(), "Processing")
         db.set_analysis_status.assert_called_with(1, "failed")
         self.assertIn("database is locked", self.window.progress_label.text())
 
@@ -1102,6 +1103,7 @@ class AppStateTests(unittest.TestCase):
         red = db.add_robot(video_id, 111, "red", 10, 10)
         blue = db.add_robot(video_id, 222, "blue", 50, 10)
         self.window.db, self.window.project_id, self.window.video_id = db, project_id, video_id
+        self.window.video_path = Path(folder) / "match.mp4"  # Process match needs a chosen match
         self.window.seed_points = [(red, 10, 10), (blue, 50, 10)]
         self.window._processing_active = True
         return db, video_id, red, blue

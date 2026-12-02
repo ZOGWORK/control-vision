@@ -65,6 +65,9 @@ Versions are pinned in `requirements.txt` at the source commit.
   include PyTorch's `LICENSE` and the licenses of its bundled third-party
   components; the package declares the combined license expression shown in
   `INDEX.txt`.
+- **yt-dlp** 2026.10.26 (<https://github.com/yt-dlp/yt-dlp>): the Unlicense, a public-domain
+  dedication (`licenses/Unlicense-yt-dlp.txt`). Analyse video uses its Python API to download a pasted video
+  link; it calls the bundled FFmpeg to merge video and audio.
 - **ONNX Runtime**: MIT, with `ThirdPartyNotices.txt` copied from the package.
 - **RapidOCR (rapidocr-onnxruntime)**: Apache-2.0 (`licenses/Apache-2.0.txt`).
   The package does not ship a license file. Its bundled detection,

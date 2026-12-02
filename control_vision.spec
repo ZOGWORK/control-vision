@@ -52,7 +52,9 @@ a = Analysis(
     # control_vision.ui is imported by the smoke test before pages use it; qfluentwidgets' icons and
     # stylesheets are compiled into its _rc module, which import analysis follows from there.
     hiddenimports=["control_vision.smoke_test", "control_vision.ui.components", "qfluentwidgets._rc.resource", "ultralytics.trackers.bot_sort", "ultralytics.trackers.byte_tracker",
-                   "onnxruntime", "rapidocr_onnxruntime"],
+                   "onnxruntime", "rapidocr_onnxruntime",
+                   # Analyse video's link download; pyinstaller-hooks-contrib's yt_dlp hook collects its extractors.
+                   "yt_dlp"],
     hookspath=[],
     hooksconfig={},
     runtime_hooks=[],

@@ -63,8 +63,11 @@ from control_vision.app.pages.queue import ProcessingQueue, queue_rows
 from control_vision.app.pages.results import AllianceResult, MatchResults, MatchResultsPage, points_by_phase
 from control_vision.app.fieldmap import FieldMap, FieldMapPage
 from control_vision.app.analysis import VIDEO_FILTER, AnalysisWorker
+from control_vision.app.download import DownloadWorker, validate_url
+from control_vision.app.media import ffmpeg_executable
 from control_vision.app.media import read_frame
-from control_vision.app.pages.analysis import STAGE_SAVE as ANALYSIS_STAGE_SAVE, AnalyzeVideoPage, clock
+from control_vision.app.pages.analysis import (STAGE_DOWNLOAD, STAGE_SAVE as ANALYSIS_STAGE_SAVE,
+                                               AnalyzeVideoPage, clock)
 from control_vision.app.pages.record import RecordPage
 from control_vision.analytics.run import load_result, result_path, save_result
 
@@ -315,7 +318,8 @@ def missing_robot_labels(robots, robot_ids, track_rows) -> list[str]:
 def _video_switch_blocked_quietly(window) -> bool:
     """Whether any run is active (the same runs _video_switch_blocked checks), without telling the user."""
     if (getattr(window, "_processing_active", False) or getattr(window, "_ocr_active", False)
-            or getattr(window, "_live_active", False) or getattr(window, "_analysis_active", False)):
+            or getattr(window, "_live_active", False) or getattr(window, "_analysis_active", False)
+            or getattr(window, "_download_active", False)):
         return True
     for thread in (getattr(window, "_thread", None), getattr(window, "_ocr_thread", None),
                    getattr(window, "_live_thread", None), getattr(window, "_analysis_thread", None)):
@@ -329,7 +333,8 @@ def _video_switch_blocked_quietly(window) -> bool:
 
 def _video_switch_blocked(window) -> bool:
     if (getattr(window, "_processing_active", False) or getattr(window, "_ocr_active", False)
-            or getattr(window, "_live_active", False) or getattr(window, "_analysis_active", False)):
+            or getattr(window, "_live_active", False) or getattr(window, "_analysis_active", False)
+            or getattr(window, "_download_active", False)):
         QMessageBox.information(window, "Analysis in progress",
                                 "Wait for processing or scoreboard OCR to finish, or cancel processing, before changing projects or videos.")
         return True
@@ -925,6 +930,10 @@ class MainWindow(FluentWindow):
         self._analysis_worker = None
         self._analysis_thread = None
         self._shot_frame = None
+        self._download_active = False
+        self._download_worker = None
+        self._download_thread = None
+        self._analysis_models = None  # tests: stub models for the analysis a download or recording starts
         self.analyze_page = AnalyzeVideoPage()
         self.record_page = RecordPage(self.project_dir)
         self.tabs.addTab(self.analyze_page, "Analyse video")
@@ -975,7 +984,8 @@ class MainWindow(FluentWindow):
         self.results_page.export_scout.connect(self.export_json)
         self.field_map_page.open_queue.connect(lambda: self._go_to_tab(QUEUE_TAB))
         self.analyze_page.choose_video.connect(self.choose_analysis_video)
-        self.analyze_page.analyze.connect(self.start_analysis)
+        self.analyze_page.analyze.connect(lambda: self.start_analysis())
+        self.analyze_page.download.connect(self.start_download)
         self.analyze_page.cancel.connect(self.cancel_analysis)
         self.analyze_page.open_projects.connect(lambda: self._go_to_tab(PROJECTS_TAB))
         self.analyze_page.open_results.connect(lambda: self._go_to_tab(RESULTS_TAB))
@@ -1848,7 +1858,8 @@ class MainWindow(FluentWindow):
 
     def refresh_results(self):
         if getattr(self, "analysis_result", None) and not self._processing_active:
-            self.results_page.show_analysis(self.analysis_result)
+            source = self.db.video_source(self.video_id) if self.db is not None and self.video_id is not None else None
+            self.results_page.show_analysis(dict(self.analysis_result, source=source))
             self.results_page.actions.setVisible(False)
             return
         try:
@@ -1938,10 +1949,11 @@ class MainWindow(FluentWindow):
         self.refresh_queue()
         return video_id if self.video_id == video_id else None
 
-    def start_analysis(self, models: dict | None = None):
+    def start_analysis(self, models: dict | None = None, after_download: bool = False):
         """Analyse the loaded video in the background. `models` (tests) are stubs used instead of the weights."""
         if self._analysis_active or self.video_path is None or self.video_id is None:
             return
+        models = models or self._analysis_models
         page = self.analyze_page
         problem = None if models else page.settings.problem()
         if problem:
@@ -1963,12 +1975,19 @@ class MainWindow(FluentWindow):
         self._analysis_worker.done.connect(self._analysis_thread.quit)
         self._analysis_worker.failed.connect(self._analysis_thread.quit)
         self._analysis_active = True
-        page.set_running(True)
+        page.set_running(True, download=after_download)
+        if after_download:
+            page.set_progress(STAGE_DOWNLOAD, 1.0, "")
+            page.set_progress(page.stage_names[1], 0.0, "")
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysing {self.video_path.name}")
         self._show_status(f"Analysing {self.video_path.name}…")
         self._analysis_thread.start()
 
     def cancel_analysis(self):
+        if self._download_worker is not None and self._download_active:
+            self._download_worker.cancel()
+            self.analyze_page.progress_detail.setText("Cancelling…")
+            return
         if self._analysis_worker is not None and self._analysis_active:
             self._analysis_worker.cancel()
             self.analyze_page.progress_detail.setText("Cancelling…")
@@ -2002,6 +2021,64 @@ class MainWindow(FluentWindow):
         self._analysis_active = False
         self.analyze_page.finish(message)
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysis stopped: {message}")
+        self._show_status(message, "danger")
+
+    def start_download(self, text: str, ydl_class=None):
+        """Download a pasted video link into the project's videos folder, then analyse it like a chosen file.
+        `ydl_class` (tests) replaces yt_dlp.YoutubeDL."""
+        page = self.analyze_page
+        if self._download_active or self._analysis_active or not self.db or self.project_id is None:
+            return
+        if _video_switch_blocked(self):
+            return
+        try:
+            url = validate_url(text)
+        except ValueError as exc:
+            page.show_error(str(exc))
+            return
+        problem = None if self._analysis_models else page.settings.problem()
+        if problem:  # say so before a long download, not after it
+            page.show_error(problem)
+            return
+        try:
+            ffmpeg = ffmpeg_executable(self.ffmpeg_path_edit.text().strip() or None)
+        except Exception:
+            ffmpeg = None  # yt-dlp then looks on PATH; single-file formats still download
+        self._download_url = url
+        self._download_worker = DownloadWorker(url, self.project_dir() / "videos", ffmpeg, ydl_class)
+        self._download_thread = QThread(self)
+        self._download_worker.moveToThread(self._download_thread)
+        self._download_thread.started.connect(self._download_worker.run)
+        self._download_worker.progress.connect(
+            lambda frac, text: page.set_progress(STAGE_DOWNLOAD, frac, text))
+        self._download_worker.done.connect(self._download_done)
+        self._download_worker.failed.connect(self._download_failed)
+        self._download_worker.done.connect(self._download_thread.quit)
+        self._download_worker.failed.connect(self._download_thread.quit)
+        self._download_active = True
+        page.set_running(True, download=True)
+        page.progress_detail.setText(f"{STAGE_DOWNLOAD}: starting")
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} Downloading {url}")
+        self._show_status(f"Downloading {url}…")
+        self._download_thread.start()
+
+    def _download_done(self, info: dict):
+        self._download_active = False
+        self.analyze_page.set_running(False)
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} Downloaded {Path(info['path']).name}")
+        video_id = self.add_analysis_video(Path(info["path"]))
+        if video_id is None:
+            self.analyze_page.show_error(self.analyze_page.error.text() or "The downloaded video could not be read.")
+            return
+        self.db.set_video_source(video_id, info.get("url") or self._download_url, info.get("title"),
+                                 info.get("uploader"))
+        self.analyze_page.link_edit.clear()
+        self.start_analysis(after_download=True)
+
+    def _download_failed(self, message: str):
+        self._download_active = False
+        self.analyze_page.finish(message)
+        self.log_view.addItem(f"{datetime.now():%H:%M:%S} Download stopped: {message}")
         self._show_status(message, "danger")
 
     def _recorded(self, path):
@@ -3421,7 +3498,10 @@ class MainWindow(FluentWindow):
             (self._worker, self._thread, self.processing_done, self.processing_failed),
             (self._ocr_worker, self._ocr_thread, self.scoreboard_ocr_done, self.scoreboard_ocr_failed),
             (self._live_worker, self._live_thread, self.live_score_done, self.live_score_failed),
-            (self._analysis_worker, self._analysis_thread, self._analysis_done, self._analysis_failed),
+            (getattr(self, "_analysis_worker", None), getattr(self, "_analysis_thread", None),
+             getattr(self, "_analysis_done", None), getattr(self, "_analysis_failed", None)),
+            (getattr(self, "_download_worker", None), getattr(self, "_download_thread", None),
+             getattr(self, "_download_done", None), getattr(self, "_download_failed", None)),
         ):
             if worker:
                 worker.cancel()

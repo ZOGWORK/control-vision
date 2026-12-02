@@ -141,7 +141,8 @@ class Gallery(QWidget):
         for bare in (False, True):
             row = QHBoxLayout()
             row.setSpacing(8)
-            for status in ("queued", "running", "paused", "needs_review", "done", "rejected", "failed", "cancelled", "live"):
+            for status in ("queued", "running", "paused", "needs_review", "done", "rejected", "failed", "cancelled", "live",
+                           "made", "missed"):
                 row.addWidget(c.StatusPill(status, bare=bare))
             row.addStretch(1)
             card.body.addLayout(row)

@@ -29,6 +29,7 @@ from control_vision.ui.states import EmptyStateCard
 from control_vision.ui.table import STATUS_ROLE, style_table
 
 STAGE_SAVE = "Saving results"
+STAGE_DOWNLOAD = "Downloading video"
 STAGES = (STAGE_MODELS, STAGE_DETECT, STAGE_SCORE, STAGE_SAVE)
 SHOT_COLUMNS = ("Time", "Robot", "Alliance", "Ball", "Result")
 ROBOT_COLUMNS = ("Robot", "Alliance", "Shots", "Made", "Missed", "Accuracy", "Tips", "Intakes")
@@ -432,6 +433,10 @@ class AnalysisResultsView(QWidget):
                        s[alliance]["tips"], estimate)
         start, end = result["window"]
         note = score_caption(result) + f" Analysed {clock(start)} to {clock(end)} of {result['video_name']}."
+        source = result.get("source")
+        if source:
+            by = f" by {source['uploader']}" if source.get("uploader") else ""
+            note += f" Downloaded from “{source.get('title') or source['url']}”{by}: {source['url']}"
         self.source_note.setText(note)
         total = s["total"]
         unknown = s["unknown"]["shots"]
@@ -491,9 +496,12 @@ class AnalysisResultsView(QWidget):
                 table.setItem(row, col, _item(value))
         table.blockSignals(False)
         self.tips_card.set_count(len(tips))
+        untimed = summary(result)["total"]["tips"] - len(tips)
         if result.get("overlay_present"):
             self.tips_note.setText("Tip times come from the score overlay; each is credited to the robot with the "
-                                   "most made shots just before it.")
+                                   "most made shots just before it." +
+                                   (f" The overlay also shows {untimed} tip{'s' if untimed != 1 else ''} whose time "
+                                    "could not be read." if untimed > 0 else ""))
         else:
             self.tips_note.setText("Tips are read from the score overlay, and this video has none, so no tips are "
                                    "listed.")
@@ -543,6 +551,7 @@ class AnalyzeVideoPage(QWidget):
     open_projects = Signal()
     open_results = Signal()
     record = Signal()
+    download = Signal(str)   # a pasted video link
 
     def __init__(self, settings: AnalysisSettings | None = None):
         super().__init__()
@@ -609,6 +618,18 @@ class AnalyzeVideoPage(QWidget):
         self.whole.setChecked(True)
         self.whole.setAccessibleName("Analyse the whole video")
         self.whole.toggled.connect(self._sync_window)
+        link = QHBoxLayout()
+        link.setSpacing(8)
+        self.link_edit = QLineEdit()
+        self.link_edit.setPlaceholderText("Or paste a video link (YouTube or other uploaded video)")
+        self.link_edit.setAccessibleName("Video link")
+        self.link_edit.returnPressed.connect(self._download_clicked)
+        self.link_edit.textChanged.connect(lambda *_: self._sync_buttons())
+        link.addWidget(self.link_edit, 1)
+        self.download_btn = make_button("Download and analyse", "outline")
+        self.download_btn.clicked.connect(lambda *_: self._download_clicked())
+        link.addWidget(self.download_btn)
+        self.video_card.body.addLayout(link)
         self.video_card.body.addWidget(self.whole)
         window = QHBoxLayout()
         window.setSpacing(8)
@@ -748,8 +769,14 @@ class AnalyzeVideoPage(QWidget):
         problem = self.settings.problem()
         self.analyze_btn.setToolTip(problem or ("" if ready else "Choose a video first"))
         for widget in (self.choose_btn, self.detector_btn, self.cell_btn, self.speed, self.whole, self.start_edit,
-                       self.end_edit):
+                       self.end_edit, self.link_edit):
             widget.setEnabled(not self._running)
+        self.download_btn.setEnabled(not self._running and getattr(self, "has_project", False)
+                                     and bool(self.link_edit.text().strip()))
+
+    def _download_clicked(self):
+        if self.download_btn.isEnabled():
+            self.download.emit(self.link_edit.text().strip())
 
     def time_window(self) -> tuple[float, float | None]:
         """(start, end) seconds to analyse; ValueError with a message for the user when the times do not make
@@ -767,8 +794,11 @@ class AnalyzeVideoPage(QWidget):
             raise ValueError("The end must be after the start.")
         return start, end
 
-    def set_running(self, running: bool) -> None:
+    def set_running(self, running: bool, download: bool = False) -> None:
+        """Show a run starting (`download`: a link is downloaded first) or ended."""
         self._running = running
+        if running:
+            self.stage_names = ([STAGE_DOWNLOAD] if download else []) + list(STAGES)
         self.cancel_btn.setVisible(running)
         self.record_btn.setEnabled(not running and getattr(self, "has_project", False))
         if running:
@@ -778,19 +808,24 @@ class AnalyzeVideoPage(QWidget):
             self.progress_bar.setValue(0)
             self.progress_detail.setText("Starting")
             self.stage_list.set_stages([(name, "current" if i == 0 else "pending", "")
-                                        for i, name in enumerate(STAGES)])
+                                        for i, name in enumerate(self.stage_names)])
         self._sync_buttons()
 
-    def set_progress(self, stage: str, fraction: float, detail: str) -> None:
-        names = list(STAGES)
+    def set_progress(self, stage: str, fraction: float | None, detail: str) -> None:
+        names = getattr(self, "stage_names", list(STAGES))
         k = names.index(stage) if stage in names else 0
         rows = []
         for i, name in enumerate(names):
             state = "done" if i < k else "current" if i == k else "pending"
-            rows.append((name, state, f"{round(100 * fraction)}%" if i == k and name == STAGE_DETECT else ""))
+            show = i == k and name in (STAGE_DETECT, STAGE_DOWNLOAD) and fraction is not None
+            rows.append((name, state, f"{round(100 * fraction)}%" if show else ""))
         self.stage_list.set_stages(rows)
-        overall = {STAGE_MODELS: 0.0, STAGE_DETECT: 0.02 + 0.93 * fraction, STAGE_SCORE: 0.96,
-                   STAGE_SAVE: 0.99}.get(stage, 0.0)
+        if stage == STAGE_DOWNLOAD:  # the bar follows the download, then the analysis
+            overall = fraction or 0.0
+        else:
+            f = fraction or 0.0
+            overall = {STAGE_MODELS: 0.0, STAGE_DETECT: 0.02 + 0.93 * f, STAGE_SCORE: 0.96,
+                       STAGE_SAVE: 0.99}.get(stage, 0.0)
         self.progress_bar.setValue(round(100 * overall))
         self.progress_detail.setText(f"{stage}: {detail}" if detail else stage)
 
@@ -801,7 +836,7 @@ class AnalyzeVideoPage(QWidget):
             self.stage_list.set_stages(rows)
             self.show_error(failed)
         else:
-            self.stage_list.set_stages([(name, "done", "") for name in STAGES])
+            self.stage_list.set_stages([(name, "done", "") for name in getattr(self, "stage_names", STAGES)])
             self.progress_bar.setValue(100)
             self.progress_detail.setText("Done")
         self.set_running(False)

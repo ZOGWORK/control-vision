@@ -259,6 +259,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,
         "shots": shots, "tips": tips, "robots": robots,
+        # the overlay's tip count at the end: a tip whose time could not be read (too few readings) still counts
+        "tips_final": {a: rep["alliances"][a].get("tips_overlay") for a in ("red", "blue")},
         "alliances": rep["alliances"], "target_zones": rep["target_zones"],
         "intakes": len(rep["intakes"]),
         "cells_sampled": len(cells) if cells is not None else None,
@@ -274,7 +276,8 @@ def summary(result: dict) -> dict:
         sh = [s for s in result["shots"] if s["alliance"] == a]
         out[a or "unknown"] = {"shots": len(sh), "made": sum(s["outcome"] == "made" for s in sh),
                                "missed": sum(s["outcome"] == "missed" for s in sh),
-                               "tips": sum(1 for t in result["tips"] if t["alliance"] == a)}
+                               "tips": max(sum(1 for t in result["tips"] if t["alliance"] == a),
+                                           (result.get("tips_final") or {}).get(a) or 0 if a else 0)}
     out["total"] = {k: sum(out[a][k] for a in ("red", "blue", "unknown")) for k in ("shots", "made", "missed", "tips")}
     return out
 
