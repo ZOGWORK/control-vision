@@ -201,7 +201,6 @@ class AllianceScore(QWidget):
         self.setAccessibleName(f"{self.alliance} score {self.score.text()}, official {official}, {note}{dq}")
 
 
-# TODO(brand pass): opt Match results into the overview wash once claude/ui-brand-pass exposes it.
 class MatchResultsPage(QWidget):
     open_queue = Signal()
     open_review = Signal()

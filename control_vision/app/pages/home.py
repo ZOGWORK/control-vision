@@ -116,12 +116,14 @@ class HomePage(QWidget):
         self.stats_row = QWidget()
         stats = QHBoxLayout(self.stats_row)
         stats.setContentsMargins(0, 0, 0, 0)
-        stats.setSpacing(12)
-        self.stat_matches = widgets.StatCard("Matches analysed", "0", "Processed match videos", VisionIcon.LIST_VIDEO)
+        stats.setSpacing(16)
+        # Matches analysed is the number Home is about, so it alone takes the accent (docs/DESIGN.md "The accent").
+        self.stat_matches = widgets.StatCard("Matches analysed", "0", "Processed match videos",
+                                             icon=VisionIcon.LIST_VIDEO, accent=True)
         self.stat_cycles = widgets.StatCard("Cycles counted", "0", "Zone-trip cycles in analysed matches",
-                                            VisionIcon.REPEAT)
-        self.stat_map = widgets.StatCard("Average mAP", "—", "No active model", VisionIcon.BOX)
-        self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video", VisionIcon.CLOCK)
+                                            icon=VisionIcon.REPEAT)
+        self.stat_map = widgets.StatCard("Average mAP", "—", "No active model", icon=VisionIcon.BOX)
+        self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video", icon=VisionIcon.CLOCK)
         for card in (self.stat_matches, self.stat_cycles, self.stat_map, self.stat_hours):
             stats.addWidget(card, 1)
         outer.addWidget(self.stats_row)

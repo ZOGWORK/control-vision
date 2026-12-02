@@ -1090,6 +1090,45 @@ components; Home's second New project button hidden while the empty state shows 
 - **Done when:** drifting costs under 1% CPU (measured, in the PR); drift stops while processing, when the
   window is inactive, and under reduced motion (tests drive the conditions); a short screen recording in the PR.
 
+### Brand pass: as built
+
+A pass between Phase 3 and Phase 4 for type, the mark, the wash, readable widths and an optional account. Where it
+differs from the spec above:
+
+- **Type.** Inter reaches every widget, Fluent's included: `ui/theme.apply_font_families()` sets qfluentwidgets'
+  font families (not saved to its config) before the window is built, and lazily restyles only what is visible.
+  The text-size presets became **Settings › Appearance › Font** ("Inter (Control Scout)" first, then the installed
+  families) and **Text size** (11-18 px, default 13) with a live preview and "Reset to Control Scout defaults".
+  Saved per computer as `appearance/font_family` and `appearance/body_px`; an old `appearance/text_size` preset is
+  read once as its px. Space Grotesk (numbers) and JetBrains Mono (code) do not follow the picker.
+- **The mark** (`ui/brand.py`) replaces the wash-coloured tile: a heavy ring with a gap at 1 o'clock and an
+  off-centre pupil (a lens), no tile, white on Dark and Dim, `LIGHT.text` on Light. A glint is drawn from 32 px up.
+  The app icon is the white mark on a rounded Dark tile (`assets/brand/control-vision.ico`, 16-256 px, built by
+  `scripts/make_brand_icons.py`) so it reads on light and dark taskbars.
+- **The wash** (`ui/wash.py`, `WashLayer`) is Phase 5's, built early for Home, Projects and Models; a page opts in
+  with `ui.page.overview(widget)`. Differences from the spec: the glow layer starts at the band's top with a 10%
+  side overhang (Scout's -50% top left too little colour in a 760 px band), drift runs at **15 fps** (the spec
+  allows 30; 15 is indistinguishable at this speed), and glows render at 0.33 scale into a cached opaque frame that
+  is redrawn only where no card covers it. While processing or when the window is inactive it freezes where it is;
+  under reduced motion it shows the 0% frame with no rise. There is no scroll-past rule: the page header doesn't
+  scroll. **Cost:** about 10-15% of one core while drifting at 1440 × 900 (~1% of this 16-thread machine,
+  noisy), 0% when frozen.
+- **Colour.** Home's first KPI (videos) uses the accent; KPI tiles carry their icons.
+- **Readable widths** (`ui/page.py`): `readable(widget)` caps a page column at `SIZE["readable"]` (1280); the
+  New project form at `SIZE["form"]` (760) with 560 px fields and labels sized to content; the steps card is a
+  compact 220 px. Applied to New project, Datasets, Settings tabs and Rules; the other setup pages are Phase 4's.
+- **New project date** was a year ahead: `QDateEdit` took a mouse-wheel notch on the unfocused year section.
+  `DateField` ignores the wheel unless focused and resets to today on the day section.
+- **Plain words.** Settings and New project use sentence-case plain labels ("Detector model", "FFmpeg (leave blank
+  to use the one on this computer)"); file names, model types and flags moved to tooltips. Saved keys unchanged.
+- **Account.** The title bar "Local only" pill now shows account state (username and initials when signed in) and
+  opens Settings › Account. A first-run welcome (mark, wash, one line, two buttons) shows once. The sign-in
+  contract is `docs/SCOUT_SIGN_IN.md`; Control Scout does not serve it yet, so the button says so and nothing else
+  changes. The Settings window is 780 px wide.
+- **Settings file.** `CONTROL_VISION_SETTINGS=<path.ini>` points the app's settings at an INI file (tests, shots);
+  otherwise the registry as before.
+- Shots: `docs/design/brand/` (Dark, Dim, Light).
+
 ### Not in scope
 
 Packaging, Tauri, any change to analysis, scoring or exports. The UI never invents data; this spec doesn't

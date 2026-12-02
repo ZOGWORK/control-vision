@@ -128,8 +128,8 @@ def disable_with_reason(widget: QWidget, enabled: bool, reason: str) -> None:
 class StatCard(components.KpiTile):
     """A KPI tile (docs/DESIGN.md "KPI tiles"): label, value, a faint hint. ``set(value, note)`` updates it."""
 
-    def __init__(self, title: str, value: str = "0", note: str = "", icon=None):
-        super().__init__(title, value, note, icon=icon)
+    def __init__(self, title: str, value: str = "0", note: str = "", icon=None, accent: bool = False):
+        super().__init__(title, value, note, icon=icon, accent=accent)
 
     def set(self, value: str, note: str = "") -> None:
         super().set(value, note)

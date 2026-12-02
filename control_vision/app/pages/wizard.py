@@ -9,13 +9,14 @@ from pathlib import Path
 
 from PySide6.QtCore import QDate, Qt, Signal
 from PySide6.QtWidgets import (
-    QDateEdit, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem,
-    QPlainTextEdit, QStackedWidget, QVBoxLayout, QWidget,
+    QDateEdit, QDateTimeEdit, QFileDialog, QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget,
+    QListWidgetItem, QPlainTextEdit, QSizePolicy, QStackedWidget, QVBoxLayout, QWidget,
 )
 
 from control_vision.app import theme, widgets
 from control_vision.app.library import MODEL_CLASSES, SEASON, ModelStore, ModelVersion, now_iso, unique_name
 from control_vision.storage.database import normalise_event_code
+from control_vision.ui import tokens
 
 STEPS = ("Name and event", "Add videos", "Choose model", "Confirm")
 VIDEO_SUFFIXES = (".mp4", ".mov", ".mkv")
@@ -172,6 +173,31 @@ def model_row_text(model: ModelVersion, recommended: bool) -> str:
             f"mAP50 {metric(model.map50)}  ·  mAP50-95 {metric(model.map50_95)}  ·  per class: {classes}")
 
 
+class DateField(QDateEdit):
+    """The event date: today unless the user changes it.
+
+    A ``QDateEdit`` takes mouse-wheel steps without focus, on its year section by default, so scrolling over the
+    form moved the year (one notch: 2026-12-02 became 2027-12-02). It now takes the wheel only once it has focus,
+    and its arrows and wheel step the day."""
+
+    def __init__(self):
+        super().__init__(QDate.currentDate())
+        self.setCalendarPopup(True)
+        self.setDisplayFormat("yyyy-MM-dd")
+        self.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        self.to_today()
+
+    def to_today(self) -> None:
+        self.setDate(QDate.currentDate())
+        self.setCurrentSection(QDateTimeEdit.Section.DaySection)
+
+    def wheelEvent(self, event):  # noqa: N802 (Qt name)
+        if not self.hasFocus():
+            event.ignore()
+            return
+        super().wheelEvent(event)
+
+
 class DropList(QListWidget):
     files_dropped = Signal(list)
 
@@ -212,10 +238,14 @@ class NewProjectWizard(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(16)
 
+        # The steps are a compact card at the top left, as tall as its four rows; the form beside it stops at a
+        # readable width (tokens.SIZE["form"]) instead of running across a wide window.
         steps_card = widgets.card()
-        steps_card.setFixedWidth(230)
+        steps_card.setFixedWidth(220)
+        self.steps_card = steps_card
         steps_layout = QVBoxLayout(steps_card)
         steps_layout.setContentsMargins(16, 16, 16, 16)
+        steps_layout.setSpacing(10)
         steps_layout.addWidget(widgets.section_label("New project"))
         self.step_labels = []
         for index, title in enumerate(STEPS):
@@ -225,16 +255,18 @@ class NewProjectWizard(QWidget):
             row.addWidget(number); row.addWidget(text, 1)
             steps_layout.addLayout(row)
             self.step_labels.append((number, text))
-        steps_layout.addStretch(1)
-        layout.addWidget(steps_card)
+        layout.addWidget(steps_card, 0, Qt.AlignmentFlag.AlignTop)
 
-        main = QVBoxLayout()
+        self.form_column = QWidget()
+        self.form_column.setMaximumWidth(tokens.SIZE["form"])
+        main = QVBoxLayout(self.form_column)
+        main.setContentsMargins(0, 0, 0, 0)
         self.pages = QStackedWidget()
         self.pages.addWidget(self._build_details())
         self.pages.addWidget(self._build_videos())
         self.pages.addWidget(self._build_models())
         self.pages.addWidget(self._build_confirm())
-        main.addWidget(self.pages, 1)
+        main.addWidget(self.pages)
         footer = QHBoxLayout()
         self.cancel_btn = widgets.button("Cancel", on_click=self.cancel)
         self.back_btn = widgets.button("‹ Back", on_click=self.back)
@@ -249,7 +281,9 @@ class NewProjectWizard(QWidget):
         footer.addWidget(self.next_btn)
         footer.addWidget(self.create_btn)
         main.addLayout(footer)
-        layout.addLayout(main, 1)
+        main.addStretch(1)  # The card is as tall as its step; spare height goes below the buttons.
+        layout.addWidget(self.form_column, 1)
+        layout.addStretch(0)
         self.error = widgets.callout("", "danger")
         self.error.hide()
         main.insertWidget(1, self.error)
@@ -263,12 +297,14 @@ class NewProjectWizard(QWidget):
         outer.setContentsMargins(20, 20, 20, 20)
         form = QFormLayout()
         outer.addLayout(form)
-        outer.addStretch(1)  # Spare height goes below the form, not into a row.
         form.setVerticalSpacing(12)
+        form.setHorizontalSpacing(16)
+        form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
         self.name = QLineEdit(); self.name.setPlaceholderText("e.g. Salk League Meet 1")
         self.event_name = QLineEdit(); self.event_name.setPlaceholderText("Event name, as on the schedule")
         self.event_code = QLineEdit(); self.event_code.setPlaceholderText("Optional — only if you know it")
-        self.date = QDateEdit(QDate.currentDate()); self.date.setCalendarPopup(True); self.date.setDisplayFormat("yyyy-MM-dd")
+        self.date = DateField()
+        self.date.setMaximumWidth(180)
         self.season = widgets.label(f"{SEASON} (locked)", role="muted")
         self.notes = QPlainTextEdit(); self.notes.setPlaceholderText("Optional"); self.notes.setMaximumHeight(90)
         self.folder = QLineEdit()
@@ -370,7 +406,7 @@ class NewProjectWizard(QWidget):
         for edit in (self.name, self.event_name, self.event_code, self.folder, self.youtube):
             edit.blockSignals(True); edit.clear(); edit.blockSignals(False)
         self.notes.clear()
-        self.date.setDate(QDate.currentDate())
+        self.date.to_today()
         self.youtube_status.hide()
         self.use_suggestion.hide()  # The fields were cleared with signals blocked.
         self.error.hide()
@@ -399,6 +435,11 @@ class NewProjectWizard(QWidget):
 
     def _show_step(self):
         self.pages.setCurrentIndex(self.step)
+        # A stacked widget is as tall as its tallest page; size it to the step shown instead.
+        for index in range(self.pages.count()):
+            policy = QSizePolicy.Policy.Preferred if index == self.step else QSizePolicy.Policy.Ignored
+            self.pages.widget(index).setSizePolicy(QSizePolicy.Policy.Preferred, policy)
+        self.pages.updateGeometry()
         for index, (number, text) in enumerate(self.step_labels):
             state = "done" if index < self.step else "current" if index == self.step else None
             theme.set_state(number, state)

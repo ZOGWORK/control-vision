@@ -15,15 +15,15 @@ repaint. Nothing here holds a hex.
 """
 from __future__ import annotations
 
-from PySide6.QtCore import QPointF, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QLinearGradient, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtCore import QRectF, Qt, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QSizePolicy, QWidget
 from qfluentwidgets import (BreadcrumbBar, InfoBadge, InfoBadgePosition, NavigationItemHeader, NavigationPushButton,
                             setCustomStyleSheet)
 from qfluentwidgets.components.navigation.breadcrumb import BreadcrumbItem
 from qfluentwidgets.window.fluent_window import FluentTitleBar
 
-from control_vision.ui import theme, tokens
+from control_vision.ui import brand, theme, tokens
 from control_vision.ui.icons import VisionIcon
 
 NAV_ITEM_HEIGHT = tokens.SIZE["nav_item"]
@@ -40,27 +40,9 @@ def _qcolor(colour: str) -> QColor:
 
 
 def mark_pixmap(size: int = MARK_SIZE, ratio: float = 1.0) -> QPixmap:
-    """The Control Vision mark: a rounded square in the wash's three colours with a white aperture glyph.
-
-    The glyph is Dark's ``text`` in every theme: it sits on the wash colours, which do not change with the theme."""
-    pixmap = QPixmap(QSize(round(size * ratio), round(size * ratio)))
-    pixmap.setDevicePixelRatio(ratio)
-    pixmap.fill(Qt.GlobalColor.transparent)
-    painter = QPainter(pixmap)
-    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
-    gradient = QLinearGradient(QPointF(0, 0), QPointF(size, size))
-    gradient.setColorAt(0.0, QColor(tokens.WASH.a))
-    gradient.setColorAt(0.5, QColor(tokens.WASH.b))
-    gradient.setColorAt(1.0, QColor(tokens.WASH.c))
-    path = QPainterPath()
-    radius = tokens.RADIUS["control"]
-    path.addRoundedRect(QRectF(0, 0, size, size), radius, radius)
-    painter.fillPath(path, gradient)
-    inset = size * 0.2
-    VisionIcon.APERTURE.render(painter, QRectF(inset, inset, size - 2 * inset, size - 2 * inset),
-                               stroke=tokens.DARK.text)
-    painter.end()
-    return pixmap
+    """The Control Vision mark (``ui/brand.py``) for the active theme: solid white on Dark and Dim, near-black on
+    Light, no tile."""
+    return brand.mark_pixmap(size, ratio, brand.mark_colour(theme.TOKENS.name))
 
 
 class VisionTitleBar(FluentTitleBar):
@@ -297,6 +279,7 @@ class TitlePill(QWidget):
                  clickable: bool = False, parent=None):
         super().__init__(parent)
         self._label, self._value, self._icon, self._dot = label, value, icon, None
+        self._avatar: str | None = None
         self._clickable, self._hover = clickable, False
         self.setFixedHeight(self.HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
@@ -323,10 +306,24 @@ class TitlePill(QWidget):
         self._resize()
         self.update()
 
+    def avatar(self) -> str | None:
+        """The initials drawn in a 16px circle before the label (a signed-in account), or None."""
+        return self._avatar
+
+    def set_avatar(self, initials: str | None, icon: VisionIcon | None = None):
+        """Lead with ``initials`` in a small circle (instead of the icon), or go back to ``icon``."""
+        self._avatar = initials or None
+        if icon is not None or initials is None:
+            self._icon = icon if icon is not None else self._icon
+        self._resize()
+        self.update()
+
     def _resize(self):
         metrics = QFontMetrics(theme.label())
         width = 10 + 10
-        if self._dot or self._icon:
+        if self._avatar:
+            width += 16 + 6 - 4
+        elif self._dot or self._icon:
             width += (6 if self._dot else 14) + 6
         if self._label:
             width += metrics.horizontalAdvance(self._label)
@@ -363,7 +360,20 @@ class TitlePill(QWidget):
         painter.setPen(QPen(QColor(t.accent) if focus else _qcolor(t.line_strong), 1))
         painter.drawRoundedRect(rect, radius, radius)
         x = 10.0
-        if self._dot:
+        if self._avatar:
+            x = 4.0
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(theme.ink(t, 0.14)))
+            circle = QRectF(x, (self.height() - 16) / 2, 16, 16)
+            painter.drawEllipse(circle)
+            font = theme.caption()
+            font.setPixelSize(9)
+            font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(font)
+            painter.setPen(QColor(t.text))
+            painter.drawText(circle, Qt.AlignmentFlag.AlignCenter, self._avatar)
+            x += 16 + 6
+        elif self._dot:
             colour = {"success": t.success, "review": t.review, "danger": t.danger}.get(self._dot, t.text_faint)
             painter.setPen(Qt.PenStyle.NoPen)
             painter.setBrush(QColor(colour))

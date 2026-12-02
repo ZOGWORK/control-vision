@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
     QSlider, QSpinBox, QVBoxLayout, QWidget, QTabWidget,
     QTableWidget, QTableWidgetItem, QDoubleSpinBox, QInputDialog, QHeaderView, QListWidgetItem, QCheckBox, QTextBrowser,
-    QFrame, QGridLayout, QScrollArea, QSplitter,
+    QGroupBox, QFrame, QGridLayout, QScrollArea, QSizePolicy, QSplitter,
 )
 from qfluentwidgets import (
     FluentWindow, NavigationItemPosition, ProgressBar, SearchLineEdit,
@@ -70,6 +70,11 @@ from control_vision.app.pages.analysis import (STAGE_DOWNLOAD, STAGE_SAVE as ANA
                                                AnalyzeVideoPage, clock)
 from control_vision.app.pages.record import RecordPage
 from control_vision.analytics.run import load_result, result_path, save_result
+from control_vision.app.pages import settings as settings_page_module
+from control_vision.app.pages.account import AccountController, WelcomeScreen
+from control_vision.ui import brand
+from control_vision.ui import page as page_traits
+from control_vision.ui.wash import WashLayer
 
 # Review and timeline rows keep the stored status and confidence for re-tinting.
 EVENT_STATUS_ROLE = Qt.ItemDataRole.UserRole + 1
@@ -491,7 +496,12 @@ def _label(text: str, role: str | None = None, tone: str | None = None, wrap: bo
 
 class MainWindow(FluentWindow):
     def __init__(self):
+        # Fluent widgets take their family from qfluentwidgets' config (Segoe UI unless told otherwise) when they are
+        # built, and FluentWindow builds its own in super().__init__: point it at the chosen UI font first.
+        ui_theme.set_ui_family(theme.saved_font_family())
+        ui_theme.apply_font_families()
         super().__init__()
+        self.setWindowIcon(brand.app_icon())
         self._build_frame()
         self.setWindowTitle("Control Vision — Match analysis")
         self.resize(1360, 860)
@@ -519,9 +529,11 @@ class MainWindow(FluentWindow):
         self._project_name = None
         self._step_widgets: dict[str, tuple[QLabel, QLabel]] = {}
         self._theme_mode = theme.saved_mode()
-        self._text_size = theme.saved_text_size()
+        self._body_px = theme.saved_body_px()
+        self._font_family = theme.saved_font_family()
         self._motion = theme.saved_motion()
-        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode, self._text_size, self._motion)
+        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode, self._body_px, self._motion,
+                                         self._font_family)
         self.library = project_library.ProjectLibrary()
         self.model_store = project_library.ModelStore()
         self._wizard_names: set[str] = set()
@@ -820,63 +832,10 @@ class MainWindow(FluentWindow):
         export_row.addWidget(self.csv_export_btn); export_row.addWidget(self.photos_export_btn); export_row.addStretch(1); export_row.addWidget(self.json_export_btn)
         export_layout.addWidget(self.files_box); export_layout.addStretch(1)
         self.tabs.addTab(self._scroll_page(export_page), "Export")
-        settings_page = QWidget(); settings_page.setObjectName("Page"); settings_outer = QVBoxLayout(settings_page)
-        settings_outer.setContentsMargins(0, 0, 8, 0); settings_outer.setSpacing(12)
-        tracking_box = VisionCard(title="Tracking"); settings_layout = QFormLayout(); tracking_box.body.addLayout(settings_layout)
-        settings_layout.setLabelAlignment(Qt.AlignmentFlag.AlignLeft); settings_layout.setVerticalSpacing(10)
-        self.model_path_edit = QLineEdit(); self.reid_path_edit = QLineEdit(); self.ffmpeg_path_edit = QLineEdit()
-        self.tracking_mode = QComboBox(); self.tracking_mode.addItem("YOLO11 local model (recommended with trained weights)", "yolo")
-        self.tracking_mode.addItem("Seeded optical flow preview (no model; not accurate enough for scoring)", "seeded_optical_flow")
-        # The long second item sized the combo, and so the settings window, wider than the dialog: let it elide.
-        self.tracking_mode.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
-        self.tracking_mode.setMinimumContentsLength(24)
-        self.model_browse_btn = make_button("Browse…", "outline"); self.reid_browse_btn = make_button("Browse…", "outline"); self.ffmpeg_browse_btn = make_button("Browse…", "outline")
-        model_row = QHBoxLayout(); model_row.addWidget(self.model_path_edit); model_row.addWidget(self.model_browse_btn)
-        reid_row = QHBoxLayout(); reid_row.addWidget(self.reid_path_edit); reid_row.addWidget(self.reid_browse_btn)
-        ffmpeg_row = QHBoxLayout(); ffmpeg_row.addWidget(self.ffmpeg_path_edit); ffmpeg_row.addWidget(self.ffmpeg_browse_btn)
-        self.confidence_spin = QDoubleSpinBox(); self.confidence_spin.setRange(0.05, 0.95); self.confidence_spin.setSingleStep(0.05); self.confidence_spin.setValue(0.25)
-        self.settings_save_btn = make_button("Save settings", "primary")
-        settings_layout.addRow("Tracking method", self.tracking_mode); settings_layout.addRow("YOLO11n ONNX model", model_row); settings_layout.addRow("Optional local ReID embeddings (ONNX) or compatible YOLO .pt", reid_row); settings_layout.addRow("FFmpeg executable (blank uses PATH)", ffmpeg_row); settings_layout.addRow("Detection confidence", self.confidence_spin)
-        settings_layout.addRow(_label("Tracking settings and the sample rate (set in the Processing queue) are saved with the active project.", role="muted", wrap=True))
-        save_row = QHBoxLayout(); save_row.addStretch(1); save_row.addWidget(self.settings_save_btn)
-        settings_layout.addRow(save_row)
-        settings_outer.addWidget(tracking_box)
-        appearance_box = VisionCard(title="Appearance"); appearance_layout = QFormLayout(); appearance_box.body.addLayout(appearance_layout)
-        self.theme_combo = QComboBox()
-        for label_text, mode in (("Light", "light"), ("Dim", "dim"), ("Dark", "dark"), ("System", "system")):
-            self.theme_combo.addItem(label_text, mode)
-        self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(self._theme_mode)))
-        self.theme_combo.setAccessibleName("Theme")
-        theme_label = QLabel("&Theme"); theme_label.setBuddy(self.theme_combo)
-        appearance_layout.addRow(theme_label, self.theme_combo)
-        self.text_size_combo = QComboBox()
-        for label_text, size in (("Small", "s"), ("Medium", "m"), ("Large", "l"), ("Extra large", "xl")):
-            self.text_size_combo.addItem(label_text, size)
-        self.text_size_combo.setCurrentIndex(max(0, self.text_size_combo.findData(self._text_size)))
-        self.text_size_combo.setAccessibleName("Text size")
-        text_size_label = QLabel("Te&xt size"); text_size_label.setBuddy(self.text_size_combo)
-        appearance_layout.addRow(text_size_label, self.text_size_combo)
-        self.motion_combo = QComboBox()
-        for label_text, motion in (("System", "system"), ("Reduce", "reduce"), ("Full", "full")):
-            self.motion_combo.addItem(label_text, motion)
-        self.motion_combo.setCurrentIndex(max(0, self.motion_combo.findData(self._motion)))
-        self.motion_combo.setAccessibleName("Motion")
-        self.motion_combo.setToolTip("System follows Windows' \"Show animations\" setting.")
-        motion_label = QLabel("&Motion"); motion_label.setBuddy(self.motion_combo)
-        appearance_layout.addRow(motion_label, self.motion_combo)
-        appearance_layout.addRow(_label("Saved for this computer, not with the project.", role="muted"))
-        settings_outer.addWidget(appearance_box)
-        scout_box = VisionCard(title="Scout"); scout_layout = scout_box.body
-        scout_layout.addWidget(_label("Local only. Syncing with Scout is not available in this build; exports are files "
-                                      "you share yourself.", role="muted", wrap=True))
-        settings_outer.addWidget(scout_box)
-        models_box = VisionCard(title="Models"); models_layout = models_box.body
-        models_layout.addWidget(_label(f"Model versions are listed in {self.model_store.file}.", role="muted", wrap=True))
-        settings_outer.addWidget(models_box)
-        shortcuts_box = VisionCard(title="Keyboard shortcuts"); shortcuts_layout = shortcuts_box.body
-        shortcuts_label = _label(shortcuts_html()); shortcuts_label.setTextFormat(Qt.TextFormat.RichText)
-        shortcuts_layout.addWidget(shortcuts_label)
-        settings_outer.addWidget(shortcuts_box); settings_outer.addStretch(1)
+        # Settings (docs/DESIGN.md "Brand pass: as built"): plain words, short forms, the font picker and the optional
+        # Control Scout account. The page puts its controls on the window under the names used below.
+        self.account = AccountController(parent=self)
+        settings_page = settings_page_module.build(self, shortcuts_html())
         self.settings_dialog = self._build_settings_dialog(self._scroll_page(settings_page))
         # Settings opens as a window from the top bar; the tab only points there.
         self.tabs.addTab(widgets.EmptyState("Settings open in their own window", "Use Settings in the top bar, or Ctrl+,.",
@@ -940,6 +899,15 @@ class MainWindow(FluentWindow):
         self.tabs.addTab(self.record_page, "Record")
         self.tabs.tabBar().hide()
         self.tabs.setDocumentMode(True)
+        # Overview pages get the wash and the readable width; forms and text pages the readable width only
+        # (ui/page.py). Pages whose top is a video, a canvas or a wide table keep the full width and no wash.
+        # Match results is the overview of an analysed video; Analyse video, Field map and Record keep to the readable
+        # width (their video and frames scale down inside it) without the wash.
+        for overview_page in (self.home_page, self.projects_page, self.tabs.widget(MODELS_TAB), self.results_page):
+            page_traits.overview(overview_page)
+        for readable_page in (self.wizard, self.tabs.widget(DATASETS_TAB), self.tabs.widget(SETTINGS_TAB), rules_page,
+                              self.analyze_page, self.field_map_page, self.record_page):
+            page_traits.readable(readable_page)
         self._build_shell()
         self.tabs.currentChanged.connect(self._tab_changed)
 
@@ -1041,7 +1009,12 @@ class MainWindow(FluentWindow):
         self.reid_browse_btn.clicked.connect(self.browse_reid)
         self.ffmpeg_browse_btn.clicked.connect(self.browse_ffmpeg)
         self.theme_combo.currentIndexChanged.connect(self.theme_changed)
-        self.text_size_combo.currentIndexChanged.connect(self.text_size_changed)
+        self.font_combo.currentIndexChanged.connect(self.font_changed)
+        self.text_size_slider.valueChanged.connect(self.text_size_changed)
+        self.text_size_slider.sliderMoved.connect(lambda px: settings_page_module.refresh_preview(self, px))
+        self.font_reset_btn.clicked.connect(self.reset_font)
+        self.account.changed.connect(self._refresh_account_pill)
+        self.account.failed.connect(lambda message: self.notify(message, "info"))
         self.motion_combo.currentIndexChanged.connect(self.motion_changed)
         try:
             QApplication.instance().styleHints().colorSchemeChanged.connect(self._system_scheme_changed)
@@ -1083,6 +1056,8 @@ class MainWindow(FluentWindow):
         # FluentWindow starts its title bar right of a 48px sidebar; ours spans the window, the sidebar below it.
         self.titleBar.move(0, 0)
         self.titleBar.resize(self.width(), self.titleBar.height())
+        if getattr(self, "welcome", None) is not None:
+            self.welcome.setGeometry(self.rect())
 
     def _build_shell(self):
         """Sidebar navigation, the title bar's breadcrumb and pills, and the page header over the page stack."""
@@ -1092,7 +1067,13 @@ class MainWindow(FluentWindow):
         content.setProperty("isStackedTransparent", True)
         content_layout.setContentsMargins(tokens.SIZE["page_pad_x"], tokens.SIZE["page_pad_top"],
                                           tokens.SIZE["page_pad_x"], tokens.SIZE["page_pad_bottom"])
-        content_layout.setSpacing(12)
+        content_layout.setSpacing(0)
+        # The wash (overview pages) under everything else on the page area; the header and the page sit in a column
+        # that stops at the readable width on overview and form pages (ui/page.py), and spans the window elsewhere.
+        self.wash = WashLayer(content)
+        self.page_column = QWidget(); self.page_column.setObjectName("PageColumn")
+        self.page_column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
+        column = QVBoxLayout(self.page_column); column.setContentsMargins(0, 0, 0, 0); column.setSpacing(12)
         self.page_title = QLabel(""); self.page_title.setObjectName("PageTitle")
         self.page_context = QLabel(""); self.page_context.setObjectName("PageContext")
         text = QVBoxLayout(); text.setSpacing(2); text.addWidget(self.page_title); text.addWidget(self.page_context)
@@ -1104,8 +1085,12 @@ class MainWindow(FluentWindow):
         for actions in self.page_actions.values():
             header.addWidget(actions, 0, Qt.AlignmentFlag.AlignBottom)
             actions.hide()
-        content_layout.addLayout(header)
-        content_layout.addWidget(self.tabs, 1)
+        column.addLayout(header)
+        column.addWidget(self.tabs, 1)
+        row = QHBoxLayout(); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(0)
+        row.addWidget(self.page_column, 1)
+        row.addStretch(0)
+        content_layout.addLayout(row, 1)
         self.stackedWidget.addWidget(content)
         self._updateStackedBackground()
         for keys, slot in (("Ctrl+N", self.show_new_project_wizard), ("Ctrl+O", self.open_project),
@@ -1168,9 +1153,11 @@ class MainWindow(FluentWindow):
         self.top_model = TitlePill(clickable=True)
         self.top_model.setAccessibleName("Detector model")
         self.top_model.clicked.connect(lambda: self._go_to_tab(MODELS_TAB))
-        self.top_scout = TitlePill("Local only", icon=VisionIcon.LOCK)
-        self.top_scout.setAccessibleName("Local only")
-        self.top_scout.setToolTip("Nothing leaves this computer")
+        # The account pill: "Local only" (lock) with no account, the username (initials) once one is linked.
+        # Clicking it opens Settings, where the account is.
+        self.top_scout = TitlePill("Local only", icon=VisionIcon.LOCK, clickable=True)
+        self.top_scout.clicked.connect(self.open_settings)
+        self._refresh_account_pill()
         self.top_search = SearchLineEdit()
         self.top_search.setPlaceholderText("Search projects")
         self.top_search.setAccessibleName("Search projects")
@@ -1193,6 +1180,42 @@ class MainWindow(FluentWindow):
             widget.installEventFilter(ToolTipFilter(widget, tokens.DURATION_MS["tooltip"], ToolTipPosition.BOTTOM))
         for widget in (self.status_progress, self.top_model, self.top_scout, self.top_search, self.settings_btn):
             bar.add_right(widget)
+
+    def _refresh_account_pill(self):
+        """The title bar's account pill follows the account: "Local only", "Signing in..." or the username."""
+        account, state = self.account.account(), self.account.state()
+        if state == "signed_in" and account is not None:
+            self.top_scout.set_content("", account.username)
+            self.top_scout.set_avatar(account.initials())
+            self.top_scout.setAccessibleName(f"Signed in as {account.username}")
+            self.top_scout.setToolTip(f"Signed in to Control Scout as {account.username}. Your projects stay on "
+                                      "this computer.")
+        else:
+            self.top_scout.set_avatar(None, VisionIcon.LOCK)
+            self.top_scout.set_content("Signing in\u2026" if state == "signing_in" else "Local only")
+            self.top_scout.setAccessibleName("Local only")
+            self.top_scout.setToolTip("Nothing leaves this computer")
+
+    def maybe_show_welcome(self) -> bool:
+        """Show the first-run welcome once per computer. Returns whether it is showing."""
+        if self.account.store.welcome_seen() or self.account.state() == "signed_in":
+            return False
+        self.welcome = WelcomeScreen(self.account, self)
+        self.welcome.done.connect(self._welcome_done)
+        self.welcome.setGeometry(self.rect())
+        self.welcome.show()
+        self.welcome.raise_()
+        self.welcome.setFocus()
+        return True
+
+    def _welcome_done(self):
+        self.account.store.set_welcome_seen()
+        welcome, self.welcome = self.welcome, None
+        if welcome is not None:
+            if self.account.state() == "signing_in":
+                self.account.cancel()
+            welcome.hide()
+            welcome.deleteLater()
 
     def _style_shell(self):
         """Re-read the palette into the shell: window background, sidebar, title bar, badges, search hint."""
@@ -1220,6 +1243,7 @@ class MainWindow(FluentWindow):
         for pill in (self.top_model, self.top_scout):
             pill.set_content(pill.label(), pill.value(), pill.dot())
         self.navigationInterface.setIndicatorAnimationEnabled(not theme.reduces_motion(self._motion))
+        self.wash.set_reduced_motion(theme.reduces_motion(self._motion))
         self.update()
 
     # ----- Shell: toasts, breadcrumb, sidebar state -----
@@ -1286,6 +1310,7 @@ class MainWindow(FluentWindow):
 
     def _show_processing(self, active: bool):
         """The title bar's inline progress bar, the neutral count pill on the Processing queue, and Cancel."""
+        self.wash.set_busy(active)  # the machine is working: the wash holds still
         self.status_progress.setVisible(active)
         self._set_nav_badge(QUEUE_TAB, "1" if active else None, "neutral")
         self.cancel_btn.setVisible(active)
@@ -1309,7 +1334,7 @@ class MainWindow(FluentWindow):
 
     def _build_settings_dialog(self, page: QWidget) -> QDialog:
         dialog = QDialog(self); dialog.setWindowTitle("Settings"); dialog.setModal(True)
-        dialog.resize(940, 680)
+        dialog.resize(780, 720)
         if isinstance(page, QScrollArea):
             page.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         layout = QVBoxLayout(dialog); layout.setContentsMargins(20, 16, 20, 16)
@@ -1655,6 +1680,7 @@ class MainWindow(FluentWindow):
 
     def _tab_changed(self, index: int):
         self._sync_selection()
+        self._apply_page_traits(self.tabs.widget(index))
         self.page_title.setText(self._nav_labels.get(index, PAGE_TITLES.get(index, self.tabs.tabText(index))))
         self.page_context.setText(PAGE_SENTENCES.get(index, ""))
         self.page_context.setVisible(bool(self.page_context.text()))
@@ -1665,6 +1691,20 @@ class MainWindow(FluentWindow):
         elif index == FIELD_MAP_TAB:
             self._refresh_field_map_page()
         self._refresh_breadcrumb()
+
+    def _apply_page_traits(self, page: QWidget | None):
+        """The wash and the readable width, for the page shown (ui/page.py)."""
+        if not hasattr(self, "wash"):
+            return
+        wash = page_traits.has_wash(page)
+        previous = getattr(self, "_washed_page", None)
+        if previous is not None and previous is not page:
+            theme.set_flag(previous, "washed", False)
+        if page is not None:
+            theme.set_flag(page, "washed", wash)
+        self._washed_page = page if wash else None
+        self.wash.set_active(wash)
+        self.page_column.setMaximumWidth(page_traits.READABLE_WIDTH if page_traits.is_readable(page) else 16777215)
 
     def _sync_nav(self):
         """Mirror tab availability and the current tab in the sidebar."""
@@ -1696,12 +1736,39 @@ class MainWindow(FluentWindow):
         self._theme_mode = mode
         self._apply_theme()
 
-    def text_size_changed(self, *_):
-        size = self.text_size_combo.currentData()
-        if size not in theme.TEXT_SIZES: return
-        theme.save_text_size(size)
-        self._text_size = size
+    def text_size_changed(self, px: int):
+        """Settings > Appearance > Text size: the body size in px, applied to the whole app at once."""
+        px = int(px)
+        if not tokens.BODY_PX_RANGE[0] <= px <= tokens.BODY_PX_RANGE[1] or px == self._body_px:
+            settings_page_module.refresh_preview(self)
+            return
+        theme.save_body_px(px)
+        self._body_px = px
         self._apply_theme()
+
+    def font_changed(self, *_):
+        """Settings > Appearance > Font: the UI family, applied to the whole app (Fluent widgets included)."""
+        family = self.font_combo.currentData()
+        if not family or family == self._font_family:
+            return
+        theme.save_font_family(family)
+        self._font_family = family
+        self._apply_theme()
+
+    def reset_font(self):
+        """Back to Control Scout's type: Inter at 13 px."""
+        for control, value in ((self.font_combo, self.font_combo.findData(tokens.FONT_UI)),
+                               (self.text_size_slider, tokens.BODY_PX)):
+            control.blockSignals(True)
+            control.setCurrentIndex(value) if control is self.font_combo else control.setValue(value)
+            control.blockSignals(False)
+        changed = (self._font_family, self._body_px) != (tokens.FONT_UI, tokens.BODY_PX)
+        theme.save_font_family(tokens.FONT_UI)
+        theme.save_body_px(tokens.BODY_PX)
+        self._font_family, self._body_px = tokens.FONT_UI, tokens.BODY_PX
+        if changed:
+            self._apply_theme()
+        settings_page_module.refresh_preview(self)
 
     def motion_changed(self, *_):
         motion = self.motion_combo.currentData()
@@ -1715,7 +1782,11 @@ class MainWindow(FluentWindow):
             self._apply_theme()
 
     def _apply_theme(self):
-        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode, self._text_size, self._motion)
+        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode, self._body_px, self._motion,
+                                         self._font_family)
+        settings_page_module.refresh_preview(self)
+        if getattr(self, "welcome", None) is not None:
+            self.welcome.restyle()
         for table in (self.review_table, self.scoring_table):
             for row in range(table.rowCount()):
                 item = table.item(row, 0)
@@ -1899,7 +1970,7 @@ class MainWindow(FluentWindow):
         r = self.analysis_result
         self.analyze_page.set_last(
             f"Analysed {r['created'][:16].replace('T', ' ')}: Red {r['score']['red']} · Blue {r['score']['blue']} · "
-            f"{len(r['shots'])} shots" if r else None)
+            f"{len(r['shots'])} shot{'' if len(r['shots']) == 1 else 's'}" if r else None)
 
     def _load_analysis(self):
         """The saved analysis of the loaded video, if any; it opens Field map even without a processed match."""
@@ -3536,5 +3607,7 @@ class MainWindow(FluentWindow):
 
 def run():
     app = QApplication(sys.argv)
+    app.setWindowIcon(brand.app_icon())
     window = MainWindow(); window.show()
+    window.maybe_show_welcome()
     sys.exit(app.exec())

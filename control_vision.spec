@@ -15,8 +15,9 @@ from bundle_licenses import write_license_bundle  # noqa: E402
 # The bundled UI fonts (Inter, Space Grotesk, JetBrains Mono; SIL OFL 1.1, texts in licenses/) sit next to
 # control_vision/ui, which registers them from control_vision/assets/fonts at start-up. The Lucide icons (ISC,
 # licenses/ISC-Lucide.txt) are SVGs that control_vision/ui/icons.py reads from control_vision/assets/icons/lucide.
+# assets/brand holds the app icon (.ico) and the mark.
 datas = collect_data_files("control_vision", includes=["config/*.yaml", "config/*.json", "assets/fonts/*.ttf",
-                                                       "assets/icons/lucide/*.svg"])
+                                                       "assets/icons/lucide/*.svg", "assets/brand/*"])
 # RapidOCR's config.yaml and its three ONNX text models.
 datas += collect_data_files("rapidocr_onnxruntime")
 # Ultralytics reads installed package versions before loading a model.
@@ -76,5 +77,7 @@ for source, folder in write_license_bundle(collected, license_dir, always=["pyin
     destination = "licenses/python-packages" if folder == "." else f"licenses/python-packages/{folder}"
     a.datas.append((f"{destination}/{Path(source).name}", source, "DATA"))
 pyz = PYZ(a.pure)
-exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="ControlVision", console=False)
+# The app icon: the white Control Vision mark on a dark tile (scripts/make_brand_icons.py writes it).
+exe = EXE(pyz, a.scripts, [], exclude_binaries=True, name="ControlVision", console=False,
+          icon=str(root / "control_vision" / "assets" / "brand" / "control-vision.ico"))
 coll = COLLECT(exe, a.binaries, a.datas, strip=False, upx=False, name="ControlVision")

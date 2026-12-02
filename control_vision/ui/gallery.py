@@ -8,13 +8,13 @@ from __future__ import annotations
 
 import sys
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QStandardItem, QStandardItemModel
+from PySide6.QtCore import QRectF, Qt
+from PySide6.QtGui import QPainter, QStandardItem, QStandardItemModel
 from PySide6.QtWidgets import QApplication, QGridLayout, QHBoxLayout, QScrollArea, QSpinBox, QVBoxLayout, QWidget
 from qfluentwidgets import ComboBox, LineEdit, SearchLineEdit, SegmentedWidget, TableView
 
+from control_vision.ui import brand, states, table, theme, tokens
 from control_vision.ui import components as c
-from control_vision.ui import states, table, tokens
 from control_vision.ui.icons import VisionIcon
 
 THEME_LABELS = (("dark", "Dark"), ("dim", "Dim"), ("light", "Light"))
@@ -34,6 +34,21 @@ def _demo(widget, state: str):
     widget.style().unpolish(widget)
     widget.style().polish(widget)
     return widget
+
+
+class MarkSample(QWidget):
+    """The mark at one size, in the active theme's ink (white on Dark and Dim, near-black on Light)."""
+
+    def __init__(self, size: int):
+        super().__init__()
+        self._size = size
+        self.setFixedSize(size, size)
+
+    def paintEvent(self, _event):
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+        brand.paint_mark(painter, QRectF(0, 0, self._size, self._size), brand.mark_colour(theme.TOKENS.name))
+        painter.end()
 
 
 class Gallery(QWidget):
@@ -75,6 +90,7 @@ class Gallery(QWidget):
         self.body.addWidget(self._table(), 3, 0, 1, 2)
         self.body.addWidget(self._callouts(), 4, 0)
         self.body.addWidget(self._states(), 4, 1)
+        self.body.addWidget(self._mark(), 5, 0, 1, 2)
         self.body.setColumnStretch(0, 1)
         self.body.setColumnStretch(1, 1)
 
@@ -291,6 +307,22 @@ class Gallery(QWidget):
             lambda: c.toast(self.window(), "Could not open qual-15.mp4. Open log to see why.", "danger"))
         toast_row.addStretch(1)
         card.body.addLayout(toast_row)
+        return card
+
+    def _mark(self) -> QWidget:
+        card = c.VisionCard(title="Mark")
+        row = QHBoxLayout()
+        row.setSpacing(24)
+        for size in (16, 22, 32, 48, 96):
+            cell = QVBoxLayout()
+            cell.setSpacing(6)
+            cell.addStretch(1)
+            cell.addWidget(MarkSample(size), 0, Qt.AlignmentFlag.AlignHCenter | Qt.AlignmentFlag.AlignBottom)
+            cell.addWidget(c.TokenLabel(f"{size} px", "label", "text_faint"), 0, Qt.AlignmentFlag.AlignHCenter)
+            row.addLayout(cell)
+        row.addStretch(1)
+        card.body.addLayout(row)
+        card.body.addStretch(1)
         return card
 
     def _states(self) -> QWidget:
