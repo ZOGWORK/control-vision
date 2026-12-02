@@ -363,6 +363,10 @@ class StateTests(unittest.TestCase):
     def test_loading_waits_150_ms_and_reduced_motion_stops_the_shimmer(self):
         from PySide6.QtCore import QEventLoop, QTimer
         from control_vision.ui import states
+        # apply_theme sets this from the system setting; a CI runner may reduce motion.
+        previous = self.app.property("control_vision_reduce_motion")
+        self.addCleanup(self.app.setProperty, "control_vision_reduce_motion", previous)
+        self.app.setProperty("control_vision_reduce_motion", False)
         loading = states.LoadingState(3)
         loading.show()
         loading.start()
@@ -376,14 +380,11 @@ class StateTests(unittest.TestCase):
         loading.stop()
         self.assertFalse(loading.showing())
         self.app.setProperty("control_vision_reduce_motion", True)
-        try:
-            block = states.SkeletonBlock()
-            block.show()
-            flush()
-            self.assertFalse(block.shimmering())
-            self.assertFalse(block.grab().isNull())
-        finally:
-            self.app.setProperty("control_vision_reduce_motion", False)
+        block = states.SkeletonBlock()
+        block.show()
+        flush()
+        self.assertFalse(block.shimmering())
+        self.assertFalse(block.grab().isNull())
         loading.close()
 
     def test_error_callout_offers_the_recovery(self):
