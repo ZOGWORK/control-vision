@@ -1,5 +1,5 @@
 """Phase 4 of docs/DESIGN.md: the Processing queue, Match results and Field map pages, the gate, the stage list, the
-1100 x 700 window, Home's one primary and no-zeros rules, and canvas colours from tokens.DARK."""
+800 x 600 window, Home's one primary and no-zeros rules, and canvas colours from tokens.DARK."""
 import os
 import tempfile
 import unittest
@@ -337,14 +337,20 @@ class WindowTests(ProjectFixture):
         self.window.video_path = self.folder / f"{code}.mp4"
         self.window._project_name = "Worlds practice"
 
-    def test_minimum_window_is_the_spec_1100_by_700_and_every_panel_fits(self):
+    def test_minimum_window_is_800_by_600_and_the_setup_column_reflows(self):
+        from PySide6.QtTest import QTest
         mw, window = self.mw, self.window
-        self.assertEqual((window.minimumWidth(), window.minimumHeight()), (1100, 700))
-        sidebar = window.navigationInterface.panel.expandWidth
-        content = 1100 - sidebar - 2 * 24
-        splitter_handle = 6
-        preview = window.canvas.minimumWidth() + splitter_handle + window.field_map.minimumWidth() + 2 * 16
-        self.assertLessEqual(mw.SETUP_WIDTH + 12 + preview, content)
+        self.assertEqual((window.minimumWidth(), window.minimumHeight()), (800, 600))
+        # With the expanded sidebar (1100px and up) the 296px setup column sits beside the preview...
+        wide = 1100 - window.navigationInterface.panel.expandWidth - 2 * 24
+        self.assertTrue(window.queue_lower.is_row(wide))
+        # ...and at the 800px minimum (compact sidebar) the preview moves under it.
+        narrow = 800 - 48 - 2 * 24
+        self.assertFalse(window.queue_lower.is_row(narrow))
+        window.resize(1360, 860)
+        window.show()
+        window.tabs.setCurrentIndex(mw.QUEUE_TAB)
+        QTest.qWait(50)
         self.assertEqual(window.setup_card.width(), mw.SETUP_WIDTH)
 
     def test_sidebar_has_the_new_pages_in_spec_order(self):

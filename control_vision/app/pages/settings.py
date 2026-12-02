@@ -44,6 +44,8 @@ def _form(box: QGroupBox) -> QFormLayout:
     form = QFormLayout(box)
     form.setLabelAlignment(Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter)
     form.setFieldGrowthPolicy(QFormLayout.FieldGrowthPolicy.AllNonFixedFieldsGrow)
+    # A narrow dialog puts a long label above its field instead of clipping the row (docs/DESIGN.md "Responsive").
+    form.setRowWrapPolicy(QFormLayout.RowWrapPolicy.WrapLongRows)
     form.setHorizontalSpacing(16)
     form.setVerticalSpacing(10)
     form.setContentsMargins(16, 16, 16, 16)

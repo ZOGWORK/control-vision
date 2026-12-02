@@ -22,6 +22,7 @@ from qfluentwidgets import ProgressBar
 from control_vision.analytics.run import STAGE_DETECT, STAGE_MODELS, STAGE_SCORE, describe_device, summary
 from control_vision.app.analysis import SPEEDS, AnalysisSettings
 from control_vision.ui import theme
+from control_vision.ui.responsive import FlowLayout, GridFlowLayout, ReflowLayout, holder
 from control_vision.ui.components import (MISSING, Callout, Dot, KpiTile, StageList, TokenLabel, VisionCard,
                                           make_button, qcolor)
 from control_vision.ui.icons import VisionIcon
@@ -360,15 +361,15 @@ class AnalysisResultsView(QWidget):
         self.score_card.body.addWidget(self.source_note)
         layout.addWidget(self.score_card)
 
-        kpis = QHBoxLayout()
-        kpis.setSpacing(12)
+        kpis = GridFlowLayout(spacing=12, min_tile=180, columns=(4, 2, 1))
+        self.kpis = holder(kpis)
         self.kpi_shots = KpiTile("Shots", icon=VisionIcon.TARGET)
         self.kpi_made = KpiTile("Made", icon=VisionIcon.CHECK)
         self.kpi_missed = KpiTile("Missed", icon=VisionIcon.X)
         self.kpi_tips = KpiTile("Hive tips", icon=VisionIcon.TROPHY)
         for tile in (self.kpi_shots, self.kpi_made, self.kpi_missed, self.kpi_tips):
-            kpis.addWidget(tile, 1)
-        layout.addLayout(kpis)
+            kpis.addWidget(tile)
+        layout.addWidget(self.kpis)
 
         self.timeline_card = VisionCard(title="Score over time")
         self.timeline = ScoreTimeline()
@@ -376,8 +377,8 @@ class AnalysisResultsView(QWidget):
         self.timeline_card.body.addWidget(self.timeline)
         layout.addWidget(self.timeline_card)
 
-        middle = QHBoxLayout()
-        middle.setSpacing(12)
+        # Side by side while each card has room; stacked on a narrow window.
+        middle = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
         self.shots_card = VisionCard(title="Shots")
         self.shots_table = _table(SHOT_COLUMNS)
         self.shots_table.setAccessibleName("Shots")
@@ -385,7 +386,8 @@ class AnalysisResultsView(QWidget):
         self.shots_table.itemSelectionChanged.connect(self._shot_selected)
         self.shots_card.body.setContentsMargins(0, 0, 0, 0)
         self.shots_card.body.addWidget(self.shots_table)
-        middle.addWidget(self.shots_card, 1)
+        self.shots_card.setMinimumWidth(340)
+        middle.add(self.shots_card, 1)
         self.preview_card = VisionCard(title="Shot on video")
         self.preview = ShotView(minimum=240)
         self.preview.only_selected = True
@@ -393,11 +395,11 @@ class AnalysisResultsView(QWidget):
         self.preview_caption = TokenLabel("Choose a shot to see its flight on the video.", "caption", "text_faint",
                                           wrap=True)
         self.preview_card.body.addWidget(self.preview_caption)
-        middle.addWidget(self.preview_card, 1)
-        layout.addLayout(middle)
+        self.preview_card.setMinimumWidth(300)
+        middle.add(self.preview_card, 1)
+        layout.addWidget(holder(middle))
 
-        lower = QHBoxLayout()
-        lower.setSpacing(12)
+        lower = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
         self.robots_card = VisionCard(title="By robot")
         self.robots_table = _table(ROBOT_COLUMNS, numeric=range(2, len(ROBOT_COLUMNS)))
         self.robots_table.setAccessibleName("By robot")
@@ -408,7 +410,8 @@ class AnalysisResultsView(QWidget):
                                       "(R1, R2, B1, B2). Shots with no robot seen launching them count for the "
                                       "alliance only.", "caption", "text_faint", wrap=True)
         self.robots_card.body.addWidget(self.robots_note)
-        lower.addWidget(self.robots_card, 3)
+        self.robots_card.setMinimumWidth(380)
+        lower.add(self.robots_card, 3)
         self.tips_card = VisionCard(title="Hive tips")
         self.tips_table = _table(TIP_COLUMNS, numeric=(3,))
         self.tips_table.setAccessibleName("Hive tips")
@@ -417,8 +420,9 @@ class AnalysisResultsView(QWidget):
         self.tips_card.body.addWidget(self.tips_table)
         self.tips_note = TokenLabel("", "caption", "text_faint", wrap=True)
         self.tips_card.body.addWidget(self.tips_note)
-        lower.addWidget(self.tips_card, 2)
-        layout.addLayout(lower)
+        self.tips_card.setMinimumWidth(280)
+        lower.add(self.tips_card, 2)
+        layout.addWidget(holder(lower))
 
     # ---- data
     def show_result(self, result: dict | None) -> None:
@@ -572,10 +576,8 @@ class AnalyzeVideoPage(QWidget):
         layout.setSpacing(12)
 
         # Header actions (the window puts them in the page header).
-        self.actions = QWidget()
-        actions = QHBoxLayout(self.actions)
-        actions.setContentsMargins(0, 0, 0, 0)
-        actions.setSpacing(8)
+        actions = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
+        self.actions = holder(actions)
         self.cancel_btn = make_button("Cancel", "plain")
         self.cancel_btn.clicked.connect(lambda *_: self.cancel.emit())
         self.cancel_btn.hide()
@@ -601,8 +603,8 @@ class AnalyzeVideoPage(QWidget):
         self.error.hide()
         layout.addWidget(self.error)
 
-        row = QHBoxLayout()
-        row.setSpacing(12)
+        # The video and the models side by side while both have room; stacked on a narrow window.
+        row = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
         self.video_card = VisionCard(title="Video")
         self.choose_btn = make_button("Choose video", "outline", icon=VisionIcon.FILE_VIDEO)
         self.choose_btn.clicked.connect(lambda *_: self.choose_video.emit())
@@ -617,18 +619,19 @@ class AnalyzeVideoPage(QWidget):
         self.whole.setChecked(True)
         self.whole.setAccessibleName("Analyse the whole video")
         self.whole.toggled.connect(self._sync_window)
-        link = QHBoxLayout()
-        link.setSpacing(8)
+        # The link field and its button; the button moves under the field when the card is narrow.
+        link = ReflowLayout(spacing=8, stack_spacing=8)
         self.link_edit = QLineEdit()
         self.link_edit.setPlaceholderText("Or paste a video link (YouTube or other uploaded video)")
         self.link_edit.setAccessibleName("Video link")
         self.link_edit.returnPressed.connect(self._download_clicked)
         self.link_edit.textChanged.connect(lambda *_: self._sync_buttons())
-        link.addWidget(self.link_edit, 1)
+        self.link_edit.setMinimumWidth(320)  # room for the whole placeholder before the button moves under it
+        link.add(self.link_edit, 1)
         self.download_btn = make_button("Download and analyse", "outline")
         self.download_btn.clicked.connect(lambda *_: self._download_clicked())
-        link.addWidget(self.download_btn)
-        self.video_card.body.addLayout(link)
+        link.add(self.download_btn, whole=True)
+        self.video_card.body.addWidget(holder(link))
         self.video_card.body.addWidget(self.whole)
         window = QHBoxLayout()
         window.setSpacing(8)
@@ -647,7 +650,8 @@ class AnalyzeVideoPage(QWidget):
         window.setContentsMargins(0, 0, 0, 0)
         self.video_card.body.addWidget(self.window_row)
         self.video_card.body.addStretch(1)
-        row.addWidget(self.video_card, 1)
+        self.video_card.setMinimumWidth(360)
+        row.add(self.video_card, 1)
 
         self.models_card = VisionCard(title="Models")
         grid = QGridLayout()
@@ -681,10 +685,9 @@ class AnalyzeVideoPage(QWidget):
                                       "come from where flights end.", "caption", "text_faint", wrap=True)
         self.models_card.body.addWidget(self.models_note)
         self.models_card.body.addStretch(1)
-        row.addWidget(self.models_card, 1)
-        self.inputs = QWidget()
-        self.inputs.setLayout(row)
-        row.setContentsMargins(0, 0, 0, 0)
+        self.models_card.setMinimumWidth(360)
+        row.add(self.models_card, 1)
+        self.inputs = holder(row)
         layout.addWidget(self.inputs)
 
         self.progress_card = VisionCard(title="Progress")

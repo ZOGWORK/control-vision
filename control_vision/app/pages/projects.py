@@ -10,6 +10,7 @@ from PySide6.QtWidgets import (
     QMenu, QPushButton, QScrollArea, QStackedWidget, QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from control_vision.ui.responsive import FlowLayout, ReflowLayout, holder
 from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app import widgets
 from control_vision.app.library import PROJECT_STATUSES, ProjectSummary
@@ -97,12 +98,16 @@ class ProjectsPage(QWidget):
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
 
-        bar = QHBoxLayout()
+        # The search on the left and the filters beside it; on a narrow window the filters move under the search
+        # and wrap (docs/DESIGN.md "Responsive").
+        bar_row = ReflowLayout(spacing=8, stack_spacing=8)
+        bar = FlowLayout(spacing=8)
         self.search = QLineEdit()
         self.search.setPlaceholderText("Search projects, events or team numbers")
         self.search.setAccessibleName("Search projects")
         self.search.setClearButtonEnabled(True)
-        bar.addWidget(self.search, 2)
+        self.search.setMinimumWidth(220)
+        bar_row.add(self.search, 1)
         self.season = QComboBox(); self.season.addItem("All seasons", None); self.season.addItem("BIOBUZZ 2026-27", "BIOBUZZ 2026-27")
         self.event = QComboBox(); self.event.addItem("All events", None)
         self.team = QLineEdit(); self.team.setPlaceholderText("Team #"); self.team.setMaximumWidth(90)
@@ -117,16 +122,20 @@ class ProjectsPage(QWidget):
         bar.addWidget(self.show_archived)
         self.table_btn = widgets.button("Table"); self.grid_btn = widgets.button("Grid")
         self.view_group = QButtonGroup(self)
+        toggle = QHBoxLayout(); toggle.setContentsMargins(0, 0, 0, 0); toggle.setSpacing(4)
         for index, view_button in enumerate((self.table_btn, self.grid_btn)):
             view_button.setCheckable(True)
             view_button.setProperty("subnav", True)
             self.view_group.addButton(view_button, index)
-            bar.addWidget(view_button)
+            toggle.addWidget(view_button)
+        bar.addWidget(holder(toggle))  # the two halves of the view switch wrap together
         self.table_btn.setChecked(True)
         self.table_btn.setAccessibleName("Table view"); self.grid_btn.setAccessibleName("Grid view")
-        layout.addLayout(bar)
+        bar_row.add(holder(bar), whole=True)
+        layout.addWidget(holder(bar_row))
 
-        actions = QHBoxLayout()
+        actions_row = ReflowLayout(spacing=8, stack_spacing=8)
+        actions = FlowLayout(spacing=8)
         self.open_btn = widgets.button("Open", "primary", on_click=lambda: self._emit_selected(self.open_project))
         self.duplicate_btn = widgets.button("Duplicate", on_click=lambda: self._emit_selected(self.duplicate))
         self.archive_btn = widgets.button("Archive", on_click=self._archive_selected)
@@ -135,9 +144,9 @@ class ProjectsPage(QWidget):
         self.delete_btn = widgets.button("Delete…", "danger", on_click=self._delete_selected)
         for action in (self.open_btn, self.duplicate_btn, self.archive_btn, self.export_btn, self.locate_btn):
             actions.addWidget(action)
-        actions.addStretch(1)
-        actions.addWidget(self.delete_btn)
-        layout.addLayout(actions)
+        actions_row.add(holder(actions), 1)
+        actions_row.add(self.delete_btn, 0, Qt.AlignmentFlag.AlignTop)
+        layout.addWidget(holder(actions_row))
 
         self.table = QTableWidget(0, len(COLUMNS))
         self.table.setHorizontalHeaderLabels(COLUMNS)

@@ -5,12 +5,13 @@ from datetime import datetime
 from pathlib import Path
 
 from PySide6.QtCore import Qt, Signal
-from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QScrollArea, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QComboBox, QHBoxLayout, QLabel, QVBoxLayout, QWidget
 
 from control_vision.app import widgets
 from control_vision.app.library import PROJECT_STATUSES, HomeStats, ModelVersion, ProjectSummary
 from control_vision.ui.components import Glyph, make_button
 from control_vision.ui.icons import VisionIcon
+from control_vision.ui.responsive import ElidedLabel, FlowLayout, GridFlowLayout, ReflowLayout, holder
 
 
 def greeting_line(today: datetime, stats: HomeStats) -> str:
@@ -63,7 +64,9 @@ class ProjectCard(QWidget):
         title.setWordWrap(True)
         layout.addWidget(title)
         event = " · ".join(part for part in (summary.event_name, summary.event_code, summary.event_date) if part)
-        layout.addWidget(widgets.label(event or "No event details", role="muted"))
+        self.event_line = ElidedLabel(event or "No event details")
+        self.event_line.setProperty("role", "muted")
+        layout.addWidget(self.event_line)
         row = QHBoxLayout()
         if summary.missing:
             status = widgets.badge("failed", "Missing file")
@@ -76,7 +79,9 @@ class ProjectCard(QWidget):
         row.addStretch(1)
         layout.addLayout(row)
         matches = f"{summary.matches} match" + ("" if summary.matches == 1 else "es")
-        layout.addWidget(widgets.label(f"{matches} · model {summary.model_name or '—'}", role="muted"))
+        self.detail_line = ElidedLabel(f"{matches} · model {summary.model_name or '—'}")
+        self.detail_line.setProperty("role", "muted")
+        layout.addWidget(self.detail_line)
         frame.clicked.connect(lambda: self.clicked.emit(summary.path))
         self.frame = frame
 
@@ -99,24 +104,26 @@ class HomePage(QWidget):
 
         # One primary (New project, rightmost) and one outline (Import video). While there are no projects the
         # empty-state card carries New project, so the header's is hidden: one primary per page.
-        top = QHBoxLayout()
-        top.setSpacing(8)
-        self.greeting = widgets.label("", role="title")
+        # On a narrow window the buttons move under the date line as a group, and the line wraps rather than clip.
+        top = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignVCenter, stack_spacing=8)
+        self.greeting = widgets.label("", role="title", wrap=True)
         self.greeting.setAccessibleName("Today")
-        top.addWidget(self.greeting, 1)
+        top.add(self.greeting, 1)
         self.import_btn = make_button("Import video", "outline", icon=VisionIcon.FILE_VIDEO)
         self.import_btn.clicked.connect(lambda *_: self.import_video.emit())
         self.new_btn = make_button("New project", "primary", icon=VisionIcon.PLUS)
         self.new_btn.clicked.connect(lambda *_: self.new_project.emit())
+        buttons = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
         for control in (self.import_btn, self.new_btn):
-            top.addWidget(control)
-        outer.addLayout(top)
+            buttons.addWidget(control)
+        top.add(holder(buttons), whole=True)
+        self.top_row = holder(top)
+        outer.addWidget(self.top_row)
 
         # Shown only once there is something to count.
-        self.stats_row = QWidget()
-        stats = QHBoxLayout(self.stats_row)
-        stats.setContentsMargins(0, 0, 0, 0)
-        stats.setSpacing(16)
+        # Four across when they fit, then two by two, then one column (docs/DESIGN.md "Responsive").
+        stats = GridFlowLayout(spacing=16, min_tile=200, columns=(4, 2, 1))
+        self.stats_row = holder(stats)
         # Matches analysed is the number Home is about, so it alone takes the accent (docs/DESIGN.md "The accent").
         self.stat_matches = widgets.StatCard("Matches analysed", "0", "Processed match videos",
                                              icon=VisionIcon.LIST_VIDEO, accent=True)
@@ -125,7 +132,7 @@ class HomePage(QWidget):
         self.stat_map = widgets.StatCard("Average mAP", "—", "No active model", icon=VisionIcon.BOX)
         self.stat_hours = widgets.StatCard("Hours processed", "0.0", "Of match video", icon=VisionIcon.CLOCK)
         for card in (self.stat_matches, self.stat_cycles, self.stat_map, self.stat_hours):
-            stats.addWidget(card, 1)
+            stats.addWidget(card)
         outer.addWidget(self.stats_row)
 
         self.activity = widgets.ClickableCard()
@@ -141,8 +148,10 @@ class HomePage(QWidget):
         self.activity.hide()
         outer.addWidget(self.activity)
 
-        filters = QHBoxLayout()
-        filters.addWidget(widgets.label("Recent projects", role="section"), 1)
+        # The heading on the left and the filters on the right; on a narrow window the filters move under it.
+        filters_row = ReflowLayout(spacing=12, stack_spacing=8)
+        filters_row.add(widgets.label("Recent projects", role="section"), 1)
+        filters = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
         # Reopening the last project is a plain action on the recent-projects row, not a third header button.
         self.resume_btn = make_button("Resume last project", "plain", icon=VisionIcon.FOLDER_OPEN)
         self.resume_btn.clicked.connect(lambda *_: self.resume.emit())
@@ -158,24 +167,28 @@ class HomePage(QWidget):
         self.status_filter.setAccessibleName("Filter recent projects by status")
         season_label = QLabel("&Season"); season_label.setBuddy(self.season_filter)
         status_label = QLabel("S&tatus"); status_label.setBuddy(self.status_filter)
-        for widget in (season_label, self.season_filter, status_label, self.status_filter):
-            filters.addWidget(widget)
-        outer.addLayout(filters)
+        for label, combo in ((season_label, self.season_filter), (status_label, self.status_filter)):
+            pair = QHBoxLayout()
+            pair.setContentsMargins(0, 0, 0, 0)
+            pair.setSpacing(8)
+            pair.addWidget(label)
+            pair.addWidget(combo)
+            filters.addWidget(holder(pair))
+        filters_row.add(holder(filters), whole=True)
+        self.filters_row = holder(filters_row)
+        outer.addWidget(self.filters_row)
         self.season_filter.currentIndexChanged.connect(self._render)
         self.status_filter.currentIndexChanged.connect(self._render)
 
+        # The cards reflow into as many columns as fit; the page itself scrolls when they run past the window.
         self.grid = widgets.FlowGrid(3)
         self.grid_holder = QWidget()
         holder_layout = QVBoxLayout(self.grid_holder)
         holder_layout.setContentsMargins(0, 0, 0, 0)
         holder_layout.addWidget(self.grid)
         holder_layout.addStretch(1)
-        scroll = QScrollArea()
-        scroll.setObjectName("PageScroll")
-        scroll.setWidgetResizable(True)
-        scroll.setWidget(self.grid_holder)
-        self.scroll = scroll
-        outer.addWidget(scroll, 1)
+        self.scroll = self.grid_holder
+        outer.addWidget(self.grid_holder, 1)
 
         self.empty = widgets.EmptyState(
             "No projects yet",

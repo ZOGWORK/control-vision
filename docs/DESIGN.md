@@ -321,11 +321,8 @@ Text size in Settings → Appearance: S 0.9, M 1.0 (default), L 1.1, XL 1.2, mul
   a card between rows of controls, 4px between a label and its control.
 - **Page header:** title (page_title) + one sentence (body, muted) on the left; the page's own actions on the right,
   bottom-aligned with the sentence. Primary rightmost. No eyebrow above the title, no stat line in the header.
-- **Minimum window:** 1100 × 700. Below 1280 wide, side panels (review list, stages) keep their width and the video
-  or table flexes; below 1100 the sidebar goes compact. Until phase 4 replaces "Set up and process", the window
-  minimum is 1296 × 800 (1280 before phase 2): that page's fixed setup column, video and field map need 1292px
-  beside the 232px expanded sidebar, 20px wider than the old 212px one
-  (`test_minimum_window_width_fits_every_panel`). The compact threshold is wired already.
+- **Minimum window:** 800 × 600 (was 1100 × 700; see "Responsive" below). Below 1100 the sidebar goes compact;
+  side panels keep their width while they fit beside the video or table, and move under it when they don't.
 - **Density:** 32px rows and controls by default; a "Compact" toggle in Settings drops rows to 28px for laptops.
 
 ### Spacing scale
@@ -1078,7 +1075,7 @@ video, Field map and Record keep to the readable width (`page.readable`). Labels
 (file names in tooltips; "How many frames").
 
 **The Phase 4 pages that support it.** Processing queue (queue table with status chips, setup checklist, the stage
-list), Match results (review-based), Field map page; minimum window 1100 × 700; page bottom padding 32; the last 20
+list), Match results (review-based), Field map page; minimum window 1100 × 700 (800 × 600 since "Responsive"); page bottom padding 32; the last 20
 hex colours out of `main_window.py` (`HEX_PENDING` is empty); canvas colours from `tokens.DARK`; Import videos' two
 tables on the delegate; every `QPushButton` / `QGroupBox` / `QDialogButtonBox` `MainWindow` built itself replaced by
 components; Home's second New project button hidden while the empty state shows it, KPI row hidden until there is data.
@@ -1154,6 +1151,53 @@ differs from the spec above:
 - **Settings file.** `CONTROL_VISION_SETTINGS=<path.ini>` points the app's settings at an INI file (tests, shots);
   otherwise the registry as before.
 - Shots: `docs/design/brand/` (Dark, Dim, Light).
+
+### Responsive
+
+The owner ran the brand-pass build in a small window (about 520 × 560, compact sidebar) and everything clipped or
+overlapped: the wordmark under the model pill, the search over the settings button, cut-off buttons ("New proje"),
+four KPI tiles squeezed into one row, clipped filter labels and project cards as fixed black tiles with a sideways
+scroll. What changed:
+
+- **Minimum window 800 × 600.** 800 is the narrowest width at which the video pages (Processing queue, Calibrate,
+  Robots) still show a usable frame with their controls, and the long-standing smallest desktop size (SVGA)
+  that projectors and old laptops fall back to; 600 leaves 552 px under the title bar. Below 1100 the sidebar is
+  compact (48 px), so the page gets 704 px at the minimum. Measured offscreen with a project open, the layouts held the
+  window at about 1270 × 880 or more before: the page stack's minimum was the largest of all 22 pages, hidden ones included. Now a
+  hidden page's size policy is Ignored, so the stack's minimum is the shown page's.
+- **Pages scroll down, never sideways.** The page stack sits in one vertical scroll area (`page_scroll`, no
+  horizontal bar). Every page fits 704 px; a page taller than the window scrolls as a whole instead of squashing
+  its tables.
+- **Layouts** (`ui/responsive.py`), all with height-for-width:
+  - `FlowLayout`: buttons, chips and filters at their natural width, wrapping to a new line. A button is never
+    narrower than its text.
+  - `ReflowLayout`: side by side while every item fits at its minimum (or, for a `whole` item, its natural width),
+    else stacked. Used for page headers (actions move under the sentence), heading-plus-filters rows (filters move
+    under the heading), the queue's setup column and preview (`row_width=296`: exactly 296 px in a row, full width
+    stacked), import list and preview, results tables and map, and the Analyse video cards.
+  - `GridFlowLayout`: equal tiles in as many columns as fit. KPI rows go 4 → 2 → 1 (Home 200 px tiles, Match
+    results and Analyse 180 px); robot cards 4 → 2 → 1; project cards any count up to 3 at 240 px or more.
+  - `ElidedLabel` and `TokenLabel(elide=True)`: one line ending in "…" with the full text as a tooltip, for card
+    counts, project-card lines and the stream name, instead of clipping mid-word.
+- **Title bar** collapses in a fixed order until its parts fit without overlapping (`VisionTitleBar.fit`): the
+  wordmark hides (the mark stays), then the search field becomes a search button (it opens Projects with its search
+  focused; Ctrl+K does the same), then the Model and account pills become dots (`TitlePill.set_compact`) whose
+  tooltips carry their words. The breadcrumb hides its leading parts behind "…" (Fluent's own). At 1440 × 900 it
+  is as before; at 1024 × 700 the wordmark is hidden; at 800 × 600 the search is a button too.
+- **Project cards** keep a 16:9 thumbnail (the video still, or the canvas colour with the name) at whatever width
+  the column gives them (`widgets.Thumbnail`, at least 160 px); the grid reflows instead of scrolling sideways.
+- **Forms.** Settings rows put a long label above its field when the window is narrow (`WrapLongRows`); the
+  Settings window opens at 780 × 720 or the screen's size less 32 px, whichever is smaller. The review card's
+  fields wrap as label-over-field groups.
+- **Test:** `tests/test_responsive.py` builds the window with a project at 800 × 600 and 1440 × 900 and checks, on
+  Home, Projects, New project, Analyse video, Match results, Field map, Record, Settings, the queue and the setup
+  pages, that no visible button is narrower than its text, nothing reaches past the page's right edge, no inner
+  scroll area needs a sideways scroll, and the title bar's parts don't overlap or stick out; plus the collapse order,
+  KPI 4/2/1 and 16:9 cards.
+- Shots: `docs/design/responsive/` (Dark) at 800 × 600, 1024 × 700 and 1440 × 900, with sample data, and the
+  Settings window at 780 × 720 and 600 × 540.
+- **Not changed:** tables keep their own sideways scroll and elide cells (Qt's own "…") when a column is narrow;
+  the Livestream splitter, Calibrate and Robots video panes have a 320 × 180 / 400 × 225 minimum.
 
 ### Not in scope
 

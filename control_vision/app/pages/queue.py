@@ -11,9 +11,10 @@ import sqlite3
 from pathlib import Path
 
 from PySide6.QtCore import QAbstractTableModel, QModelIndex, QSortFilterProxyModel, Qt, Signal
-from PySide6.QtWidgets import (QAbstractItemView, QHBoxLayout, QHeaderView, QSizePolicy, QTableView, QVBoxLayout,
+from PySide6.QtWidgets import (QAbstractItemView, QHeaderView, QSizePolicy, QTableView, QVBoxLayout,
                                QWidget)
 
+from control_vision.ui.responsive import FlowLayout, holder
 from control_vision.ui.components import MISSING, FilterChip, VisionCard
 from control_vision.ui.states import EmptyStateCard
 from control_vision.ui.table import CODE_ROLE, DENOMINATOR_ROLE, KIND_ROLE, PROGRESS_ROLE, STATUS_ROLE, style_table
@@ -172,8 +173,7 @@ class ProcessingQueue(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         layout.setSpacing(12)
-        chips = QHBoxLayout()
-        chips.setSpacing(8)
+        chips = FlowLayout(spacing=8)  # the chips wrap on a narrow window
         self.chips: dict[str, FilterChip] = {}
         for key, label, status in FILTERS:
             chip = FilterChip(label, 0, status)
@@ -182,8 +182,7 @@ class ProcessingQueue(QWidget):
             chip.clicked.connect(lambda *_, k=key: self.set_filter(k))
             chips.addWidget(chip)
             self.chips[key] = chip
-        chips.addStretch(1)
-        layout.addLayout(chips)
+        layout.addWidget(holder(chips))
         self.empty = EmptyStateCard("The queue is empty", "Add match videos to process them one after another.",
                                     "Add videos", self.add_videos.emit)
         self.empty.setSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Maximum)

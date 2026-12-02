@@ -359,12 +359,15 @@ def make_button(text: str, variant: str = "outline", *, icon: VisionIcon | None 
 class TokenLabel(QLabel):
     """A label in a type role and a token colour (a palette field name, or a callable of the palette).
 
-    It paints its own text, so it follows a theme change without a style sheet, whatever the app style says."""
+    It paints its own text, so it follows a theme change without a style sheet, whatever the app style says.
+    ``elide``: a one-line label that a narrow row may squeeze; it ends in "…" and shows the full text as a tooltip
+    instead of clipping mid-word (docs/DESIGN.md "Responsive")."""
 
     def __init__(self, text: str = "", role: str = "body", colour="text", *, wrap: bool = False,
-                 weight: int | None = None, parent: QWidget | None = None):
+                 weight: int | None = None, elide: bool = False, parent: QWidget | None = None):
         super().__init__(text, parent)
         self._role, self._colour, self._weight = role, colour, weight
+        self._elide = elide and not wrap
         self.setWordWrap(wrap)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         _track(self)
@@ -380,6 +383,24 @@ class TokenLabel(QLabel):
         self._colour = colour
         self.update()
 
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        hint = super().minimumSizeHint()
+        if self._elide:
+            metrics = self.fontMetrics()
+            hint.setWidth(min(hint.width(), metrics.horizontalAdvance("MMMM…") + 2))
+        return hint
+
+    def shown_text(self) -> str:
+        """The text as painted: elided to the width when ``elide`` is on."""
+        if not self._elide:
+            return self.text()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.contentsRect().width())
+
+    def resizeEvent(self, event):  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if self._elide:
+            self.setToolTip(self.text() if self.shown_text() != self.text() else "")
+
     def paintEvent(self, event):
         if not self.text():
             return
@@ -390,7 +411,7 @@ class TokenLabel(QLabel):
         flags = int(self.alignment())
         if self.wordWrap():
             flags |= int(Qt.TextFlag.TextWordWrap)
-        painter.drawText(self.contentsRect(), flags, self.text())
+        painter.drawText(self.contentsRect(), flags, self.shown_text())
 
 
 class Glyph(QWidget):
@@ -673,7 +694,7 @@ class VisionCard(CardWidget):
             row.setContentsMargins(PADDING, 0, 12, 0)
             row.setSpacing(8)
             self.title_label = TokenLabel(title, "body", "text", weight=600)
-            self.count_label = TokenLabel("", "number", "text_faint")
+            self.count_label = TokenLabel("", "number", "text_faint", elide=True)
             row.addWidget(self.title_label)
             row.addWidget(self.count_label)
             row.addStretch(1)

@@ -98,6 +98,54 @@ class VisionTitleBar(FluentTitleBar):
         self.hBoxLayout.insertWidget(self.hBoxLayout.count() - 1, widget, 0, Qt.AlignmentFlag.AlignVCenter)
         self.hBoxLayout.insertSpacing(self.hBoxLayout.count() - 1, tokens.SPACE["2"])
 
+    # ----- Fitting a narrow window (docs/DESIGN.md "Responsive") -----
+    # The title bar gives way in a fixed order until everything fits without overlapping: the wordmark hides (the
+    # mark stays), the search field becomes a search button, then the status pills become dots (tooltips keep
+    # their words). The breadcrumb takes whatever width is left and hides its leading parts behind "…".
+    STAGES = ("full", "no_wordmark", "search_button", "dots")
+
+    def set_collapsible(self, search: QWidget, search_button: QWidget, pills: list["TitlePill"]):
+        self._search, self._search_button, self._pills = search, search_button, list(pills)
+        search_button.hide()
+        self.fit()
+
+    def stage(self) -> str:
+        return getattr(self, "_stage", "full")
+
+    def _apply_stage(self, stage: str):
+        level = self.STAGES.index(stage)
+        self.wordmark.setVisible(level < 1)
+        self.brand.setFixedWidth(tokens.SIZE["sidebar"] if level < 1 else tokens.SIZE["sidebar_compact"])
+        if getattr(self, "_search", None) is not None:
+            self._search.setVisible(level < 2)
+            self._search_button.setVisible(level >= 2)
+            for pill in self._pills:
+                pill.set_compact(level >= 3)
+        self._stage = stage
+
+    def needed_width(self) -> int:
+        self.hBoxLayout.invalidate()
+        return self.hBoxLayout.minimumSize().width()
+
+    def fit(self):
+        """Pick the fullest stage whose content fits the bar's width (a hidden bar has no real width yet: full)."""
+        if not self.isVisible():
+            self._apply_stage("full")
+            return
+        width = self.width()
+        for stage in self.STAGES:
+            self._apply_stage(stage)
+            if self.needed_width() <= width:
+                break
+
+    def resizeEvent(self, event):  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        self.fit()
+
+    def showEvent(self, event):  # noqa: N802 (Qt name)
+        super().showEvent(event)
+        self.fit()
+
     def paintEvent(self, event):
         painter = QPainter(self)
         t = theme.TOKENS
@@ -281,6 +329,7 @@ class TitlePill(QWidget):
         self._label, self._value, self._icon, self._dot = label, value, icon, None
         self._avatar: str | None = None
         self._clickable, self._hover = clickable, False
+        self._compact = False
         self.setFixedHeight(self.HEIGHT)
         self.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Fixed)
         if clickable:
@@ -318,7 +367,26 @@ class TitlePill(QWidget):
         self._resize()
         self.update()
 
+    def is_compact(self) -> bool:
+        return self._compact
+
+    def set_compact(self, compact: bool):
+        """Compact: only the dot (or the icon, or the initials) in a 24px circle; the words move to the tooltip."""
+        if compact != self._compact:
+            self._compact = compact
+            self._resize()
+            self.update()
+
+    def toolTip(self) -> str:  # noqa: N802 (Qt name; read by Fluent's ToolTipFilter)
+        tip = super().toolTip()
+        if not self._compact:
+            return tip
+        return f"{self.text()}. {tip}" if tip and tip != self.text() else self.text()
+
     def _resize(self):
+        if self._compact:
+            self.setFixedWidth(self.HEIGHT)
+            return
         metrics = QFontMetrics(theme.label())
         width = 10 + 10
         if self._avatar:
@@ -359,6 +427,9 @@ class TitlePill(QWidget):
         painter.setBrush(QColor(theme.ink(t, 0.06)) if self._clickable and self._hover else Qt.BrushStyle.NoBrush)
         painter.setPen(QPen(QColor(t.accent) if focus else _qcolor(t.line_strong), 1))
         painter.drawRoundedRect(rect, radius, radius)
+        if self._compact:
+            self._paint_compact(painter, t)
+            return
         x = 10.0
         if self._avatar:
             x = 4.0
@@ -391,3 +462,21 @@ class TitlePill(QWidget):
         if self._value:
             painter.setPen(QColor(t.text))
             painter.drawText(QRectF(x, 0, self.width() - x, self.height()), Qt.AlignmentFlag.AlignVCenter, self._value)
+
+    def _paint_compact(self, painter: QPainter, t):
+        """The pill as a dot: its status dot, else its icon, else the account initials, centred."""
+        centre = QRectF(self.rect()).center()
+        if self._avatar:
+            font = theme.caption()
+            font.setPixelSize(9)
+            font.setWeight(QFont.Weight.DemiBold)
+            painter.setFont(font)
+            painter.setPen(QColor(t.text))
+            painter.drawText(QRectF(self.rect()), Qt.AlignmentFlag.AlignCenter, self._avatar)
+        elif self._dot or not self._icon:
+            colour = {"success": t.success, "review": t.review, "danger": t.danger}.get(self._dot, t.text_faint)
+            painter.setPen(Qt.PenStyle.NoPen)
+            painter.setBrush(QColor(colour))
+            painter.drawEllipse(QRectF(centre.x() - 4, centre.y() - 4, 8, 8))
+        else:
+            self._icon.render(painter, QRectF(centre.x() - 7, centre.y() - 7, 14, 14), stroke=t.text_muted)

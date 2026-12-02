@@ -11,10 +11,11 @@ import cv2
 from PySide6.QtCore import QCoreApplication, QRectF, QThread, QTimer, Qt, Signal
 from PySide6.QtGui import QColor, QImage, QPainter, QPen, QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QFileDialog, QHBoxLayout, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
+    QAbstractItemView, QFileDialog, QLabel, QLineEdit, QListWidget, QListWidgetItem, QMessageBox,
     QProgressBar, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from control_vision.ui.responsive import ElidedLabel, FlowLayout, ReflowLayout, holder
 from control_vision.app import theme, widgets
 from control_vision.app.media import format_clock, parse_clock
 
@@ -275,38 +276,41 @@ class SplitterPage(QWidget):
         body.setSpacing(10)
         outer.addWidget(self.body, 1)
 
-        top = QHBoxLayout()
-        self.source_label = widgets.label("No stream open", role="section")
-        top.addWidget(self.source_label, 1)
+        # Rows wrap or stack on a narrow window instead of clipping (docs/DESIGN.md "Responsive").
+        top = ReflowLayout(spacing=8, stack_spacing=8)
+        self.source_label = ElidedLabel("No stream open")
+        self.source_label.setProperty("role", "section")
+        top.add(self.source_label, 1)
+        top_buttons = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
         self.detect_btn = widgets.button("Detect matches")
         widgets.disable_with_reason(self.detect_btn, False,
                                     "Automatic match detection is not available in this build — split by hand")
-        top.addWidget(self.detect_btn)
-        top.addWidget(widgets.button("Open stream…", "primary", on_click=self.browse))
-        body.addLayout(top)
+        top_buttons.addWidget(self.detect_btn)
+        top_buttons.addWidget(widgets.button("Open stream…", "primary", on_click=self.browse))
+        top.add(holder(top_buttons), whole=True)
+        body.addWidget(holder(top))
 
         self.player = QLabel()
         self.player.setObjectName("Thumbnail")
         self.player.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.player.setMinimumSize(480, 270)
+        self.player.setMinimumSize(320, 180)
         self.player.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         self.player.setAccessibleName("Stream player")
         self.player.setText("Open a long stream file to split it into matches")
         body.addWidget(self.player, 3)
 
-        transport = QHBoxLayout()
+        transport = FlowLayout(spacing=8)
         self.play_btn = widgets.button("Play", on_click=self.toggle_play)
         transport.addWidget(self.play_btn)
         for text, step in (("−1 min", -60), ("−10 s", -10), ("−1 s", -1), ("+1 s", 1), ("+10 s", 10), ("+1 min", 60)):
             transport.addWidget(widgets.button(text, on_click=lambda s=step: self.seek(self.position + s)))
         self.time_label = widgets.label("00:00 / 00:00", role="muted")
         transport.addWidget(self.time_label)
-        transport.addStretch(1)
         self.mark_in_btn = widgets.button("Mark In", on_click=self.mark_in)
         self.mark_out_btn = widgets.button("Mark Out", on_click=self.mark_out)
         transport.addWidget(self.mark_in_btn)
         transport.addWidget(self.mark_out_btn)
-        body.addLayout(transport)
+        body.addWidget(holder(transport))
 
         self.timeline = Timeline()
         self.timeline.seek.connect(self.seek)
@@ -315,7 +319,7 @@ class SplitterPage(QWidget):
         self.timeline.boundary_released.connect(self._changed)
         body.addWidget(self.timeline)
 
-        manual = QHBoxLayout()
+        manual = FlowLayout(spacing=8)
         manual.addWidget(widgets.label("Manual split", role="section"))
         self.start_edit = QLineEdit(); self.start_edit.setPlaceholderText("Start, e.g. 1:23:45")
         self.end_edit = QLineEdit(); self.end_edit.setPlaceholderText("End, e.g. 1:26:15")
@@ -324,15 +328,16 @@ class SplitterPage(QWidget):
             manual.addWidget(edit)
         manual.addWidget(widgets.button("Add match", on_click=self.add_typed))
         self.message = widgets.callout("")
-        manual.addWidget(self.message, 1)
-        body.addLayout(manual)
+        body.addWidget(holder(manual))
+        body.addWidget(self.message)
 
-        lower = QHBoxLayout()
+        lower = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
         self.cards = QListWidget()
         self.cards.setAccessibleName("Matches in this stream")
         self.cards.setSelectionMode(QAbstractItemView.SelectionMode.SingleSelection)
         self.cards.currentRowChanged.connect(self._card_selected)
-        lower.addWidget(self.cards, 2)
+        self.cards.setMinimumWidth(280)
+        lower.add(self.cards, 2)
         side = QVBoxLayout()
         self.match_edit = QLineEdit(); self.match_edit.setPlaceholderText("Match number (blank = Unknown match)")
         self.match_edit.setAccessibleName("Match number")
@@ -345,26 +350,30 @@ class SplitterPage(QWidget):
         for control in (self.confirm_btn, self.jump_end_btn, self.merge_btn, self.delete_btn):
             side.addWidget(control)
         side.addStretch(1)
-        lower.addLayout(side, 1)
-        body.addLayout(lower, 2)
+        side_box = holder(side)
+        side_box.setMinimumWidth(220)
+        lower.add(side_box, 1)
+        body.addWidget(holder(lower), 2)
 
         self.empty = widgets.label("No matches detected yet — try manual split: Mark In and Mark Out while playing, "
                                    "or type a start and end.", role="muted", wrap=True)
         body.addWidget(self.empty)
-        footer = QHBoxLayout()
-        self.summary = widgets.label("", role="muted")
-        footer.addWidget(self.summary, 1)
+        footer = ReflowLayout(spacing=8, stack_spacing=8)
+        self.summary = widgets.label("", role="muted", wrap=True)
+        footer.add(self.summary, 1)
+        footer_actions = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
         self.progress = QProgressBar(); self.progress.setFixedWidth(200); self.progress.hide()
-        footer.addWidget(self.progress)
+        footer_actions.addWidget(self.progress)
         self.cancel_btn = widgets.button("Cancel", on_click=self.cancel_clips)
         self.cancel_btn.hide()
-        footer.addWidget(self.cancel_btn)
+        footer_actions.addWidget(self.cancel_btn)
         self.calibrate_btn = widgets.button("Calibrate ›", on_click=self.open_calibrate.emit)
         self.calibrate_btn.hide()
-        footer.addWidget(self.calibrate_btn)
+        footer_actions.addWidget(self.calibrate_btn)
         self.create_btn = widgets.button("Create match videos", "primary", on_click=self.create_clips)
-        footer.addWidget(self.create_btn)
-        body.addLayout(footer)
+        footer_actions.addWidget(self.create_btn)
+        footer.add(holder(footer_actions), whole=True)
+        body.addWidget(holder(footer))
         self.set_project(None, None, None)
 
     # ----- project and source -----

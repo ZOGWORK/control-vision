@@ -19,6 +19,7 @@ from control_vision.app.pages.analysis import AnalysisResultsView
 from control_vision.game.scoreboard import classify_match_time
 from control_vision.ui import theme
 from control_vision.ui.components import MISSING, Callout, Dot, KpiTile, TokenLabel, VisionCard, make_button, qcolor
+from control_vision.ui.responsive import GridFlowLayout, ReflowLayout, holder
 from control_vision.ui.icons import VisionIcon
 from control_vision.ui.states import EmptyStateCard
 from control_vision.ui.table import style_table
@@ -262,20 +263,19 @@ class MatchResultsPage(QWidget):
         self.score_card.body.addWidget(self.score_note)
         layout.addWidget(self.score_card)
 
-        self.kpis = QWidget()
-        kpi_row = QHBoxLayout(self.kpis)
-        kpi_row.setContentsMargins(0, 0, 0, 0)
-        kpi_row.setSpacing(12)
+        # Four across, two by two, or one column, as the width allows (docs/DESIGN.md "Responsive").
+        kpi_row = GridFlowLayout(spacing=12, min_tile=180, columns=(4, 2, 1))
+        self.kpis = holder(kpi_row)
         self.kpi_confirmed = KpiTile("Confirmed events", icon=VisionIcon.CHECK)
         self.kpi_review = KpiTile("Needs review", icon=VisionIcon.FLAG)
         self.kpi_tips = KpiTile("Hive tips", icon=VisionIcon.TROPHY)
         self.kpi_cycles = KpiTile("Cycles", icon=VisionIcon.REPEAT)
         for tile in (self.kpi_confirmed, self.kpi_review, self.kpi_tips, self.kpi_cycles):
-            kpi_row.addWidget(tile, 1)
+            kpi_row.addWidget(tile)
         layout.addWidget(self.kpis)
 
-        lower = QHBoxLayout()
-        lower.setSpacing(12)
+        # The tables beside the map while both fit at a readable width; the map moves under them on a narrow window.
+        lower = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
         left = QVBoxLayout()
         left.setSpacing(12)
         self.phase_card = VisionCard(title="Points by phase")
@@ -301,16 +301,17 @@ class MatchResultsPage(QWidget):
         self.cycles_card.body.addWidget(self.cycles_note)
         self.cycles_card.body.addStretch(1)
         left.addWidget(self.cycles_card, 1)
-        lower.addLayout(left, 3)
+        left_column = holder(left)
+        left_column.setMinimumWidth(420)
+        lower.add(left_column, 3)
         self.map_card = VisionCard(title="Field map")
         self.map_card.count_label.setText("Whole match")
         self.map = FieldMap(legend=True, minimum=240)
         self.map.trail_s = None
         self.map_card.body.addWidget(self.map, 1)
-        lower.addWidget(self.map_card, 2)
-        self.lower = QWidget()
-        self.lower.setLayout(lower)
-        lower.setContentsMargins(0, 0, 0, 0)
+        self.map_card.setMinimumWidth(288)
+        lower.add(self.map_card, 2)
+        self.lower = holder(lower)
         layout.addWidget(self.lower, 1)
         layout.addStretch(0)
         self._results = MatchResults("no_project")

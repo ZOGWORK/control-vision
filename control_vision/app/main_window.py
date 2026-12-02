@@ -21,7 +21,7 @@ from PySide6.QtWidgets import (
     QHBoxLayout, QLabel, QLineEdit, QListWidget, QMessageBox,
     QSlider, QSpinBox, QVBoxLayout, QWidget, QTabWidget,
     QTableWidget, QTableWidgetItem, QDoubleSpinBox, QInputDialog, QHeaderView, QListWidgetItem, QCheckBox, QTextBrowser,
-    QGroupBox, QFrame, QGridLayout, QScrollArea, QSizePolicy, QSplitter,
+    QGroupBox, QFrame, QScrollArea, QSizePolicy, QSplitter,
 )
 from qfluentwidgets import (
     FluentWindow, NavigationItemPosition, ProgressBar, SearchLineEdit,
@@ -49,6 +49,7 @@ from control_vision.ui.components import (Callout, Kbd, StageList, TokenLabel, V
                                          style_input, toast)
 from control_vision.ui.shell import (NavHeader, NavItem, TitlePill, VisionBreadcrumbBar, VisionTitleBar, count_badge,
                                      style_count_badge)
+from control_vision.ui.responsive import FlowLayout, ReflowLayout, holder as responsive_holder
 from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app import library as project_library
 from control_vision.app import widgets
@@ -459,7 +460,7 @@ PAGE_SENTENCES = {
 # Below this window width the sidebar goes compact (48px, icons and tooltips only).
 SIDEBAR_COMPACT_BELOW = 1100
 # The spec's minimum window (docs/DESIGN.md "Minimum window").
-MINIMUM_WINDOW = (1100, 700)
+MINIMUM_WINDOW = (800, 600)
 # The setup checklist beside the match preview on the Processing queue.
 SETUP_WIDTH = 296
 # Results pages that stay unavailable until a video is processed. Match results stays open: it says what is
@@ -604,7 +605,7 @@ class MainWindow(FluentWindow):
         self.steps_scroll.setWidget(steps_page); self.steps_scroll.setFrameShape(QFrame.Shape.NoFrame)
         self.steps_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
         self.setup_card = VisionCard(title="Set up")
-        self.setup_card.setFixedWidth(SETUP_WIDTH)
+        self.setup_card.setMinimumWidth(SETUP_WIDTH)
         self.setup_card.body.setContentsMargins(16, 12, 8, 12)
         self.setup_card.body.addWidget(self.steps_scroll)
 
@@ -629,12 +630,16 @@ class MainWindow(FluentWindow):
         root = QWidget(); root.setObjectName("Page"); layout = QVBoxLayout(root)
         layout.setContentsMargins(0, 0, 0, 0); layout.setSpacing(12)
         layout.addWidget(self.queue, 2); self._queue_page_layout = layout
-        lower = QHBoxLayout(); lower.setSpacing(12)
-        lower.addWidget(self.setup_card)
-        lower.addWidget(self.preview_card, 1)
-        layout.addLayout(lower, 3)
-        self.queue_actions = QWidget(); queue_actions = QHBoxLayout(self.queue_actions)
-        queue_actions.setContentsMargins(0, 0, 0, 0); queue_actions.setSpacing(8)
+        # The setup checklist beside the preview (a fixed 296px column); on a narrow window the preview moves under
+        # the checklist and both take the full width (docs/DESIGN.md "Responsive").
+        self.preview_card.setMinimumWidth(480)
+        self.setup_card.setMinimumHeight(360)
+        self.queue_lower = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
+        self.queue_lower.add(self.setup_card, row_width=SETUP_WIDTH)
+        self.queue_lower.add(self.preview_card, 1)
+        layout.addWidget(responsive_holder(self.queue_lower), 3)
+        queue_actions = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
+        self.queue_actions = responsive_holder(queue_actions)
         for button in (self.cancel_btn, self.add_videos_btn, self.process_btn):
             queue_actions.addWidget(button)
 
@@ -732,9 +737,10 @@ class MainWindow(FluentWindow):
         self.confirm_btn.setToolTip("Confirm the selected event (C)")
         self.reject_btn = make_button("Re&ject", "danger", icon=VisionIcon.X)
         self.reject_btn.setToolTip("Reject the selected event (X)")
-        review_box = VisionCard(title="Review selected event"); review_grid = QGridLayout()
-        review_box.body.addLayout(review_grid)
-        review_grid.setHorizontalSpacing(12); review_grid.setVerticalSpacing(4)
+        # The fields wrap onto a second line on a narrow window; the buttons stay together (docs/DESIGN.md
+        # "Responsive").
+        review_box = VisionCard(title="Review selected event"); review_grid = FlowLayout(spacing=12)
+        review_box.body.addWidget(responsive_holder(review_grid))
         for column, (text, widget, name) in enumerate((
                 ("&Event type", self.review_type, "Event type"),
                 ("Attributed &robot", self.review_robot, "Attributed robot"),
@@ -742,12 +748,14 @@ class MainWindow(FluentWindow):
                 ("Points &go to", self.review_alliance, "Alliance receiving the points"),
                 ("Con&fidence", self.review_confidence, "Confidence"))):
             label = QLabel(text); label.setBuddy(widget); widget.setAccessibleName(name)
-            review_grid.addWidget(label, 0, column); review_grid.addWidget(widget, 1, column)
-        review_grid.setColumnStretch(0, 3); review_grid.setColumnStretch(1, 3)
-        review_buttons = QHBoxLayout(); review_buttons.addWidget(self.reject_btn); review_buttons.addWidget(self.confirm_btn)
-        review_grid.addLayout(review_buttons, 1, 5)
+            field = QVBoxLayout(); field.setSpacing(4); field.addWidget(label); field.addWidget(widget)
+            review_grid.addWidget(responsive_holder(field))
+        review_buttons = QHBoxLayout(); review_buttons.setSpacing(8)
+        review_buttons.addWidget(self.reject_btn); review_buttons.addWidget(self.confirm_btn)
+        buttons_box = QVBoxLayout(); buttons_box.setSpacing(4); buttons_box.addStretch(1); buttons_box.addLayout(review_buttons)
+        review_grid.addWidget(responsive_holder(buttons_box))
         self.review_rule_hint = _label("Scoring is awarded to an alliance under the manual; select robot attribution and point recipient separately.", tone="info", wrap=True)
-        review_grid.addWidget(self.review_rule_hint, 2, 0, 1, 6)
+        review_box.body.addWidget(self.review_rule_hint)
         review_layout.addWidget(review_box)
         # The gate (UI skill rule 4): a match can't be scored until its review queue is empty, and the page says so.
         self.review_gate = Callout("", "pending", icon=VisionIcon.LOCK)
@@ -1070,23 +1078,37 @@ class MainWindow(FluentWindow):
         content_layout.setSpacing(0)
         # The wash (overview pages) under everything else on the page area; the header and the page sit in a column
         # that stops at the readable width on overview and form pages (ui/page.py), and spans the window elsewhere.
+        self._page_policies: dict[int, QSizePolicy] = {}
         self.wash = WashLayer(content)
         self.page_column = QWidget(); self.page_column.setObjectName("PageColumn")
         self.page_column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Expanding)
         column = QVBoxLayout(self.page_column); column.setContentsMargins(0, 0, 0, 0); column.setSpacing(12)
         self.page_title = QLabel(""); self.page_title.setObjectName("PageTitle")
         self.page_context = QLabel(""); self.page_context.setObjectName("PageContext")
-        text = QVBoxLayout(); text.setSpacing(2); text.addWidget(self.page_title); text.addWidget(self.page_context)
+        self.page_context.setWordWrap(True)
+        text_box = QWidget(); text_box.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
+        text = QVBoxLayout(text_box); text.setContentsMargins(0, 0, 0, 0); text.setSpacing(2)
+        text.addWidget(self.page_title); text.addWidget(self.page_context)
         # The page's own actions sit on the right of the header, bottom-aligned with the sentence; primary rightmost.
-        header = QHBoxLayout(); header.setSpacing(12)
-        header.addLayout(text, 1)
+        # On a narrow window they move under the sentence instead of squeezing it (docs/DESIGN.md "Responsive").
+        self.page_header = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignBottom, stack_spacing=8)
+        self.page_header.add(text_box, 1)
         self.page_actions = {QUEUE_TAB: self.queue_actions, RESULTS_TAB: self.results_page.actions,
                              ANALYZE_TAB: self.analyze_page.actions, RECORD_TAB: self.record_page.actions}
         for actions in self.page_actions.values():
-            header.addWidget(actions, 0, Qt.AlignmentFlag.AlignBottom)
+            self.page_header.add(actions)
             actions.hide()
-        column.addLayout(header)
-        column.addWidget(self.tabs, 1)
+        column.addWidget(responsive_holder(self.page_header))
+        # The pages scroll down, never sideways: a page taller than a small window scrolls as a whole, and every
+        # page fits the width of the smallest window.
+        self.page_scroll = QScrollArea(); self.page_scroll.setObjectName("PageScroll")
+        self.page_scroll.setWidgetResizable(True)
+        self.page_scroll.setFrameShape(QFrame.Shape.NoFrame)
+        self.page_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        self.page_scroll.viewport().setAutoFillBackground(False)
+        self.page_scroll.setStyleSheet("QScrollArea#PageScroll { background: transparent; border: none; }")
+        self.page_scroll.setWidget(self.tabs)
+        column.addWidget(self.page_scroll, 1)
         row = QHBoxLayout(); row.setContentsMargins(0, 0, 0, 0); row.setSpacing(0)
         row.addWidget(self.page_column, 1)
         row.addStretch(0)
@@ -1176,10 +1198,19 @@ class MainWindow(FluentWindow):
         self.settings_btn.setToolTip("Settings (Ctrl+,)")
         self.settings_btn.setAccessibleName("Settings")
         self.settings_btn.clicked.connect(self.open_settings)
-        for widget in (self.top_model, self.top_scout, self.settings_btn):
+        # On a narrow window the search field gives way to this button, which opens the Projects search.
+        self.search_btn = VisionIconButton(VisionIcon.SEARCH)
+        self.search_btn.setToolTip("Search projects (Ctrl+K)")
+        self.search_btn.setAccessibleName("Search projects")
+        self.search_btn.clicked.connect(self.focus_search)
+        for widget in (self.top_model, self.top_scout, self.settings_btn, self.search_btn):
             widget.installEventFilter(ToolTipFilter(widget, tokens.DURATION_MS["tooltip"], ToolTipPosition.BOTTOM))
-        for widget in (self.status_progress, self.top_model, self.top_scout, self.top_search, self.settings_btn):
+        for widget in (self.status_progress, self.top_model, self.top_scout, self.top_search, self.search_btn,
+                       self.settings_btn):
             bar.add_right(widget)
+        # The breadcrumb hides its leading parts behind "…" rather than pushing the right side over.
+        self.breadcrumb.setMinimumWidth(96)
+        bar.set_collapsible(self.top_search, self.search_btn, [self.top_model, self.top_scout])
 
     def _refresh_account_pill(self):
         """The title bar's account pill follows the account: "Local only", "Signing in..." or the username."""
@@ -1264,6 +1295,12 @@ class MainWindow(FluentWindow):
         self._toast = toast(self, text, tone)
 
     def focus_search(self):
+        if self.top_search.isHidden():
+            # A narrow window has no room for the field: the Projects page's own search takes its place.
+            self._go_to_tab(PROJECTS_TAB)
+            self.projects_page.search.setFocus(Qt.FocusReason.ShortcutFocusReason)
+            self.projects_page.search.selectAll()
+            return
         self.top_search.setFocus(Qt.FocusReason.ShortcutFocusReason)
         self.top_search.selectAll()
 
@@ -1355,6 +1392,10 @@ class MainWindow(FluentWindow):
         super().keyPressEvent(event)
 
     def open_settings(self):
+        # 780 x 720, or less on a small screen: the dialog never opens taller or wider than the screen has room for.
+        screen = self.screen().availableGeometry() if self.screen() is not None else None
+        if screen is not None and not self.settings_dialog.isVisible():
+            self.settings_dialog.resize(min(780, screen.width() - 32), min(720, screen.height() - 32))
         self.settings_dialog.show()
         self.settings_dialog.raise_()
         self.settings_dialog.activateWindow()
@@ -1705,6 +1746,18 @@ class MainWindow(FluentWindow):
         self._washed_page = page if wash else None
         self.wash.set_active(wash)
         self.page_column.setMaximumWidth(page_traits.READABLE_WIDTH if page_traits.is_readable(page) else 16777215)
+        # The page stack's minimum is the shown page's, not the largest hidden page's: QStackedLayout leaves out
+        # pages whose size policy is Ignored (docs/DESIGN.md "Responsive").
+        ignored = QSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Ignored)
+        for i in range(self.tabs.count()):
+            other = self.tabs.widget(i)
+            if other is page:
+                policy = self._page_policies.pop(id(other), None)
+                if policy is not None:
+                    other.setSizePolicy(policy)
+            elif id(other) not in self._page_policies:
+                self._page_policies[id(other)] = other.sizePolicy()
+                other.setSizePolicy(ignored)
 
     def _sync_nav(self):
         """Mirror tab availability and the current tab in the sidebar."""

@@ -7,10 +7,11 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit, QSplitter,
+    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
+from control_vision.ui.responsive import FlowLayout, ReflowLayout, holder
 from control_vision.app import widgets
 from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app.media import FileCheck, FileChecker, SUPPORTED_TEXT, format_clock
@@ -103,28 +104,34 @@ class ImportPage(QWidget):
         body.setSpacing(12)
         outer.addWidget(self.body, 1)
 
+        # The words on the left and the controls on the right; on a narrow window the controls move under the
+        # words and wrap (docs/DESIGN.md "Responsive").
         drop = widgets.card()
-        drop_layout = QHBoxLayout(drop)
+        drop_layout = ReflowLayout(drop, spacing=12, stack_spacing=8)
         drop_layout.setContentsMargins(16, 12, 16, 12)
         hint = QVBoxLayout()
         hint.addWidget(widgets.label("Drop videos here, or Browse", role="section"))
         hint.addWidget(widgets.label(f"{SUPPORTED_TEXT}. Videos stay where they are; the project stores their paths.",
-                                     role="muted"))
-        drop_layout.addLayout(hint, 1)
+                                     role="muted", wrap=True))
+        hint_box = holder(hint)
+        hint_box.setMinimumWidth(240)
+        drop_layout.add(hint_box, 1)
         self.browse_btn = widgets.button("Browse…", on_click=self.browse)
-        drop_layout.addWidget(self.browse_btn)
         self.youtube = QLineEdit(); self.youtube.setPlaceholderText("Or paste a YouTube link")
         self.youtube.setAccessibleName("YouTube link"); self.youtube.setFixedWidth(260)
-        drop_layout.addWidget(self.youtube)
-        drop_layout.addWidget(widgets.button("Check link", on_click=self.check_link))
+        controls = FlowLayout(spacing=8)
+        for control in (self.browse_btn, self.youtube, widgets.button("Check link", on_click=self.check_link)):
+            controls.addWidget(control)
+        drop_layout.add(holder(controls), whole=True)
         body.addWidget(drop)
         self.youtube_status = widgets.callout("")
         self.youtube_status.hide()
         body.addWidget(self.youtube_status)
 
-        split = QSplitter(Qt.Orientation.Horizontal)
-        split.setChildrenCollapsible(False)
+        # The import list beside its preview; the preview moves under the list on a narrow window.
+        split = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
         left = QWidget(); left_layout = QVBoxLayout(left); left_layout.setContentsMargins(0, 0, 0, 0)
+        left.setMinimumWidth(360)
         left_layout.addWidget(widgets.section_label("To import"))
         self.table = DropTable(len(QUEUE_COLUMNS))
         self.table.setHorizontalHeaderLabels(QUEUE_COLUMNS)
@@ -132,21 +139,23 @@ class ImportPage(QWidget):
         self.table.files_dropped.connect(self.add_paths)
         self.table.itemSelectionChanged.connect(self._selection_changed)
         left_layout.addWidget(self.table, 1)
-        self.queue_empty = widgets.label("Nothing to import yet. Drop files above or press Browse.", role="muted")
+        self.queue_empty = widgets.label("Nothing to import yet. Drop files above or press Browse.", role="muted",
+                                         wrap=True)
         left_layout.addWidget(self.queue_empty)
-        actions = QHBoxLayout()
+        actions = ReflowLayout(spacing=8, stack_spacing=8)
         self.remove_btn = widgets.button("Remove selected", on_click=self.remove_selected)
         self.holdout_btn = widgets.button("Mark as holdout", on_click=self.toggle_holdout)
         self.anyway_btn = widgets.button("Import anyway", on_click=self.import_anyway)
         self.count = widgets.label("", role="muted")
         self.import_btn = widgets.button("Import", "primary", on_click=self.import_ready)
+        side = FlowLayout(spacing=8)
         for control in (self.remove_btn, self.holdout_btn, self.anyway_btn):
-            actions.addWidget(control)
-        actions.addStretch(1)
-        actions.addWidget(self.count)
-        actions.addWidget(self.import_btn)
-        left_layout.addLayout(actions)
-        split.addWidget(left)
+            side.addWidget(control)
+        actions.add(holder(side), 1)
+        main = QHBoxLayout(); main.setSpacing(8); main.addWidget(self.count); main.addWidget(self.import_btn)
+        actions.add(holder(main), whole=True)
+        left_layout.addWidget(holder(actions))
+        split.add(left, 3)
 
         preview = widgets.card()
         preview.setMinimumWidth(300)
@@ -159,9 +168,8 @@ class ImportPage(QWidget):
         self.preview_info = widgets.label("", role="muted", wrap=True)
         preview_layout.addWidget(self.preview_info)
         preview_layout.addStretch(1)
-        split.addWidget(preview)
-        split.setStretchFactor(0, 3)
-        body.addWidget(split, 3)
+        split.add(preview, 1, row_width=300)
+        body.addWidget(holder(split), 3)
 
         body.addWidget(widgets.section_label("In this project"))
         self.project_table = QTableWidget(0, len(PROJECT_COLUMNS))
@@ -188,15 +196,15 @@ class ImportPage(QWidget):
             queue_header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.table.setColumnWidth(column, width)
         self.table.setIconSize(QPixmap(64, 36).size())
+        self.project_table.setMinimumHeight(150)  # a short window scrolls the page rather than squash the table
         body.addWidget(self.project_table, 2)
-        project_actions = QHBoxLayout()
+        project_actions = FlowLayout(spacing=8)
         self.calibrate_btn = widgets.button("Calibrate…", on_click=lambda: self._emit_project(self.open_calibrate))
         self.identity_btn = widgets.button("Assign robots…", on_click=lambda: self._emit_project(self.open_identity))
         self.split_btn = widgets.button("Split this stream…", on_click=self._split_selected)
         for control in (self.calibrate_btn, self.identity_btn, self.split_btn):
             project_actions.addWidget(control)
-        project_actions.addStretch(1)
-        body.addLayout(project_actions)
+        body.addWidget(holder(project_actions))
         self.set_project(None, None)
 
     # ----- project -----

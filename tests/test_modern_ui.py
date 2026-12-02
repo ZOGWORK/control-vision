@@ -208,18 +208,16 @@ class ShellWindowTests(unittest.TestCase):
 
     def test_minimum_window_width_fits_every_panel(self):
         # Fixed and minimum widths only, so the check does not depend on installed fonts.
-        from PySide6.QtWidgets import QScrollArea, QSplitter
+        from PySide6.QtWidgets import QSplitter
         from control_vision.app import main_window as mw
         window = self.window
-        # The window's minimum is wide enough for the expanded sidebar, which goes compact only below 1100px.
-        self.assertGreaterEqual(window.minimumWidth(), mw.SIDEBAR_COMPACT_BELOW)
-        sidebar = window.navigationInterface.panel.expandWidth
-        steps = window.setup_card  # the setup checklist beside the preview has a fixed width
-        self.assertEqual(steps.minimumWidth(), steps.maximumWidth())
+        # The 800px minimum is below 1100, where the sidebar goes compact (48px); docs/DESIGN.md "Responsive".
+        self.assertLess(window.minimumWidth(), mw.SIDEBAR_COMPACT_BELOW)
+        content = window.minimumWidth() - 48 - 2 * 24
         splitter = next(s for s in window.findChildren(QSplitter) if s.indexOf(window.canvas) >= 0)
-        needed = (sidebar + 2 * 24 + steps.minimumWidth() + 16 + window.canvas.minimumWidth()
-                  + splitter.handleWidth() + window.field_map.minimumWidth())
-        self.assertLessEqual(needed, window.minimumWidth())
+        preview = window.canvas.minimumWidth() + splitter.handleWidth() + window.field_map.minimumWidth() + 2 * 16
+        # At the minimum the setup checklist and the preview stack, each at the full width.
+        self.assertLessEqual(max(mw.SETUP_WIDTH, preview), content)
         self.assertLessEqual(window.minimumWidth(), window.width())
 
     def test_navigation_to_a_disabled_tab_is_refused(self):
@@ -552,8 +550,7 @@ class FluentShellTests(unittest.TestCase):
         self.assertEqual(window._toast.duration, -1)  # errors stay until dismissed
 
     def test_sidebar_goes_compact_below_1100px(self):
-        # Today's pages keep the window at least 1296px wide (DESIGN.md "Minimum window"), so the window itself
-        # can't get below 1100 yet: hand the sidebar the resize it would see.
+        # Hand the sidebar the resize it would see below 1100px (the window itself can go down to 800).
         from PySide6.QtCore import QSize
         from PySide6.QtGui import QResizeEvent
         from PySide6.QtTest import QTest
