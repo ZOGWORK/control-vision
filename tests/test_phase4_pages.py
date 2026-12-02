@@ -452,7 +452,7 @@ class WindowTests(ProjectFixture):
         self.assertEqual(window.cancel_btn.variant(), "plain")
         window._go_to_tab(mw.HOME_TAB)
         self.assertTrue(window.queue_actions.isHidden())
-        layout = window.tabs.parentWidget().layout()
+        layout = window.page_column.parentWidget().layout()  # the page area around the brand pass column
         self.assertEqual(layout.contentsMargins().bottom(), 32)
 
     def test_main_window_builds_no_bare_qpushbuttons(self):
