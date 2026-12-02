@@ -38,6 +38,7 @@ from control_vision.scout.exports import export_scout_json, export_stats_csv, ma
 from control_vision.storage.database import ProjectDatabase
 from control_vision.game.scoreboard import classify_match_time
 from control_vision.app import theme
+from control_vision.ui import theme as ui_theme
 from control_vision.app import library as project_library
 from control_vision.app import widgets
 from control_vision.app.pages.home import HomePage
@@ -465,7 +466,9 @@ class MainWindow(QMainWindow):
         self._project_name = None
         self._step_widgets: dict[str, tuple[QLabel, QLabel]] = {}
         self._theme_mode = theme.saved_mode()
-        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode)
+        self._text_size = theme.saved_text_size()
+        self._motion = theme.saved_motion()
+        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode, self._text_size, self._motion)
         self.library = project_library.ProjectLibrary()
         self.model_store = project_library.ModelStore()
         self._wizard_names: set[str] = set()
@@ -735,12 +738,27 @@ class MainWindow(QMainWindow):
         settings_outer.addWidget(tracking_box)
         appearance_box = QGroupBox("Appearance"); appearance_layout = QFormLayout(appearance_box)
         self.theme_combo = QComboBox()
-        for label_text, mode in (("Match Windows", "system"), ("Light", "light"), ("Dark", "dark")):
+        for label_text, mode in (("Light", "light"), ("Dim", "dim"), ("Dark", "dark"), ("System", "system")):
             self.theme_combo.addItem(label_text, mode)
         self.theme_combo.setCurrentIndex(max(0, self.theme_combo.findData(self._theme_mode)))
         self.theme_combo.setAccessibleName("Theme")
         theme_label = QLabel("&Theme"); theme_label.setBuddy(self.theme_combo)
         appearance_layout.addRow(theme_label, self.theme_combo)
+        self.text_size_combo = QComboBox()
+        for label_text, size in (("Small", "s"), ("Medium", "m"), ("Large", "l"), ("Extra large", "xl")):
+            self.text_size_combo.addItem(label_text, size)
+        self.text_size_combo.setCurrentIndex(max(0, self.text_size_combo.findData(self._text_size)))
+        self.text_size_combo.setAccessibleName("Text size")
+        text_size_label = QLabel("Te&xt size"); text_size_label.setBuddy(self.text_size_combo)
+        appearance_layout.addRow(text_size_label, self.text_size_combo)
+        self.motion_combo = QComboBox()
+        for label_text, motion in (("System", "system"), ("Reduce", "reduce"), ("Full", "full")):
+            self.motion_combo.addItem(label_text, motion)
+        self.motion_combo.setCurrentIndex(max(0, self.motion_combo.findData(self._motion)))
+        self.motion_combo.setAccessibleName("Motion")
+        self.motion_combo.setToolTip("System follows Windows' \"Show animations\" setting.")
+        motion_label = QLabel("&Motion"); motion_label.setBuddy(self.motion_combo)
+        appearance_layout.addRow(motion_label, self.motion_combo)
         appearance_layout.addRow(_label("Saved for this computer, not with the project.", role="muted"))
         settings_outer.addWidget(appearance_box)
         scout_box = QGroupBox("Scout"); scout_layout = QVBoxLayout(scout_box)
@@ -880,6 +898,8 @@ class MainWindow(QMainWindow):
         self.reid_browse_btn.clicked.connect(self.browse_reid)
         self.ffmpeg_browse_btn.clicked.connect(self.browse_ffmpeg)
         self.theme_combo.currentIndexChanged.connect(self.theme_changed)
+        self.text_size_combo.currentIndexChanged.connect(self.text_size_changed)
+        self.motion_combo.currentIndexChanged.connect(self.motion_changed)
         try:
             QApplication.instance().styleHints().colorSchemeChanged.connect(self._system_scheme_changed)
         except AttributeError:  # Qt older than 6.5 has no colour-scheme hint.
@@ -920,13 +940,13 @@ class MainWindow(QMainWindow):
         self._nav_labels: dict[int, str] = {}
         self._nav_tooltips: dict[int, str] = {}
         self._review_pending = 0
-        section_font = QFont(self.font()); section_font.setPointSizeF(max(7.5, section_font.pointSizeF() - 1)); section_font.setBold(True)
+        self._nav_sections: list[QListWidgetItem] = []  # sentence-case group headers in the label role
         shortcut_number = 0
         self._nav_shortcuts: dict[int, str] = {}
         for key, text in NAV_ENTRIES:
-            item = QListWidgetItem(text.upper() if key == "section" else text)
+            item = QListWidgetItem(text)
             if key == "section":
-                item.setFlags(Qt.ItemFlag.NoItemFlags); item.setFont(section_font)
+                item.setFlags(Qt.ItemFlag.NoItemFlags); item.setFont(ui_theme.label()); self._nav_sections.append(item)
                 item.setSizeHint(QSize(0, 30))
             else:
                 item.setData(Qt.ItemDataRole.UserRole, key)
@@ -1347,7 +1367,7 @@ class MainWindow(QMainWindow):
         item.setText(f"Review queue  ({flagged})" if flagged else "Review queue")
         self._review_pending = flagged
         item.setToolTip(self._nav_tooltip(3))
-        item.setForeground(QColor(self._tokens.pending_fg) if flagged else QColor(self._tokens.text))
+        item.setForeground(QColor(self._tokens.review_text) if flagged else QColor(self._tokens.text))
 
     def theme_changed(self, *_):
         mode = self.theme_combo.currentData()
@@ -1356,12 +1376,26 @@ class MainWindow(QMainWindow):
         self._theme_mode = mode
         self._apply_theme()
 
+    def text_size_changed(self, *_):
+        size = self.text_size_combo.currentData()
+        if size not in theme.TEXT_SIZES: return
+        theme.save_text_size(size)
+        self._text_size = size
+        self._apply_theme()
+
+    def motion_changed(self, *_):
+        motion = self.motion_combo.currentData()
+        if motion not in theme.MOTION_MODES: return
+        theme.save_motion(motion)
+        self._motion = motion
+        self._apply_theme()
+
     def _system_scheme_changed(self, *_):
         if self._theme_mode == "system":
             self._apply_theme()
 
     def _apply_theme(self):
-        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode)
+        self._tokens = theme.apply_theme(QApplication.instance(), self._theme_mode, self._text_size, self._motion)
         for table in (self.review_table, self.scoring_table):
             for row in range(table.rowCount()):
                 item = table.item(row, 0)
@@ -1369,6 +1403,8 @@ class MainWindow(QMainWindow):
                     self._paint_event_row(table, row, item.data(EVENT_STATUS_ROLE), item.data(EVENT_CONFIDENCE_ROLE))
         flagged = sum(1 for event in self.events if event["status"] == "flagged")
         self._set_review_badge(flagged)
+        for item in self._nav_sections:
+            item.setFont(ui_theme.label())
 
     def _paint_event_row(self, table: QTableWidget, row: int, status, confidence):
         """Tint a review or timeline row so pending and low-confidence events stand out."""

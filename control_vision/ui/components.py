@@ -19,7 +19,7 @@ PADDING = 16
 
 
 class VisionPrimaryButton(PrimaryPushButton):
-    """Volt fill, black text: the one main action of a page or card."""
+    """The one main action of a page or card. Phase 3 of docs/DESIGN.md restyles it to the ink fill."""
 
 
 class VisionSecondaryButton(PushButton):
@@ -27,7 +27,7 @@ class VisionSecondaryButton(PushButton):
 
 
 class VisionDestructiveButton(PrimaryPushButton):
-    """Red fill for delete / discard; always with words that say what is lost."""
+    """Delete / discard; always with words that say what is lost. Phase 3 makes it transparent with danger text."""
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)

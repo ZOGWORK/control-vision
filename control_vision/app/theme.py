@@ -1,81 +1,46 @@
-"""Control-family design tokens for the desktop app.
+"""The desktop app's theme: the Control Scout v8 palette from ``control_vision.ui.tokens`` (docs/DESIGN.md).
 
-Dark graphite with a volt-yellow accent, as in the Control Vision UI report:
-volt marks the primary action, the active page and the active model; amber
-marks anything that needs review or has low confidence; green is confirmed or
-done; red and blue are the alliances (red also fills destructive buttons).
-Colour is never the only signal, so status helpers also return text and icons.
+Near-black graphite in four surface steps, three text steps, one slate-blue accent that marks progress, the
+current page and keyboard focus and is never a fill. Amber marks anything that needs review, green is confirmed
+or done, red and blue are the alliances and nothing else. Colour is never the only signal, so status helpers also
+return text.
 
-One set of tokens per theme drives both the Qt palette (so native controls
-such as check boxes follow the theme) and a generated stylesheet. Dark is the
-default; light stays available in Settings. Nothing here touches analysis or
-scoring; it only decides how things look.
+``DARK``, ``DIM`` and ``LIGHT`` are the token palettes themselves; this module holds no colour of its own. One
+palette drives both the Qt palette (so native controls such as check boxes follow the theme) and a generated
+stylesheet, and the same palette is handed to qfluentwidgets (``control_vision.ui.theme.apply``). The theme, the
+text size and the motion preference are saved per computer. Nothing here touches analysis or scoring; it only
+decides how things look.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+import sys
 
 from PySide6.QtCore import QSettings, Qt
-from PySide6.QtGui import QColor, QFont, QPalette
+from PySide6.QtGui import QColor, QPalette
 from PySide6.QtWidgets import QApplication, QWidget
 
-THEME_MODES = ("system", "light", "dark")
-DEFAULT_MODE = "dark"
+from control_vision.ui import theme as ui_theme
+from control_vision.ui import tokens
+from control_vision.ui.theme import ink, selection, solid, tint
+from control_vision.ui.tokens import Palette as Tokens
+
+THEME_MODES = ("system", "light", "dim", "dark")
+DEFAULT_MODE = tokens.DEFAULT_THEME
+TEXT_SIZES = tuple(tokens.TEXT_SIZES)            # "s", "m", "l", "xl"
+DEFAULT_TEXT_SIZE = tokens.DEFAULT_TEXT_SIZE
+MOTION_MODES = ("system", "reduce", "full")
+DEFAULT_MOTION = "system"
 SETTINGS_ORG = "ZOGWORK"
 SETTINGS_APP = "Control Vision"
 SETTINGS_KEY = "appearance/theme"
+TEXT_SIZE_KEY = "appearance/text_size"
+MOTION_KEY = "appearance/motion"
 TONES = ("info", "pending", "success", "danger")
 BADGES = ("accent", "pending", "success", "danger", "muted", "red", "blue")
 
-
-@dataclass(frozen=True)
-class Tokens:
-    name: str
-    window: str          # app background, graphite
-    surface: str         # panels, cards, tables, inputs: one step lighter
-    surface_alt: str     # table stripes, headers, hover fill
-    sidebar: str
-    canvas: str          # video and frame canvases: pure black
-    border: str          # visible 1px border on panels and buttons
-    text: str
-    text_muted: str
-    accent: str          # volt fill: primary buttons, progress, active page bar
-    accent_hover: str
-    on_accent: str       # text drawn on the accent fill (black)
-    accent_text: str     # accent used as text or a thin line on the page background
-    selection: str       # selected row / nav item background
-    pending_fg: str      # amber: needs review, low confidence, warning
-    pending_bg: str
-    pending_border: str
-    success_fg: str      # green: confirmed, passed, done
-    success_bg: str
-    danger_fg: str       # red text for errors, always with an icon and words
-    danger_bg: str
-    danger_fill: str     # destructive button fill
-    info_bg: str
-    red: str             # red alliance only
-    blue: str            # blue alliance only
-
-
-DARK = Tokens(
-    name="dark", window="#111214", surface="#1A1C20", surface_alt="#24272D", sidebar="#0C0D0F",
-    canvas="#000000", border="#3A3E46", text="#FFFFFF", text_muted="#B6BBC4",
-    accent="#DFFF1A", accent_hover="#ECFF6B", on_accent="#0B0B0B", accent_text="#DFFF1A",
-    selection="#2D3311",
-    pending_fg="#FFB547", pending_bg="#3A2A0C", pending_border="#A86E12",
-    success_fg="#4ADE80", success_bg="#0F2F1B", danger_fg="#FF7A7A", danger_bg="#3A1416",
-    danger_fill="#DC2626", info_bg="#24272D", red="#EF4444", blue="#3B82F6",
-)
-
-LIGHT = Tokens(
-    name="light", window="#F3F4F6", surface="#FFFFFF", surface_alt="#E9ECF0", sidebar="#FFFFFF",
-    canvas="#000000", border="#C4CAD3", text="#111214", text_muted="#4A5160",
-    accent="#DFFF1A", accent_hover="#C9E80A", on_accent="#0B0B0B", accent_text="#556300",
-    selection="#F1FFC0",
-    pending_fg="#8F5200", pending_bg="#FFF0D1", pending_border="#E0A030",
-    success_fg="#15803D", success_bg="#DCFCE7", danger_fg="#B91C1C", danger_bg="#FDE2E2",
-    danger_fill="#DC2626", info_bg="#E9ECF0", red="#DC2626", blue="#2563EB",
-)
+DARK = tokens.DARK
+DIM = tokens.DIM
+LIGHT = tokens.LIGHT
 
 
 def system_prefers_dark(app: QApplication | None = None) -> bool:
@@ -89,179 +54,262 @@ def system_prefers_dark(app: QApplication | None = None) -> bool:
 
 
 def resolve_tokens(mode: str, app: QApplication | None = None) -> Tokens:
-    """Tokens for "light", "dark" or "system" (unknown modes follow the system)."""
-    if mode == "light":
-        return LIGHT
-    if mode == "dark":
-        return DARK
+    """The palette for "light", "dim", "dark" or "system" (unknown modes follow the system: Dark or Light)."""
+    if mode in tokens.PALETTES:
+        return tokens.PALETTES[mode]
     return DARK if system_prefers_dark(app) else LIGHT
 
 
+def _saved(key: str, default: str, allowed: tuple[str, ...]) -> str:
+    value = QSettings(SETTINGS_ORG, SETTINGS_APP).value(key, default)
+    return value if value in allowed else default
+
+
+def _save(key: str, value: str, allowed: tuple[str, ...], what: str) -> None:
+    if value not in allowed:
+        raise ValueError(f"Unknown {what}: {value}")
+    QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(key, value)
+
+
 def saved_mode() -> str:
-    value = QSettings(SETTINGS_ORG, SETTINGS_APP).value(SETTINGS_KEY, DEFAULT_MODE)
-    return value if value in THEME_MODES else DEFAULT_MODE
+    return _saved(SETTINGS_KEY, DEFAULT_MODE, THEME_MODES)
 
 
 def save_mode(mode: str) -> None:
-    if mode not in THEME_MODES:
-        raise ValueError(f"Unknown theme mode: {mode}")
-    QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(SETTINGS_KEY, mode)
+    _save(SETTINGS_KEY, mode, THEME_MODES, "theme mode")
+
+
+def saved_text_size() -> str:
+    return _saved(TEXT_SIZE_KEY, DEFAULT_TEXT_SIZE, TEXT_SIZES)
+
+
+def save_text_size(size: str) -> None:
+    _save(TEXT_SIZE_KEY, size, TEXT_SIZES, "text size")
+
+
+def saved_motion() -> str:
+    return _saved(MOTION_KEY, DEFAULT_MOTION, MOTION_MODES)
+
+
+def save_motion(mode: str) -> None:
+    _save(MOTION_KEY, mode, MOTION_MODES, "motion setting")
+
+
+def system_reduces_motion() -> bool:
+    """True when the OS asks for less motion: Windows' "Show animations" off, or macOS "Reduce motion" on."""
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            enabled = ctypes.c_int(1)
+            spi_getclientareaanimation = 0x1042
+            if ctypes.windll.user32.SystemParametersInfoW(spi_getclientareaanimation, 0, ctypes.byref(enabled), 0):
+                return not enabled.value
+        except (AttributeError, OSError):
+            return False
+        return False
+    if sys.platform == "darwin":
+        try:
+            from AppKit import NSWorkspace  # pyobjc, optional
+            return bool(NSWorkspace.sharedWorkspace().accessibilityDisplayShouldReduceMotion())
+        except Exception:  # noqa: BLE001 - no pyobjc, or an old macOS: assume full motion
+            return False
+    return False
+
+
+def reduces_motion(mode: str) -> bool:
+    """Whether ambient and decorative motion is off for a motion setting ("system", "reduce", "full")."""
+    if mode == "reduce":
+        return True
+    if mode == "full":
+        return False
+    return system_reduces_motion()
 
 
 def build_palette(t: Tokens) -> QPalette:
+    """The Qt palette for ``t``. rgba tokens become solid ink mixes, because QColor does not parse rgba()."""
     palette = QPalette()
     roles = {
-        QPalette.ColorRole.Window: t.window, QPalette.ColorRole.WindowText: t.text,
-        QPalette.ColorRole.Base: t.surface, QPalette.ColorRole.AlternateBase: t.surface_alt,
-        QPalette.ColorRole.Text: t.text, QPalette.ColorRole.Button: t.surface,
-        QPalette.ColorRole.ButtonText: t.text, QPalette.ColorRole.Highlight: t.accent,
-        QPalette.ColorRole.HighlightedText: t.on_accent, QPalette.ColorRole.ToolTipBase: t.surface,
-        QPalette.ColorRole.ToolTipText: t.text, QPalette.ColorRole.PlaceholderText: t.text_muted,
-        QPalette.ColorRole.Link: t.accent_text, QPalette.ColorRole.Mid: t.border,
+        QPalette.ColorRole.Window: t.bg, QPalette.ColorRole.WindowText: t.text,
+        QPalette.ColorRole.Base: t.surface_3, QPalette.ColorRole.AlternateBase: t.surface_1,
+        QPalette.ColorRole.Text: t.text, QPalette.ColorRole.Button: t.surface_3,
+        QPalette.ColorRole.ButtonText: t.text, QPalette.ColorRole.Highlight: selection(t),
+        QPalette.ColorRole.HighlightedText: t.text, QPalette.ColorRole.ToolTipBase: t.surface_2,
+        QPalette.ColorRole.ToolTipText: t.text, QPalette.ColorRole.PlaceholderText: t.text_faint,
+        QPalette.ColorRole.Link: t.accent, QPalette.ColorRole.LinkVisited: t.accent,
+        QPalette.ColorRole.Mid: solid(t, t.line), QPalette.ColorRole.BrightText: t.text,
     }
     for role, colour in roles.items():
         palette.setColor(role, QColor(colour))
     for role in (QPalette.ColorRole.Text, QPalette.ColorRole.WindowText, QPalette.ColorRole.ButtonText):
-        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(t.text_muted))
+        palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(t.text_faint))
     return palette
 
 
-def build_stylesheet(t: Tokens) -> str:
+def build_stylesheet(t: Tokens, scale: float = 1.0) -> str:
+    """The app stylesheet for palette ``t`` at text size ``scale``. Every colour is a token or a mix of one."""
+    def px(size: float) -> str:
+        return f"{max(1, round(size * scale))}px"
+
+    T = tokens.TYPE
+    ui, display, mono = tokens.FONT_UI, tokens.FONT_DISPLAY, tokens.FONT_MONO
+    hover, press, selected = ink(t, 0.06), ink(t, 0.10), ink(t, 0.08)
+    nav_hover = ink(t, 0.05)
+    focus = tokens.rgba(t.accent, 0.6)
+    line, line_strong = t.line, t.line_strong
+    review_tint, success_tint, danger_tint = tint(t, t.review), tint(t, t.success), tint(t, t.danger)
     return f"""
-QMainWindow, QDialog {{ background: {t.window}; }}
+QMainWindow, QDialog {{ background: {t.bg}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
-QScrollBar::handle {{ background: {t.border}; border-radius: 4px; min-height: 24px; min-width: 24px; }}
-QScrollBar::handle:hover {{ background: {t.text_muted}; }}
+QScrollBar::handle {{ background: {t.scrollbar}; border-radius: 4px; min-height: 24px; min-width: 24px; }}
+QScrollBar::handle:hover {{ background: {t.scrollbar_hover}; }}
 QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QWidget {{ color: {t.text}; }}
-QWidget#Page, QScrollArea#PageScroll, QScrollArea#PageScroll > QWidget > QWidget {{ background: {t.window}; }}
-QToolTip {{ background: {t.surface}; color: {t.text}; border: 1px solid {t.border}; padding: 4px 6px; }}
+QWidget#Page, QScrollArea#PageScroll, QScrollArea#PageScroll > QWidget > QWidget {{ background: {t.bg}; }}
+QToolTip {{ background: {t.surface_2}; color: {t.text}; border: 1px solid {line_strong}; border-radius: 6px;
+    padding: 4px 8px; font-size: {px(T['small'].size)}; }}
 
-/* Global shell: sidebar, top bar, section tabs */
-QFrame#Sidebar {{ background: {t.sidebar}; border: none; border-right: 1px solid {t.border}; }}
-QLabel#AppName {{ font-size: 17px; font-weight: 700; padding: 2px 4px; }}
-QLabel#AppTagline {{ color: {t.text_muted}; padding: 0 4px; font-size: 12px; }}
+/* Global shell: sidebar, top bar, section tabs. The sidebar and top bar sit one step lighter than the page. */
+QFrame#Sidebar {{ background: {t.surface_1}; border: none; border-right: 1px solid {line}; }}
+QLabel#AppName {{ font-family: "{display}"; font-size: {px(T['wordmark'].size)}; font-weight: 700;
+    letter-spacing: {T['wordmark'].tracking}px; padding: 2px 4px; }}
+QLabel#AppTagline {{ color: {t.text_faint}; padding: 0 4px; font-size: {px(T['small'].size)}; }}
 QListWidget#Nav {{ background: transparent; border: none; outline: none; }}
-QListWidget#Nav::item {{ padding: 8px 10px; margin: 1px 0; border-radius: 4px; border-left: 3px solid transparent; }}
-QListWidget#Nav::item:hover {{ background: {t.surface_alt}; }}
-QListWidget#Nav::item:selected {{ background: {t.selection}; color: {t.accent_text}; border-left: 3px solid {t.accent}; font-weight: 700; }}
-QListWidget#Nav::item:disabled {{ color: {t.text_muted}; }}
-QFrame#TopBar {{ background: {t.sidebar}; border: none; border-bottom: 1px solid {t.border}; }}
-QLabel#TopProject {{ font-size: 15px; font-weight: 700; }}
-QLabel#TopMatch {{ color: {t.text_muted}; font-size: 13px; }}
-QFrame#SubNav {{ background: transparent; border: none; border-bottom: 1px solid {t.border}; }}
+QListWidget#Nav::item {{ padding: 6px 8px 6px 7px; margin: 1px 0; border-radius: 6px; border-left: 3px solid transparent;
+    color: {t.text_muted}; }}
+QListWidget#Nav::item:hover {{ background: {nav_hover}; color: {t.text}; }}
+QListWidget#Nav::item:selected {{ background: {selected}; color: {t.text}; border-left: 3px solid {t.accent}; font-weight: 500; }}
+QListWidget#Nav::item:disabled {{ color: {t.text_faint}; }}
+QListWidget#Nav[focusVisible="true"] {{ border: 1px solid {focus}; border-radius: 6px; }}
+QFrame#TopBar {{ background: {t.surface_1}; border: none; border-bottom: 1px solid {line}; }}
+QLabel#TopProject {{ font-size: {px(T['title'].size)}; font-weight: 600; }}
+QLabel#TopMatch {{ color: {t.text_muted}; font-size: {px(T['body'].size)}; }}
+QFrame#SubNav {{ background: transparent; border: none; border-bottom: 1px solid {line}; }}
 QPushButton[subnav="true"] {{ background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0;
-    padding: 8px 12px; color: {t.text_muted}; font-weight: 600; }}
-QPushButton[subnav="true"]:hover {{ color: {t.text}; border-bottom: 2px solid {t.border}; background: transparent; }}
-QPushButton[subnav="true"]:checked {{ color: {t.accent_text}; border-bottom: 2px solid {t.accent}; }}
-QPushButton[subnav="true"]:focus {{ border-bottom: 2px solid {t.accent_text}; }}
+    padding: 8px 12px; color: {t.text_muted}; font-weight: 500; }}
+QPushButton[subnav="true"]:hover {{ color: {t.text}; background: transparent; }}
+QPushButton[subnav="true"]:checked {{ color: {t.text}; border-bottom: 2px solid {t.accent}; }}
+QPushButton[subnav="true"][focusVisible="true"] {{ border: none; border-bottom: 2px solid {focus}; padding: 8px 12px; }}
 
 /* Page header */
-QLabel#PageTitle {{ font-size: 24px; font-weight: 700; }}
+QLabel#PageTitle {{ font-size: {px(T['page_title'].size)}; font-weight: 600; letter-spacing: {T['page_title'].tracking}px; }}
 QLabel#PageContext {{ color: {t.text_muted}; }}
 
-/* Text roles */
-QLabel[role="headline"] {{ font-size: 26px; font-weight: 700; }}
-QLabel[role="title"] {{ font-size: 20px; font-weight: 700; }}
-QLabel[role="section"] {{ font-size: 16px; font-weight: 700; }}
-QLabel[role="label"] {{ font-size: 11px; font-weight: 700; color: {t.text_muted}; letter-spacing: 1px; }}
+/* Text roles. Sentence case, weights 400/500/600 only; numbers use Space Grotesk with tabular figures. */
+QLabel[role="headline"] {{ font-size: {px(T['page_title'].size)}; font-weight: 600; letter-spacing: {T['page_title'].tracking}px; }}
+QLabel[role="title"] {{ font-size: {px(T['title'].size)}; font-weight: 600; }}
+QLabel[role="section"] {{ font-size: {px(T['body'].size)}; font-weight: 600; }}
+QLabel[role="label"] {{ font-size: {px(T['label'].size)}; font-weight: 500; color: {t.text_faint}; }}
 QLabel[role="muted"] {{ color: {t.text_muted}; }}
-QLabel[role="stat"] {{ font-size: 28px; font-weight: 700; }}
-QLabel[role="step-number"] {{ background: {t.surface_alt}; color: {t.text_muted}; border-radius: 11px;
-    min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px; font-weight: 700; qproperty-alignment: AlignCenter; }}
-QLabel[role="step-number"][state="done"] {{ background: {t.success_bg}; color: {t.success_fg}; }}
-QLabel[role="step-number"][state="current"] {{ background: {t.accent}; color: {t.on_accent}; }}
-QLabel[role="step-number"][state="running"] {{ background: {t.accent}; color: {t.on_accent}; }}
-QLabel[role="step-number"][state="failed"] {{ background: {t.danger_bg}; color: {t.danger_fg}; }}
+QLabel[role="stat"] {{ font-family: "{display}"; font-size: {px(T['kpi'].size)}; font-weight: 600; }}
+QLabel[role="code"] {{ font-family: "{mono}"; font-size: {px(T['code'].size)}; }}
+QLabel[role="step-number"] {{ background: {selected}; color: {t.text_muted}; border-radius: 11px;
+    min-width: 22px; max-width: 22px; min-height: 22px; max-height: 22px; font-weight: 600; qproperty-alignment: AlignCenter; }}
+QLabel[role="step-number"][state="done"] {{ background: {success_tint}; color: {t.success_text}; }}
+QLabel[role="step-number"][state="current"] {{ background: {t.accent}; color: {t.accent_ink}; }}
+QLabel[role="step-number"][state="running"] {{ background: {t.accent}; color: {t.accent_ink}; }}
+QLabel[role="step-number"][state="failed"] {{ background: {danger_tint}; color: {t.danger_text}; }}
 QLabel[role="step-state"] {{ color: {t.text_muted}; }}
-QLabel[role="step-state"][state="done"] {{ color: {t.success_fg}; }}
-QLabel[role="step-state"][state="failed"] {{ color: {t.danger_fg}; }}
+QLabel[role="step-state"][state="done"] {{ color: {t.success_text}; }}
+QLabel[role="step-state"][state="failed"] {{ color: {t.danger_text}; }}
 
-/* Status callouts. "pending" (amber) marks anything a reviewer still has to check. */
-QLabel[tone="info"] {{ background: {t.info_bg}; border: 1px solid {t.border}; border-radius: 6px; padding: 8px 10px; }}
-QLabel[tone="pending"] {{ background: {t.pending_bg}; color: {t.pending_fg}; border: 1px solid {t.pending_border};
-    border-radius: 6px; padding: 8px 10px; font-weight: 600; }}
-QLabel[tone="success"] {{ background: {t.success_bg}; color: {t.success_fg}; border-radius: 6px; padding: 8px 10px; font-weight: 600; }}
-QLabel[tone="danger"] {{ background: {t.danger_bg}; color: {t.danger_fg}; border-radius: 6px; padding: 8px 10px; font-weight: 600; }}
+/* Status callouts: a tint, a word and (where the page adds one) an icon; no coloured edge. "info" is neutral:
+   there is no info colour. "pending" (amber) marks anything a reviewer still has to check. */
+QLabel[tone="info"] {{ background: {t.surface_2}; border: 1px solid {line}; border-radius: 6px; padding: 8px 10px; }}
+QLabel[tone="pending"] {{ background: {review_tint}; color: {t.review_text}; border: none; border-radius: 6px;
+    padding: 8px 10px; font-weight: 500; }}
+QLabel[tone="success"] {{ background: {success_tint}; color: {t.success_text}; border-radius: 6px; padding: 8px 10px; font-weight: 500; }}
+QLabel[tone="danger"] {{ background: {danger_tint}; color: {t.danger_text}; border-radius: 6px; padding: 8px 10px; font-weight: 500; }}
 
-/* Badges: words plus colour, never colour alone */
-QLabel[badge] {{ border-radius: 4px; padding: 2px 8px; font-size: 12px; font-weight: 700; border: 1px solid {t.border}; }}
-QLabel[badge="accent"] {{ background: {t.accent}; color: {t.on_accent}; border-color: {t.accent}; }}
-QLabel[badge="pending"] {{ background: {t.pending_bg}; color: {t.pending_fg}; border-color: {t.pending_border}; }}
-QLabel[badge="success"] {{ background: {t.success_bg}; color: {t.success_fg}; border-color: {t.success_fg}; }}
-QLabel[badge="danger"] {{ background: {t.danger_bg}; color: {t.danger_fg}; border-color: {t.danger_fg}; }}
-QLabel[badge="muted"] {{ background: {t.surface_alt}; color: {t.text_muted}; }}
-QLabel[badge="red"] {{ background: {t.red}; color: #FFFFFF; border-color: {t.red}; }}
-QLabel[badge="blue"] {{ background: {t.blue}; color: #FFFFFF; border-color: {t.blue}; }}
+/* Badges: words plus colour, never colour alone, and never an accent fill. */
+QLabel[badge] {{ border-radius: 10px; padding: 2px 8px; font-size: {px(T['label'].size)}; font-weight: 500;
+    border: 1px solid {line_strong}; background: transparent; color: {t.text_muted}; }}
+QLabel[badge="accent"] {{ color: {t.text}; }}
+QLabel[badge="pending"] {{ background: {review_tint}; color: {t.review_text}; border-color: {review_tint}; }}
+QLabel[badge="success"] {{ background: {success_tint}; color: {t.success_text}; border-color: {success_tint}; }}
+QLabel[badge="danger"] {{ background: {danger_tint}; color: {t.danger_text}; border-color: {danger_tint}; }}
+QLabel[badge="muted"] {{ color: {t.text_muted}; }}
+QLabel[badge="red"] {{ background: {tint(t, t.red)}; color: {t.red_text}; border-color: {tint(t, t.red)}; }}
+QLabel[badge="blue"] {{ background: {tint(t, t.blue)}; color: {t.blue_text}; border-color: {tint(t, t.blue)}; }}
 
-/* Cards, panels and group boxes */
-QFrame[card="true"] {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 8px; }}
+/* Cards, panels and group boxes: surface_1, a hairline, 12px radius, no shadow, no lift. */
+QFrame[card="true"] {{ background: {t.surface_1}; border: 1px solid {line}; border-radius: 12px; }}
 QFrame[card="true"] QLabel {{ background: transparent; }}
-QFrame[card="true"][interactive="true"]:hover {{ border: 1px solid {t.text_muted}; background: {t.surface_alt}; }}
-QFrame[card="true"][selected="true"] {{ border: 2px solid {t.accent}; }}
+QFrame[card="true"][interactive="true"]:hover {{ border: 1px solid {line_strong}; background: {ink(t, 0.03)}; }}
+QFrame[card="true"][selected="true"] {{ border: 1px solid {t.accent}; }}
 QFrame[card="true"][alliance="red"] {{ border: 2px solid {t.red}; }}
 QFrame[card="true"][alliance="blue"] {{ border: 2px solid {t.blue}; }}
-QFrame[card="true"][state="absent"] {{ border: 1px dashed {t.border}; background: {t.window}; }}
-/* Repeated after the alliance borders so a selected card always shows the volt outline. */
-QFrame[card="true"][selected="true"] {{ border: 2px solid {t.accent}; }}
-QLabel#Thumbnail {{ background: {t.canvas}; color: #FFFFFF; border-radius: 6px; font-weight: 700; }}
-QGroupBox {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 8px;
-    margin-top: 22px; padding: 12px 12px 10px 12px; font-weight: 700; }}
+QFrame[card="true"][state="absent"] {{ border: 1px dashed {line_strong}; background: {t.bg}; }}
+/* Repeated after the alliance borders so a selected card always shows the accent outline. */
+QFrame[card="true"][selected="true"] {{ border: 1px solid {t.accent}; }}
+QLabel#Thumbnail {{ background: {t.canvas}; color: {tokens.DARK.text}; border-radius: 6px; font-weight: 600; }}
+QGroupBox {{ background: {t.surface_1}; border: 1px solid {line}; border-radius: 12px;
+    margin-top: 22px; padding: 12px 12px 10px 12px; font-weight: 600; }}
 QGroupBox::title {{ subcontrol-origin: margin; subcontrol-position: top left; left: 4px; top: 2px; padding: 0 4px; }}
 QGroupBox QLabel, QGroupBox QCheckBox {{ font-weight: normal; }}
 
-/* Buttons: every button has a border or a fill, and a visible hover. */
-QPushButton, QToolButton {{ background: {t.surface}; color: {t.text}; border: 1px solid {t.border}; border-radius: 4px;
-    padding: 6px 14px; min-height: 18px; }}
-QPushButton:hover, QToolButton:hover {{ background: {t.surface_alt}; border-color: {t.text_muted}; }}
-QPushButton:pressed, QToolButton:pressed {{ background: {t.selection}; }}
-QPushButton:focus, QToolButton:focus {{ border: 2px solid {t.accent_text}; }}
-QPushButton:disabled, QToolButton:disabled {{ color: {t.text_muted}; background: {t.surface_alt}; border: 1px dashed {t.border}; }}
-QPushButton[variant="primary"] {{ background: {t.accent}; color: {t.on_accent}; border: 1px solid {t.accent}; font-weight: 700; }}
-QPushButton[variant="primary"]:hover {{ background: {t.accent_hover}; border-color: {t.accent_hover}; }}
-QPushButton[variant="primary"]:focus {{ border: 2px solid {t.text}; }}
-QPushButton[variant="primary"]:disabled {{ background: {t.surface_alt}; color: {t.text_muted}; border: 1px dashed {t.border}; font-weight: normal; }}
-QPushButton[variant="danger"] {{ background: {t.danger_fill}; color: #FFFFFF; border: 1px solid {t.danger_fill}; font-weight: 700; }}
-QPushButton[variant="danger"]:hover {{ background: {t.danger_fg}; border-color: {t.danger_fg}; color: #000000; }}
-QPushButton[variant="danger-outline"] {{ color: {t.danger_fg}; border: 1px solid {t.danger_fg}; background: transparent; }}
-QPushButton[variant="danger-outline"]:hover {{ background: {t.danger_bg}; }}
-QPushButton[variant="success"] {{ background: {t.success_fg}; color: #000000; border: 1px solid {t.success_fg}; font-weight: 700; }}
-QPushButton[variant="success"]:hover {{ background: {t.success_bg}; color: {t.success_fg}; }}
-QPushButton[variant="link"] {{ background: transparent; border: 1px solid transparent; color: {t.accent_text}; text-decoration: underline; padding: 2px 4px; }}
-QPushButton[variant="link"]:hover {{ border: 1px solid {t.border}; }}
-QPushButton[alliance="red"]:checked {{ background: {t.red}; color: #FFFFFF; border-color: {t.red}; font-weight: 700; }}
-QPushButton[alliance="blue"]:checked {{ background: {t.blue}; color: #FFFFFF; border-color: {t.blue}; font-weight: 700; }}
+/* Buttons. Outline by default; primary is an ink fill with an ink edge (never the accent); danger is
+   transparent with danger text. Hover and press are a colour step only. The focus ring is keyboard-only. */
+QPushButton, QToolButton {{ background: transparent; color: {t.text}; border: 1px solid {line_strong}; border-radius: 6px;
+    padding: 6px 14px; min-height: 18px; font-weight: 500; }}
+QPushButton:hover, QToolButton:hover {{ background: {hover}; }}
+QPushButton:pressed, QToolButton:pressed, QToolButton:checked {{ background: {press}; }}
+QPushButton[focusVisible="true"], QToolButton[focusVisible="true"] {{ border: 2px solid {focus}; padding: 5px 13px; }}
+QPushButton:disabled, QToolButton:disabled {{ color: {t.text_faint}; background: transparent; border: 1px solid {line}; }}
+QPushButton[variant="primary"] {{ background: {ink(t, 0.10)}; border: 1px solid {tokens.rgba(t.ink, 0.12)}; font-weight: 600; }}
+QPushButton[variant="primary"]:hover {{ background: {ink(t, 0.14)}; }}
+QPushButton[variant="primary"]:pressed {{ background: {ink(t, 0.18)}; }}
+QPushButton[variant="primary"][focusVisible="true"] {{ border: 2px solid {focus}; padding: 5px 13px; }}
+QPushButton[variant="primary"]:disabled {{ background: transparent; color: {t.text_faint}; border: 1px solid {line}; font-weight: 500; }}
+QPushButton[variant="danger"] {{ background: transparent; color: {t.danger_text}; border: 1px solid transparent; }}
+QPushButton[variant="danger"]:hover {{ background: {tint(t, t.danger, 0.10)}; }}
+QPushButton[variant="danger"]:pressed {{ background: {danger_tint}; }}
+QPushButton[variant="danger-outline"] {{ color: {t.danger_text}; border: 1px solid {line_strong}; background: transparent; }}
+QPushButton[variant="danger-outline"]:hover {{ background: {tint(t, t.danger, 0.10)}; }}
+QPushButton[variant="danger"][focusVisible="true"], QPushButton[variant="danger-outline"][focusVisible="true"] {{
+    border: 2px solid {focus}; padding: 5px 13px; }}
+QPushButton[variant="danger"]:disabled, QPushButton[variant="danger-outline"]:disabled {{ color: {t.text_faint}; background: transparent; }}
+QPushButton[variant="success"] {{ background: {success_tint}; color: {t.success_text}; border: 1px solid {success_tint}; }}
+QPushButton[variant="success"]:hover {{ background: {tint(t, t.success, 0.20)}; }}
+QPushButton[variant="link"] {{ background: transparent; border: 1px solid transparent; color: {t.accent}; text-decoration: underline; padding: 2px 4px; }}
+QPushButton[variant="link"]:hover {{ color: {t.accent_hover}; background: transparent; }}
+QPushButton[alliance="red"]:checked {{ background: {tint(t, t.red)}; color: {t.red_text}; border-color: {t.red}; font-weight: 600; }}
+QPushButton[alliance="blue"]:checked {{ background: {tint(t, t.blue)}; color: {t.blue_text}; border-color: {t.blue}; font-weight: 600; }}
 
-/* Inputs. Combo and spin boxes keep the Fusion frame and arrows, drawn from the palette. */
-QLineEdit, QPlainTextEdit, QTextEdit, QDateEdit {{ background: {t.surface}; border: 1px solid {t.border}; border-radius: 4px;
-    padding: 5px 8px; min-height: 20px; selection-background-color: {t.accent}; selection-color: {t.on_accent}; }}
-QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QDateEdit:focus {{ border: 2px solid {t.accent_text}; }}
-QLineEdit:disabled {{ color: {t.text_muted}; background: {t.surface_alt}; }}
+/* Inputs: surface_3, a strong hairline, a 1px accent edge on focus. Combo and spin boxes keep the Fusion frame
+   and arrows, drawn from the palette (Base and Button are surface_3). */
+QLineEdit, QPlainTextEdit, QTextEdit, QDateEdit {{ background: {t.surface_3}; border: 1px solid {line_strong}; border-radius: 6px;
+    padding: 5px 10px; min-height: 20px; selection-background-color: {t.accent}; selection-color: {t.accent_ink}; }}
+QLineEdit:focus, QPlainTextEdit:focus, QTextEdit:focus, QDateEdit:focus {{ border: 1px solid {t.accent}; }}
+QLineEdit[focusVisible="true"], QPlainTextEdit[focusVisible="true"], QTextEdit[focusVisible="true"],
+QDateEdit[focusVisible="true"] {{ border: 2px solid {focus}; padding: 4px 9px; }}
+QLineEdit:disabled, QPlainTextEdit:disabled {{ color: {t.text_faint}; background: {t.surface_1}; }}
 QComboBox, QSpinBox, QDoubleSpinBox {{ min-height: 24px; }}
-QComboBox QAbstractItemView {{ background: {t.surface}; border: 1px solid {t.border}; selection-background-color: {t.selection};
+QComboBox QAbstractItemView {{ background: {t.surface_2}; border: 1px solid {line_strong}; selection-background-color: {selected};
     selection-color: {t.text}; outline: none; }}
 
-/* Tables and lists */
-QTableWidget, QTableView, QListWidget, QTextBrowser {{ background: {t.surface}; alternate-background-color: {t.surface_alt};
-    border: 1px solid {t.border}; border-radius: 8px; gridline-color: {t.border};
-    selection-background-color: {t.selection}; selection-color: {t.text}; outline: none; }}
+/* Tables and lists: surface_1, hairlines, no zebra stripes, the selected row in accent_soft. */
+QTableWidget, QTableView, QListWidget, QTextBrowser {{ background: {t.surface_1}; alternate-background-color: {t.surface_1};
+    border: 1px solid {line}; border-radius: 12px; gridline-color: {solid(t, line)};
+    selection-background-color: {selection(t)}; selection-color: {t.text}; outline: none; }}
+QTableWidget[focusVisible="true"], QTableView[focusVisible="true"], QListWidget[focusVisible="true"] {{ border: 1px solid {focus}; }}
 QTableWidget::item, QTableView::item, QListWidget::item {{ padding: 4px 6px; }}
-QListWidget::item:selected {{ background: {t.selection}; color: {t.text}; }}
+QListWidget::item:selected {{ background: {selection(t)}; color: {t.text}; }}
 QHeaderView {{ background: transparent; }}
-QHeaderView::section {{ background: {t.surface_alt}; color: {t.text_muted}; border: none; border-bottom: 1px solid {t.border};
-    padding: 7px 8px; font-weight: 700; }}
-QTableCornerButton::section {{ background: {t.surface_alt}; border: none; }}
+QHeaderView::section {{ background: {t.surface_1}; color: {t.text_faint}; border: none; border-bottom: 1px solid {line};
+    padding: 7px 12px; font-size: {px(T['label'].size)}; font-weight: 500; }}
+QTableCornerButton::section {{ background: {t.surface_1}; border: none; }}
 
-/* Progress and seek bar */
-QProgressBar {{ background: {t.surface_alt}; border: 1px solid {t.border}; border-radius: 4px; max-height: 10px; text-align: center; color: transparent; }}
+/* Progress and seek bar: an ink track, the accent fill. The number is never drawn inside the bar. */
+QProgressBar {{ background: {selected}; border: none; border-radius: 3px; max-height: 6px; min-height: 6px;
+    text-align: center; color: transparent; }}
 QProgressBar::chunk {{ background: {t.accent}; border-radius: 3px; }}
-QSlider::groove:horizontal {{ height: 6px; background: {t.surface_alt}; border: 1px solid {t.border}; border-radius: 3px; }}
-QSlider::sub-page:horizontal {{ background: {t.accent}; border-radius: 3px; }}
-QSlider::handle:horizontal {{ background: {t.surface}; border: 2px solid {t.accent}; width: 14px; height: 14px; margin: -6px 0; border-radius: 8px; }}
+QSlider::groove:horizontal {{ height: 4px; background: {selected}; border: none; border-radius: 2px; }}
+QSlider::sub-page:horizontal {{ background: {t.accent}; border-radius: 2px; }}
+QSlider::handle:horizontal {{ background: {t.surface_1}; border: 2px solid {t.accent}; width: 12px; height: 12px; margin: -6px 0; border-radius: 8px; }}
 
-QStatusBar {{ background: {t.sidebar}; border-top: 1px solid {t.border}; color: {t.text_muted}; }}
+QStatusBar {{ background: {t.surface_1}; border-top: 1px solid {line}; color: {t.text_muted}; }}
 QStatusBar QLabel {{ color: {t.text_muted}; padding: 0 6px; }}
 QStatusBar QLabel[tone="danger"] {{ padding: 1px 8px; }}
 QScrollArea {{ border: none; }}
@@ -269,17 +317,30 @@ QSplitter::handle {{ background: transparent; }}
 """
 
 
-def apply_theme(app: QApplication, mode: str = "system") -> Tokens:
-    """Style the whole application for ``mode`` and return the tokens used."""
-    tokens = resolve_tokens(mode, app)
+def apply_theme(app: QApplication, mode: str = "system", text_size: str | None = None,
+                motion: str | None = None) -> Tokens:
+    """Style the whole application for ``mode`` at ``text_size`` and return the palette used.
+
+    Registers the bundled fonts, sets the body font, the Qt palette (``Window`` is ``bg``) and the generated
+    stylesheet, points qfluentwidgets at the same palette and installs the keyboard-only focus filter. ``text_size``
+    and ``motion`` default to the saved settings."""
+    palette = resolve_tokens(mode, app)
+    text_size = text_size if text_size in TEXT_SIZES else saved_text_size()
+    motion = motion if motion in MOTION_MODES else saved_motion()
+    scale = tokens.TEXT_SIZES[text_size]
+    ui_theme.register_fonts()
+    ui_theme.set_text_scale(scale)
     app.setStyle("Fusion")
-    font = QFont("Segoe UI")
-    font.setPointSizeF(10)
-    app.setFont(font)
-    app.setPalette(build_palette(tokens))
-    app.setStyleSheet(build_stylesheet(tokens))
-    app.setProperty("control_vision_theme", tokens.name)
-    return tokens
+    app.setFont(ui_theme.body(scale))
+    app.setPalette(build_palette(palette))
+    app.setStyleSheet(build_stylesheet(palette, scale))
+    ui_theme.apply(palette)
+    ui_theme.install_focus_filter(app)
+    app.setProperty("control_vision_theme", palette.name)
+    app.setProperty("control_vision_text_size", text_size)
+    app.setProperty("control_vision_motion", motion)
+    app.setProperty("control_vision_reduce_motion", reduces_motion(motion))
+    return palette
 
 
 def set_tone(widget: QWidget, tone: str | None) -> None:
@@ -327,14 +388,26 @@ def confidence_label(confidence: str) -> str:
     return "⚑ low" if text == "low" else text
 
 
+def review_tint(t: Tokens) -> str:
+    """The needs-review row and callout background: ``review`` at 14% over ``surface_1``."""
+    return tint(t, t.review)
+
+
+def line_colour(t: Tokens, strong: bool = False) -> str:
+    """``line`` (or ``line_strong``) as a solid colour, for QPainter pens."""
+    return solid(t, t.line_strong if strong else t.line)
+
+
 def row_colours(t: Tokens, status: str, confidence: str | None = None) -> tuple[str | None, str | None]:
     """(background, foreground) for a table row; (None, None) keeps the defaults.
 
-    Flagged events and low-confidence rows use the pending tone, which is
+    Flagged events and low-confidence rows use the review tone (an amber tint with amber text), which is
     distinct from the accent; rejected rows are muted.
     """
     if status == "rejected":
         return None, t.text_muted
     if status == "flagged" or confidence == "low":
-        return t.pending_bg, t.pending_fg
+        return review_tint(t), t.review_text
     return None, None
+
+

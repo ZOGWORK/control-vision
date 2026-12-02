@@ -544,6 +544,6 @@ def _tone_brush(tone: str):
     from PySide6.QtGui import QBrush, QColor
     from PySide6.QtWidgets import QApplication
     tokens = theme.resolve_tokens(QApplication.instance().property("control_vision_theme") or theme.DEFAULT_MODE)
-    colour = {"success": tokens.success_fg, "pending": tokens.pending_fg, "danger": tokens.danger_fg,
+    colour = {"success": tokens.success_text, "pending": tokens.review_text, "danger": tokens.danger_text,
               "muted": tokens.text_muted}.get(tone, tokens.text)
     return QBrush(QColor(colour))

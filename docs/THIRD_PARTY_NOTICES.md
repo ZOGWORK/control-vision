@@ -13,6 +13,9 @@ folder. The only model files shipped are RapidOCR's text-recognition models.
 - `LICENSE`: Control Vision, AGPL-3.0.
 - `licenses/GPL-3.0.txt`, `licenses/LGPL-3.0.txt`, `licenses/Apache-2.0.txt`:
   full texts referenced below.
+- `licenses/OFL-1.1-Inter.txt`, `licenses/OFL-1.1-SpaceGrotesk.txt`,
+  `licenses/OFL-1.1-JetBrainsMono.txt`: the SIL Open Font License 1.1, with
+  each font's copyright line, for the bundled fonts below.
 - `licenses/python-packages/INDEX.txt`: every Python distribution PyInstaller
   collected into this build, with its version, declared license and the
   license, notice and third-party files copied from the installed package into
@@ -42,6 +45,16 @@ Versions are pinned in `requirements.txt` at the source commit.
   combinable with Control Vision's AGPL-3.0; the author also sells a commercial license
   (<https://github.com/zhiyiYo/PyQt-Fluent-Widgets>). Its dependencies: **PySideSix-Frameless-Window**
   (LGPL-3.0), **pywin32** (PSF), **darkdetect** (BSD-3-Clause).
+- **Fonts** (`control_vision/assets/fonts/`, unmodified static TrueType instances), all under the
+  SIL Open Font License 1.1:
+  - **Inter** 4.1, Regular, Medium and SemiBold, from the official release
+    (<https://github.com/rsms/inter/releases/tag/v4.1>, `extras/ttf/`); `licenses/OFL-1.1-Inter.txt`.
+  - **Space Grotesk**, SemiBold and Bold, the static instances Google Fonts serves
+    (<https://fonts.google.com/specimen/Space+Grotesk>; source <https://github.com/floriankarsten/space-grotesk>,
+    whose own 2.0.0 release has no static SemiBold); `licenses/OFL-1.1-SpaceGrotesk.txt`.
+  - **JetBrains Mono** 2.304, Regular, from the official release
+    (<https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304>, `fonts/ttf/`);
+    `licenses/OFL-1.1-JetBrainsMono.txt`.
 - **PyTorch and torchvision**: BSD-style licenses. The copied `torch` files
   include PyTorch's `LICENSE` and the licenses of its bundled third-party
   components; the package declares the combined license expression shown in

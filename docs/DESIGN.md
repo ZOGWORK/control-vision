@@ -72,9 +72,10 @@ components:
 
 # Control Vision design system
 
-**Status:** spec, 2026-12-01. Nothing here is built yet. The app still runs the volt theme in
-`control_vision/app/theme.py`; the [implementation plan](#implementation-plan) at the end turns this on in five
-phases. The numbers in this file are the ones in [`control_vision/ui/tokens.py`](../control_vision/ui/tokens.py),
+**Status:** spec, 2026-12-01. Phase 1 (foundations) is built: the palette, fonts, type roles, keyboard focus and
+the appearance settings below drive the app through `control_vision/app/theme.py` and `control_vision/ui/theme.py`
+(offscreen shots in [`docs/design/phase1/`](design/phase1/)). Phases 2 to 5 of the
+[implementation plan](#implementation-plan) at the end are not built yet. The numbers in this file are the ones in [`control_vision/ui/tokens.py`](../control_vision/ui/tokens.py),
 and `tests/test_design_tokens.py` keeps them honest (contrast in every theme, and parity with Control Scout).
 
 **Read this with:** the mockups in [`docs/design/mockups/`](design/mockups/) (open any `.html` in a browser; the
@@ -249,7 +250,8 @@ Volt `#DFFF1A` and its `#2D3311` selection; red-filled destructive buttons; the 
 | **Space Grotesk** (600, 700) | 2 | Wordmark, alliance scores, KPI values, big team numbers | Scout's display face. Its squarer numerals make a score read as a score, apart from the UI text |
 | **JetBrains Mono** (400) | 1 | Match codes (`Q-12`), keyboard hints, log lines, file hashes | Code and measurement only, never decoration |
 
-All three are SIL OFL 1.1. Ship them under `control_vision/assets/fonts/` with their licence texts added to
+All three are SIL OFL 1.1. Space Grotesk's own 2.0.0 release ships static Light, Regular, Medium and Bold only, so
+the static SemiBold (and, to match it, Bold) come from Google Fonts' build of the same family. Ship them under `control_vision/assets/fonts/` with their licence texts added to
 `licenses/` and `docs/THIRD_PARTY_NOTICES.md`, and register them with `QFontDatabase.addApplicationFont` before
 the first window. Use the **static** instances: Qt's variable-font weight axis behaves differently on Windows
 (DirectWrite) and macOS (CoreText). Fallback: `Segoe UI Variable Text`, `Segoe UI`, `SF Pro Text`.
@@ -383,8 +385,9 @@ past the band. Cost target: under 1% CPU on a 2020 laptop while drifting.
 - **Borders:** 1px `line` on cards and between rows; 1px `line_strong` on inputs, outlined buttons and chips.
   No dashed borders except two meanings: an absent thing (an unseeded robot slot, a drop zone) and a predicted
   thing on a canvas (the hive outline, an inferred zone). Disabled is not dashed.
-- **Focus:** keyboard focus only. A 2px ring in `accent` at 60%, 2px outside the control's radius. Qt QSS can't
-  tell keyboard from mouse focus, so an application event filter sets a `focusVisible` property on
+- **Focus:** keyboard focus only. A 2px ring in `accent` at 60%. Web CSS draws it 2px outside the control; QSS
+  has no outline or offset, so in Qt the ring replaces the control's 1px edge and the padding shrinks by 1px to
+  keep the size. Qt QSS can't tell keyboard from mouse focus, so an application event filter sets a `focusVisible` property on
   `FocusIn` with reason `Tab`/`Backtab`/`Shortcut` and clears it on mouse press; QSS draws the ring on
   `[focusVisible="true"]`. Fluent's own widgets get it through `setCustomStyleSheet`.
 - **Video boxes:** 2px stroke in the alliance colour, 2px radius, with a 16px label tab (R1, B2) filled in the

@@ -19,16 +19,16 @@ class ThemeTokenTests(unittest.TestCase):
         from control_vision.app import theme
         cls.theme = theme
 
-    def test_pending_tone_is_distinct_from_the_accent_in_both_themes(self):
-        for tokens in (self.theme.LIGHT, self.theme.DARK):
-            colours = {tokens.accent.lower(), tokens.accent_hover.lower(), tokens.selection.lower()}
-            self.assertNotIn(tokens.pending_bg.lower(), colours)
-            self.assertNotIn(tokens.pending_fg.lower(), colours)
-            self.assertNotEqual(tokens.pending_fg.lower(), tokens.accent_text.lower())
+    def test_pending_tone_is_distinct_from_the_accent_in_every_theme(self):
+        for tokens in (self.theme.LIGHT, self.theme.DIM, self.theme.DARK):
+            colours = {tokens.accent.lower(), tokens.accent_hover.lower(), self.theme.ui_theme.selection(tokens)}
+            self.assertNotIn(self.theme.review_tint(tokens), colours)
+            self.assertNotIn(tokens.review_text.lower(), colours)
+            self.assertNotIn(tokens.review.lower(), colours)
 
     def test_rows_needing_review_use_the_pending_tone(self):
         tokens = self.theme.LIGHT
-        pending = (tokens.pending_bg, tokens.pending_fg)
+        pending = (self.theme.review_tint(tokens), tokens.review_text)
         self.assertEqual(self.theme.row_colours(tokens, "flagged", "high"), pending)
         self.assertEqual(self.theme.row_colours(tokens, "confirmed", "low"), pending)
         self.assertEqual(self.theme.row_colours(tokens, "confirmed", "high"), (None, None))
@@ -45,13 +45,37 @@ class ThemeTokenTests(unittest.TestCase):
 
     def test_modes_resolve_and_the_stylesheet_uses_the_tokens(self):
         self.assertIs(self.theme.resolve_tokens("light"), self.theme.LIGHT)
+        self.assertIs(self.theme.resolve_tokens("dim"), self.theme.DIM)
         self.assertIs(self.theme.resolve_tokens("dark"), self.theme.DARK)
         self.assertIn(self.theme.resolve_tokens("system"), (self.theme.LIGHT, self.theme.DARK))
+        self.assertIn(self.theme.resolve_tokens("neon"), (self.theme.LIGHT, self.theme.DARK))
+        self.assertEqual(self.theme.THEME_MODES, ("system", "light", "dim", "dark"))
         sheet = self.theme.build_stylesheet(self.theme.DARK)
         self.assertIn(self.theme.DARK.accent, sheet)
-        self.assertIn(self.theme.DARK.pending_bg, sheet)
+        self.assertIn(self.theme.review_tint(self.theme.DARK), sheet)
         with self.assertRaises(ValueError):
             self.theme.save_mode("neon")
+
+    def test_every_theme_text_size_and_motion_setting_applies(self):
+        from control_vision.ui import theme as ui_theme
+        for mode in ("light", "dim", "dark"):
+            for size, scale in (("s", 0.9), ("m", 1.0), ("l", 1.1), ("xl", 1.2)):
+                tokens = self.theme.apply_theme(self.app, mode, size, "full")
+                self.assertEqual(tokens.name, mode)
+                self.assertEqual(self.app.property("control_vision_theme"), mode)
+                self.assertEqual(self.app.font().pixelSize(), round(13 * scale))
+                self.assertEqual(self.app.palette().window().color().name(), tokens.bg)
+                self.assertIn(f"QMainWindow, QDialog {{ background: {tokens.bg}; }}", self.app.styleSheet())
+                self.assertIn(f"font-size: {round(20 * scale)}px", self.app.styleSheet())
+                self.assertEqual(ui_theme.ACCENT, tokens.accent)
+        self.theme.apply_theme(self.app, "dark", "m", "reduce")
+        self.assertTrue(self.app.property("control_vision_reduce_motion"))
+        self.theme.apply_theme(self.app, "dark", "m", "full")
+        self.assertFalse(self.app.property("control_vision_reduce_motion"))
+        self.assertIsInstance(self.theme.reduces_motion("system"), bool)
+        for bad in (lambda: self.theme.save_text_size("huge"), lambda: self.theme.save_motion("wobbly")):
+            with self.assertRaises(ValueError):
+                bad()
 
     def test_tones_are_validated(self):
         from PySide6.QtWidgets import QLabel
@@ -194,14 +218,14 @@ class ShellWindowTests(unittest.TestCase):
         status = self.window.review_table.item(0, 7)
         self.assertIn("Needs review", status.text())
         tokens = self.window._tokens
-        self.assertEqual(status.background().color().name().lower(), tokens.pending_bg.lower())
+        self.assertEqual(status.background().color().name().lower(), theme.review_tint(tokens))
         # Switching theme re-tints the rows without rebuilding them.
         with patch.object(theme, "save_mode") as saved:
             other = "dark" if tokens is theme.LIGHT else "light"
             self.window.theme_combo.setCurrentIndex(self.window.theme_combo.findData(other))
         saved.assert_called_once_with(other)
         self.assertEqual(status.background().color().name().lower(),
-                         theme.resolve_tokens(other).pending_bg.lower())
+                         theme.review_tint(theme.resolve_tokens(other)))
         self.assertEqual(self.app.property("control_vision_theme"), other)
 
     def test_review_controls_keep_labels_mnemonics_and_accessible_names(self):

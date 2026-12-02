@@ -18,14 +18,30 @@ class FluentFoundationTests(unittest.TestCase):
         from control_vision.ui import theme
         theme.apply()
 
-    def test_theme_is_dark_with_the_volt_accent_not_fluent_blue(self):
+    def test_theme_is_dark_with_the_slate_accent_not_fluent_blue(self):
         from PySide6.QtGui import QColor
         from qfluentwidgets import isDarkTheme, qconfig, themeColor
-        from control_vision.ui import theme
+        from control_vision.ui import theme, tokens
         self.assertTrue(isDarkTheme())
-        self.assertEqual(qconfig.get(qconfig.themeColor).name().upper(), "#DFFF1A")
-        # On dark, Fluent draws a lighter shade of the accent; it must still be volt (yellow-green), not blue.
-        self.assertLess(abs(themeColor().hslHue() - QColor(theme.VOLT).hslHue()), 6)
+        self.assertEqual(theme.ACCENT, tokens.DARK.accent)
+        self.assertEqual(qconfig.get(qconfig.themeColor).name().upper(), "#A3B6E0")
+        # On dark, Fluent draws a shade of the accent; it must still be the slate, not Fluent's blue #0078D4.
+        self.assertLess(abs(themeColor().hslHue() - QColor(theme.ACCENT).hslHue()), 6)
+        self.assertGreater(abs(themeColor().hslHue() - QColor("#0078D4").hslHue()), 6)
+
+    def test_light_and_dim_follow_the_palette(self):
+        from qfluentwidgets import isDarkTheme, qconfig
+        from control_vision.ui import theme, tokens
+        try:
+            theme.apply(tokens.LIGHT)
+            self.assertFalse(isDarkTheme())
+            self.assertEqual(qconfig.get(qconfig.themeColor).name().lower(), tokens.LIGHT.accent)
+            self.assertEqual(theme.WINDOW, tokens.LIGHT.bg)
+            theme.apply(tokens.DIM)
+            self.assertTrue(isDarkTheme())
+            self.assertEqual(theme.TEXT, tokens.DIM.text)
+        finally:
+            theme.apply()
 
     def test_applying_the_theme_writes_no_config_file(self):
         import tempfile
@@ -74,6 +90,76 @@ class FluentFoundationTests(unittest.TestCase):
         button = card.findChild(components.VisionPrimaryButton)
         button.click()
         self.assertEqual(clicked, [1])
+
+
+class TypeAndFocusTests(unittest.TestCase):
+    def setUp(self):
+        self.app = qt_app()
+
+    def test_bundled_fonts_register_with_their_licences(self):
+        from control_vision.ui import theme
+        families = theme.register_fonts()
+        for family in ("Inter", "Space Grotesk", "JetBrains Mono"):
+            self.assertIn(family, families)
+        for name in theme.FONT_FILES:
+            self.assertTrue((theme.FONT_DIR / name).is_file(), name)
+        for licence in ("OFL-1.1-Inter.txt", "OFL-1.1-SpaceGrotesk.txt", "OFL-1.1-JetBrainsMono.txt"):
+            text = (ROOT / "licenses" / licence).read_text(encoding="utf-8")
+            self.assertIn("SIL Open Font License", text)
+        notices = (ROOT / "docs" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8")
+        for family in ("Inter", "Space Grotesk", "JetBrains Mono"):
+            self.assertIn(family, notices)
+        self.assertIn("assets/fonts", (ROOT / "control_vision.spec").read_text(encoding="utf-8"))
+
+    def test_type_roles_are_fonts_with_tabular_figures_on_numbers(self):
+        from PySide6.QtGui import QFont, QFontMetrics
+        from control_vision.ui import theme, tokens
+        theme.register_fonts()
+        body = theme.body(1.0)
+        self.assertEqual(body.families()[0], "Inter")
+        self.assertEqual(body.pixelSize(), 13)
+        self.assertEqual(body.weight(), QFont.Weight(400))
+        self.assertAlmostEqual(theme.page_title(1.0).letterSpacing(), -0.2, delta=0.02)  # Qt stores 1/64 px
+        self.assertEqual(theme.kpi(1.0).families()[0], "Space Grotesk")
+        self.assertEqual(theme.code(1.0).families()[0], "JetBrains Mono")
+        self.assertEqual(theme.wordmark(1.0).weight(), QFont.Weight(700))
+        self.assertEqual(theme.font("body", tokens.TEXT_SIZES["xl"]).pixelSize(), 16)
+        for role, spec in tokens.TYPE.items():
+            font = theme.font(role, 1.0)
+            self.assertEqual(font.featureValue(QFont.Tag("tnum")) == 1, spec.tabular, role)
+        widths = {QFontMetrics(theme.number(1.0)).horizontalAdvance(digit) for digit in "0123456789"}
+        self.assertEqual(len(widths), 1, "tabular figures: every digit is the same width")
+
+    def test_focus_ring_flag_is_set_by_the_keyboard_only(self):
+        from PySide6.QtCore import QEvent, QPointF, Qt
+        from PySide6.QtGui import QFocusEvent, QMouseEvent
+        from PySide6.QtWidgets import QPushButton
+        from control_vision.ui import theme
+        focus = theme.install_focus_filter(self.app)
+        self.assertIs(theme.install_focus_filter(self.app), focus)
+        button = QPushButton("Process")
+        focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.TabFocusReason))
+        self.assertTrue(button.property("focusVisible"))
+        focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusOut, Qt.FocusReason.TabFocusReason))
+        self.assertFalse(button.property("focusVisible"))
+        focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.MouseFocusReason))
+        self.assertFalse(button.property("focusVisible"))
+        focus.eventFilter(button, QFocusEvent(QEvent.Type.FocusIn, Qt.FocusReason.ShortcutFocusReason))
+        self.assertTrue(button.property("focusVisible"))
+        button.show()
+        button.setFocus(Qt.FocusReason.TabFocusReason)
+        self.app.processEvents()
+        press = QMouseEvent(QEvent.Type.MouseButtonPress, QPointF(2, 2), QPointF(2, 2), Qt.MouseButton.LeftButton,
+                            Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+        focus.eventFilter(button, press)
+        self.assertFalse(button.property("focusVisible"))
+        button.close()
+
+    def test_the_stylesheet_draws_the_ring_only_for_keyboard_focus(self):
+        from control_vision.app import theme
+        sheet = theme.build_stylesheet(theme.DARK)
+        self.assertIn('QPushButton[focusVisible="true"]', sheet)
+        self.assertNotIn("QPushButton:focus", sheet)
 
 
 class UiSkillTests(unittest.TestCase):

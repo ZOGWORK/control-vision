@@ -19,10 +19,11 @@ description: Build Control Vision UI with PySide6-Fluent-Widgets, not hand-rolle
 
 - Main window is `FluentWindow` from `qfluentwidgets`.
 - Navigation is `NavigationInterface`, with `FluentIcon` icons.
-- Theme is dark, set with `qfluentwidgets.setTheme(Theme.DARK)`.
-- Override the Fluent accent to Control volt, see theme.py.
-- Do not use Fluent's default blue accent anywhere.
-- Dark graphite base, volt primary, Red / Blue for alliances, Green for confirmed, Amber for needs review.
+- Colours, type and motion come from `docs/DESIGN.md` and `control_vision/ui/tokens.py` (the Control Scout v8
+  palette in Dark, Dim and Light). Never write a hex in a page file; `tests/test_no_stray_hex.py` enforces it.
+- Override the Fluent accent to the slate accent (`tokens.palette(theme).accent`), see `control_vision/ui/theme.py`.
+- Do not use Fluent's default blue accent anywhere. The accent is never a button, chip or badge fill.
+- Graphite base, an ink-fill primary button, Red / Blue for alliances only, Green for confirmed, Amber for needs review.
 - Buttons must visibly look like buttons: border or fill, hover visible.
 
 ## Rule 3 — Custom widgets only for these

@@ -12,7 +12,9 @@ root = Path(SPECPATH)
 sys.path.insert(0, str(root / "scripts"))
 from bundle_licenses import write_license_bundle  # noqa: E402
 
-datas = collect_data_files("control_vision", includes=["config/*.yaml", "config/*.json"])
+# The bundled UI fonts (Inter, Space Grotesk, JetBrains Mono; SIL OFL 1.1, texts in licenses/) sit next to
+# control_vision/ui, which registers them from control_vision/assets/fonts at start-up.
+datas = collect_data_files("control_vision", includes=["config/*.yaml", "config/*.json", "assets/fonts/*.ttf"])
 # RapidOCR's config.yaml and its three ONNX text models.
 datas += collect_data_files("rapidocr_onnxruntime")
 # Ultralytics reads installed package versions before loading a model.

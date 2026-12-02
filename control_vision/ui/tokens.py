@@ -3,8 +3,8 @@
 This module is the single source of truth described in docs/DESIGN.md. It is pure data (no Qt import), so it can
 be read by the Qt theme, by QPainter-drawn widgets (video, field map, timeline), by tests and by tooling.
 
-Nothing reads it yet: ``control_vision.app.theme`` (volt) is still live. Phase 1 of the implementation plan in
-docs/DESIGN.md switches ``control_vision.ui.theme.apply()`` over to these values.
+``control_vision.app.theme`` (the generated Qt palette and stylesheet) and ``control_vision.ui.theme`` (the Fluent
+theme, the type-role fonts and the keyboard focus filter) read these values; neither holds a colour of its own.
 
 Values come from Control Scout's ``html[data-v8]`` / ``.dim`` / ``.light`` blocks (src/index.css) with a few
 deliberate changes for the desktop, each noted where it happens:
