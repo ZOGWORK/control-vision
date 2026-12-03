@@ -15,6 +15,9 @@ import cv2
 MIN_WIDTH, MIN_HEIGHT, MIN_FPS = 1280, 720, 15.0
 # ffprobe reads only headers; a run this long means it is stuck.
 _FFPROBE_TIMEOUT_S = 30.0
+# Decoding that stops this close to the reported end (fraction of it, at least 1 s) is a frame-count estimate, not
+# a truncated file.
+TRUNCATION_SLACK = 0.03
 
 
 class VideoError(RuntimeError):
@@ -28,13 +31,21 @@ def probe_video(path: Path) -> dict[str, Any]:
     plain sentences. Warnings never block an import. The first frame and a
     frame near the end are decoded so corrupt or truncated files are caught.
     """
+    try:
+        empty = Path(path).stat().st_size == 0
+    except OSError:
+        empty = False
+    if empty:
+        raise VideoError(f"{Path(path).name} is empty (0 bytes). It may not have finished copying or downloading.")
     metadata = _probe_metadata(path)
     return _check_decodable(path, metadata)
 
 
 def quality_warnings(metadata: dict[str, Any]) -> list[str]:
     warnings = []
-    if metadata["width"] < MIN_WIDTH or metadata["height"] < MIN_HEIGHT:
+    # A vertical (phone) video is judged on its long and short sides: 1080x1920 is not below 1280x720.
+    if (max(metadata["width"], metadata["height"]) < MIN_WIDTH
+            or min(metadata["width"], metadata["height"]) < MIN_HEIGHT):
         warnings.append(f"Resolution is {metadata['width']}\u00d7{metadata['height']}; "
                         f"{MIN_WIDTH}\u00d7{MIN_HEIGHT} or higher is recommended.")
     if metadata["fps"] < MIN_FPS:
@@ -66,8 +77,13 @@ def _check_decodable(path: Path, metadata: dict[str, Any]) -> dict[str, Any]:
             if reached is not None and 1 <= reached < tail_frame and _decodes_at(cap, reached - 1):
                 decodable_s = reached / fps
                 result["duration_s"] = decodable_s
-                warnings.append(f"{path.name} may be truncated: video frames stop decoding near {decodable_s:.1f} s "
-                                f"although the file reports {duration:.1f} s.")
+                if duration - decodable_s <= max(1.0, TRUNCATION_SLACK * duration):
+                    # Without ffprobe the frame count is OpenCV's estimate, a few seconds long on some streams
+                    # (a whole 4:08 livestream clip "reported" 4:12): the video is complete, not truncated.
+                    del result["reported_duration_s"], result["truncated"]
+                else:
+                    warnings.append(f"{path.name} may be truncated: video frames stop decoding near "
+                                    f"{decodable_s:.1f} s although the file reports {duration:.1f} s.")
             else:
                 warnings.append(f"{path.name} may be truncated: frames near the end ({duration:.1f} s) "
                                 "could not be decoded.")
@@ -132,7 +148,8 @@ def _probe_metadata(path: Path) -> dict[str, Any]:
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         cap.release()
-        raise VideoError(f"Could not open video file {path.name}. Check that the file is readable and ffprobe is installed.")
+        raise VideoError(f"{path.name} can't be opened as a video. It may be damaged, not finished copying or "
+                         "downloading, or not a video file.")
     try:
         fps = cap.get(cv2.CAP_PROP_FPS)
         frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
