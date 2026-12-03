@@ -3281,7 +3281,7 @@ class MainWindow(FluentWindow):
         self._show_trails() if results_available else self._clear_trails()
         self.refresh_result_tables()
         self._load_analysis()
-        if self.analysis_result and not results_available:
+        if self.analysis_result and not results_available and video["analysis_status"] == "unprocessed":
             self._show_status(f"Loaded {path.name}: its saved analysis is in Results.{warning_note}",
                               "pending" if warning_note else "info")
         elif not results_available:

@@ -212,9 +212,14 @@ def main(argv: list[str]) -> int:
         media, work = Path(argv[1]), Path(argv[2])
         for video in sorted(p for p in media.rglob("*") if p.is_file()):
             slug = video.name.replace(" ", "_")
-            proc = subprocess.run([sys.executable, __file__, "run", str(video), str(work / slug)],
-                                  capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800)
-            line = next((x[9:] for x in proc.stdout.splitlines() if x.startswith("E2E_JSON ")), "{}")
+            try:
+                proc = subprocess.run([sys.executable, __file__, "run", str(video), str(work / slug)],
+                                      capture_output=True, text=True, encoding="utf-8", errors="replace",
+                                      timeout=1800)
+                line = next((x[9:] for x in proc.stdout.splitlines() if x.startswith("E2E_JSON ")),
+                            json.dumps({"video": str(video), "result": "crash", "stderr": proc.stderr[-2000:]}))
+            except subprocess.TimeoutExpired:   # one hung input is a result, not the end of the matrix
+                line = json.dumps({"video": str(video), "result": "hang"})
             (work / f"{slug}.json").write_text(line, encoding="utf-8")
             print(slug, json.loads(line).get("result"), flush=True)
         return 0
