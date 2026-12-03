@@ -49,7 +49,16 @@ def learn_target_zones(shots: list[Shot], width: int, max_zones: int = 2) -> lis
     return zones
 
 
-def classify_shots(shots: list[Shot], zones) -> None:
+TAIL_POINTS = 4  # a flight's last points that decide where it ended (made or missed, which CELL), at every frame
+
+
+def tail_points(stride: int = 1) -> int:
+    """How many of a flight's last points to look at when every `stride`-th frame was analysed: about the same stretch
+    of time as TAIL_POINTS consecutive frames."""
+    return TAIL_POINTS if stride <= 1 else max(2, int(TAIL_POINTS / stride + 0.5))
+
+
+def classify_shots(shots: list[Shot], zones, tail_n: int = TAIL_POINTS) -> None:
     for s in shots:
         if not zones:
             s.outcome = "unknown"
@@ -57,7 +66,7 @@ def classify_shots(shots: list[Shot], zones) -> None:
         hit = any(math.hypot(s.end[0] - x, s.end[1] - y) <= rr for x, y, rr in zones)
         # a flight passing through the zone near its end also counts (ball lost behind the cell frame)
         if not hit:
-            tail = s.path[-4:]
+            tail = s.path[-tail_n:]
             hit = any(math.hypot(p[1] - x, p[2] - y) <= rr for p in tail for x, y, rr in zones)
         s.outcome = "hive" if hit else "miss"
 
@@ -119,10 +128,11 @@ def assign_alliance_by_zone(an: MatchAnalyzer, zones, colours) -> int:
     keeps its alliance (its CELL may be the other colour). Returns how many shots changed alliance."""
     from .engine import _nearest_robot_at
     changed = 0
+    n = tail_points(getattr(an, "stride", 1))
     for s in an.shots:
         best, bd = None, 1e9
         for (x, y, r), c in zip(zones, colours):
-            d = min(math.hypot(p[1] - x, p[2] - y) for p in (s.path[-4:] or [(s.t_end, *s.end[:2])])) / r
+            d = min(math.hypot(p[1] - x, p[2] - y) for p in (s.path[-n:] or [(s.t_end, *s.end[:2])])) / r
             if d < bd:
                 best, bd = c, d
         if best is None or bd > 3.0:
@@ -150,7 +160,7 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
     from .hive import cells_near
     for s in an.shots:
         cells = cells_near(cell_track, s.t_end)
-        tail = s.path[-4:] or [(s.t_end, *s.end[:2])]
+        tail = s.path[-tail_points(getattr(an, "stride", 1)):] or [(s.t_end, *s.end[:2])]
         if not cells:
             continue  # no CELL seen near this time: keep the zone outcome
         both = {c[0] for c in cells} == {"red", "blue"}
@@ -177,7 +187,7 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
 def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: float = 0.0, frame=None,
                  cell_track=None) -> dict:
     zones = learn_target_zones(an.shots, width)
-    classify_shots(an.shots, zones)
+    classify_shots(an.shots, zones, tail_points(getattr(an, "stride", 1)))
     zone_cols = [None] * len(zones)
     if cell_track is not None:  # present, even if empty: classify_by_cells keeps zone results per shot, no zone alliance
         classify_by_cells(an, cell_track)

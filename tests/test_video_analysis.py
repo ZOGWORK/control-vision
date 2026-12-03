@@ -85,6 +85,115 @@ class PipelineTests(TempDir):
         with self.assertRaises(InterruptedError):
             self.run_video(cancelled=lambda: True)
 
+    def test_target_fps_picks_the_frame_step(self):
+        from control_vision.analytics.run import AnalysisOptions, frame_stride
+        self.assertEqual(frame_stride(60.0, AnalysisOptions(target_fps=30)), 2)
+        self.assertEqual(frame_stride(59.94, AnalysisOptions(target_fps=30)), 2)
+        self.assertEqual(frame_stride(50.0, AnalysisOptions(target_fps=30)), 2)
+        self.assertEqual(frame_stride(30.0, AnalysisOptions(target_fps=30)), 1)
+        self.assertEqual(frame_stride(24.0, AnalysisOptions(target_fps=30)), 1)
+        self.assertEqual(frame_stride(60.0, AnalysisOptions(target_fps=15)), 4)
+        self.assertEqual(frame_stride(60.0, AnalysisOptions(stride=3)), 3)   # no target: the stride as given
+        self.assertEqual(frame_stride(60.0, AnalysisOptions()), 1)
+
+    def test_a_60fps_video_at_30_frames_a_second_finds_the_same_shot(self):
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        video = write_video(self.folder / "sixty.mp4", frames=2 * FRAMES, fps=2 * FPS)
+
+        det = StubDetector()   # counts frames it is given: analysed frame k at 60 fps is t = k / 30, as at 30 fps
+        result = analyze_video(video, AnalysisOptions(target_fps=30), detector=det)
+        self.assertEqual(result["stride"], 2)
+        self.assertEqual(result["frames_analysed"], FRAMES)
+        self.assertEqual(len(result["shots"]), 1)
+
+    def test_a_flight_end_covers_the_same_time_at_any_stride(self):
+        from control_vision.analytics.report import TAIL_POINTS, tail_points
+        self.assertEqual(tail_points(1), TAIL_POINTS)   # every frame: as before
+        self.assertEqual(tail_points(2), 2)             # 60 fps at 30 a second: the last 2 points span ~the same time
+        self.assertEqual(tail_points(4), 2)             # never fewer than 2
+
+    def test_frames_shrunk_ahead_give_boxes_in_full_frame_pixels(self):
+        import numpy as np
+        from control_vision.analytics.detect import detect_batch, model_input_size, shrink_for_model
+        self.assertEqual(model_input_size(1920, 1080, 960), (960, 540))
+        self.assertEqual(model_input_size(1280, 720, 960), (960, 540))
+        self.assertEqual(model_input_size(3840, 2160, 960), (960, 540))
+        self.assertEqual(model_input_size(1080, 1920, 960), (540, 960))   # portrait
+        self.assertIsNone(model_input_size(320, 180, 960))                # small enough: as it is
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        small = shrink_for_model(frame, 960)
+        self.assertEqual(small.shape, (540, 960, 3))
+        seen = []
+
+        class Boxes(StubDetector):   # one box at a fixed place in whatever picture it is given
+            def predict(self, frames, **kwargs):
+                seen.extend(f.shape for f in frames)
+                from analysis_fixtures import _Boxes, _Result
+                return [_Result(_Boxes([[96, 54, 192, 108]], [1], [0.9])) for _ in frames]
+        [d] = detect_batch(Boxes(), [(0, 0.0, frame)], small=[small])
+        self.assertEqual(seen, [(540, 960, 3)])
+        self.assertEqual(d.boxes.tolist(), [[192.0, 108.0, 384.0, 216.0]])
+        [d] = detect_batch(Boxes(), [(0, 0.0, frame)])   # not shrunk: the model's boxes as they are
+        self.assertEqual(d.boxes.tolist(), [[96.0, 54.0, 192.0, 108.0]])
+
+    def test_time_left_reads_plainly(self):
+        from control_vision.analytics.run import time_left_text
+        self.assertEqual(time_left_text(3), "about 5 s left")
+        self.assertEqual(time_left_text(42), "about 40 s left")
+        self.assertEqual(time_left_text(170), "about 3 min left")
+
+    def test_decoding_ahead_passes_frames_and_errors_in_order(self):
+        from control_vision.analytics.run import Prefetch
+
+        def source():
+            yield from range(50)
+            raise OSError("decoding stopped at frame 50 of 100")
+        got = []
+        p = Prefetch(source(), 4)
+        with self.assertRaisesRegex(OSError, "decoding stopped"):
+            for item in p:
+                got.append(item)
+        p.close()
+        self.assertEqual(got, list(range(50)))
+        stopped = Prefetch(iter(range(10 ** 9)), 2)   # closed early (cancel): the thread ends
+        next(iter(stopped))
+        stopped.close()
+        self.assertFalse(stopped._thread.is_alive())
+
+    def test_the_score_overlay_is_read_once_a_second_in_order(self):
+        from unittest import mock
+        from control_vision.analytics.overlay import OverlaySample
+        video = write_video(self.folder / "overlay.mp4", frames=8 * 10, fps=10)
+
+        class Reader:
+            def __init__(self):
+                self.times = []
+
+            def sample(self, frame, t, top, left):
+                time.sleep(0.02)   # OCR takes a while: readings finish after later frames are decoded
+                self.times.append(t)
+                return OverlaySample(t, 0, 0, int(round(t)), 1, "2:00")
+        reader = Reader()
+        with mock.patch("control_vision.analytics.overlay.locate_overlay", return_value=(75, "red")):
+            from control_vision.analytics.run import AnalysisOptions, analyze_video
+            result = analyze_video(video, AnalysisOptions(), detector=StubDetector(), ocr=reader)
+        self.assertEqual(result["frames_analysed"], 80)
+        self.assertEqual(reader.times, [float(k) for k in range(8)])
+        self.assertTrue(result["overlay_present"])
+        self.assertEqual(result["score_source"], "overlay")
+        self.assertEqual(result["score"]["blue"], 1)
+
+    def test_a_video_without_an_overlay_stops_looking_for_it(self):
+        from unittest import mock
+        video = write_video(self.folder / "long.mp4", frames=40 * 5, fps=5)
+        with mock.patch("control_vision.analytics.overlay.locate_overlay", return_value=None) as locate:
+            from control_vision.analytics.run import OVERLAY_GIVE_UP_SAMPLES, AnalysisOptions, analyze_video
+            result = analyze_video(video, AnalysisOptions(), detector=StubDetector())
+        self.assertFalse(result["overlay_present"])
+        # the same give-up as reading one by one; a few readings already queued may still be looked at
+        self.assertGreaterEqual(locate.call_count, OVERLAY_GIVE_UP_SAMPLES)
+        self.assertLessEqual(locate.call_count, OVERLAY_GIVE_UP_SAMPLES + 4)
+
     def test_no_detector_is_a_clear_error(self):
         from control_vision.analytics.run import AnalysisOptions, analyze_video
         with self.assertRaisesRegex(ValueError, "no detector model"):
@@ -171,7 +280,7 @@ class DeviceTests(unittest.TestCase):
 
         class Recording(StubDetector):
             def predict(self, frames, **kwargs):
-                seen.append((kwargs.get("device"), kwargs.get("half")))
+                seen.append((kwargs.get("device"), kwargs.get("half") or kwargs.get("quantize") == 16))
                 return super().predict(frames, **kwargs)
 
         with tf.TemporaryDirectory() as folder:
@@ -188,16 +297,29 @@ class SettingsAndWorkerTests(TempDir):
         self.assertIn("Choose the ball and robot model", settings.problem())
         weights = self.folder / "best.pt"
         weights.write_bytes(b"x")
-        settings.detector, settings.stride = str(weights), 2
+        self.assertEqual(settings.speed, "balanced")   # 30 frames a second unless the person chooses otherwise
+        settings.detector, settings.speed = str(weights), "fastest"
         settings.save()
         again = AnalysisSettings.load()
-        self.assertEqual((again.detector, again.stride), (str(weights), 2))
+        self.assertEqual((again.detector, again.speed), (str(weights), "fastest"))
         self.assertIsNone(again.problem())
         again.cell_model = str(self.folder / "missing.pt")
         self.assertIn("CELL model is missing", again.problem())
         options = again.options(3.0, 9.0)
-        self.assertEqual((options.start_s, options.end_s, options.stride, options.cell_model),
-                         (3.0, 9.0, 2, str(self.folder / "missing.pt")))
+        self.assertEqual((options.start_s, options.end_s, options.target_fps, options.cell_model),
+                         (3.0, 9.0, 15.0, str(self.folder / "missing.pt")))
+        again.speed = "accurate"
+        self.assertIsNone(again.options().target_fps)   # every frame
+        self.assertEqual(again.options().stride, 1)
+
+    def test_settings_saved_before_speeds_had_names_load(self):
+        from control_vision.app.analysis import AnalysisSettings
+        AnalysisSettings.path().parent.mkdir(parents=True, exist_ok=True)
+        for stride, speed in ((1, "balanced"), (2, "fastest"), (3, "fastest")):
+            AnalysisSettings.path().write_text(json.dumps({"detector": "d.pt", "stride": stride}), encoding="utf-8")
+            self.assertEqual(AnalysisSettings.load().speed, speed)
+        AnalysisSettings.path().write_text(json.dumps({"speed": "warp"}), encoding="utf-8")
+        self.assertEqual(AnalysisSettings.load().speed, "balanced")
 
     def test_worker_emits_the_result_or_the_reason_it_stopped(self):
         qt_app()
@@ -297,7 +419,7 @@ class PageTests(TempDir):
         page.speed.setCurrentIndex(1)
         self.assertEqual(page.detector_label.text(), "biobuzz.pt")
         saved = AnalysisSettings.load()
-        self.assertEqual((saved.detector, saved.stride), (str(self.folder / "biobuzz.pt"), 2))
+        self.assertEqual((saved.detector, saved.speed), (str(self.folder / "biobuzz.pt"), "accurate"))
 
     def test_results_view_lists_shots_robots_and_seeks_to_a_shot(self):
         from control_vision.app.pages.analysis import AnalysisResultsView
@@ -499,6 +621,72 @@ class WindowFlowTests(TempDir):
         window.record_page.analyse_after.setChecked(True)
         window._recorded(self.video)  # no detector chosen: says so instead of running
         self.assertFalse(window.analyze_page.need_model.isHidden())  # no model: the one row asks for it
+
+
+def _ffmpeg():
+    from control_vision.analytics.decode import find_ffmpeg
+    return find_ffmpeg()
+
+
+@unittest.skipUnless(_ffmpeg(), "needs FFmpeg (imageio-ffmpeg)")
+class FFmpegDecodeTests(TempDir):
+    """AV1 is decoded through FFmpeg (analytics/decode.py): the same frames, times and pixels as OpenCV's."""
+
+    def frames_both(self, video, stride=1, start=0.0, end=None):
+        from control_vision.analytics.decode import iter_frames_ffmpeg
+        from control_vision.analytics.detect import iter_frames
+        from control_vision.analytics.run import probe
+        info = probe(video)
+        piped = list(iter_frames_ffmpeg(video, _ffmpeg(), info["fps"], (info["width"], info["height"]),
+                                        info["frames"], stride, start, end))
+        return piped, list(iter_frames(video, stride, start, end))
+
+    def test_same_frames_as_opencv(self):
+        import numpy as np
+        for stride, start, end in ((1, 0.0, None), (2, 0.0, None), (2, 0.5, 1.5), (3, 0.4, None)):
+            piped, cv = self.frames_both(self.video, stride, start, end)
+            self.assertEqual([(i, round(t, 4)) for i, t, _ in piped], [(i, round(t, 4)) for i, t, _ in cv],
+                             (stride, start, end))
+            for k, (_, _, a) in enumerate(piped):
+                # the same picture (the frame number drawn in it): nearest to OpenCV's frame k, and close in colour
+                # (this MPEG-4 test clip converts a level or two apart; AV1 match streams match exactly)
+                d = [float(np.abs(a.astype(int) - b.astype(int)).mean()) for _, _, b in cv]
+                self.assertEqual(int(np.argmin(d)), k)
+                self.assertLess(d[k], 3.0)
+                self.assertTrue(a.flags.writeable)
+
+    def test_a_file_cut_short_says_where_decoding_stopped(self):
+        from control_vision.analytics.decode import iter_frames_ffmpeg
+        from control_vision.analytics.run import probe
+        info = probe(self.video)
+        with self.assertRaisesRegex(OSError, "decoding stopped at frame"):   # told the file is 3x as long
+            list(iter_frames_ffmpeg(self.video, _ffmpeg(), info["fps"], (info["width"], info["height"]),
+                                    3 * info["frames"]))
+
+    def test_the_analysis_falls_back_to_opencv_without_a_working_ffmpeg(self):
+        from unittest import mock
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        with mock.patch("control_vision.analytics.decode.pipe_decoder", return_value=str(self.folder / "nope.exe")):
+            result = analyze_video(self.video, AnalysisOptions(), detector=StubDetector())
+        self.assertEqual(result["frames_analysed"], FRAMES)
+        self.assertEqual(len(result["shots"]), 1)
+
+    def test_the_analysis_through_ffmpeg_finds_the_same_shot(self):
+        from unittest import mock
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        with mock.patch("control_vision.analytics.decode.pipe_decoder", return_value=_ffmpeg()):
+            piped = analyze_video(self.video, AnalysisOptions(), detector=StubDetector())
+        plain = analyze_video(self.video, AnalysisOptions(), detector=StubDetector())
+        self.assertEqual(piped["frames_analysed"], plain["frames_analysed"])
+        self.assertEqual([s["path"] for s in piped["shots"]], [s["path"] for s in plain["shots"]])
+
+    def test_only_av1_goes_through_ffmpeg(self):
+        from unittest import mock
+        from control_vision.analytics.decode import DECODER_ENV, pipe_decoder
+        self.assertIsNone(pipe_decoder(self.video))   # the test clip is MPEG-4: OpenCV
+        self.assertIsNone(pipe_decoder("0"))          # a camera
+        with mock.patch.dict(os.environ, {DECODER_ENV: "opencv"}):
+            self.assertIsNone(pipe_decoder(self.video))
 
 
 if __name__ == "__main__":

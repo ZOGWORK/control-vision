@@ -775,10 +775,10 @@ class AnalyzeVideoPage(QWidget):
         self.cell_btn = make_button("Choose", "outline")
         self.cell_btn.clicked.connect(lambda *_: self._choose_model("cell_model"))
         grid.addWidget(self.cell_btn, 1, 2)
-        grid.addWidget(TokenLabel("How many frames", "label", "text_muted"), 2, 0)
+        grid.addWidget(TokenLabel("Speed", "label", "text_muted"), 2, 0)
         self.speed = QComboBox()
-        self.speed.setAccessibleName("Frames to analyse")
-        for value, text in SPEEDS:
+        self.speed.setAccessibleName("Analysis speed")
+        for value, text, _ in SPEEDS:
             self.speed.addItem(text, value)
         self.speed.currentIndexChanged.connect(self._speed_changed)
         grid.addWidget(self.speed, 2, 1, 1, 2)
@@ -849,14 +849,14 @@ class AnalyzeVideoPage(QWidget):
         self.need_model.setVisible(not found.detector)
         if not found.detector and self._model_download != "running":
             self._show_need_model()
-        index = self.speed.findData(s.stride)
+        index = self.speed.findData(s.speed)
         self.speed.blockSignals(True)
         self.speed.setCurrentIndex(index if index >= 0 else 0)
         self.speed.blockSignals(False)
         self._sync_buttons()
 
     def _speed_changed(self, *_):
-        self.settings.stride = int(self.speed.currentData() or 1)
+        self.settings.speed = str(self.speed.currentData() or SPEEDS[0][0])
         self._save_settings()
 
     def _save_settings(self):
@@ -880,7 +880,7 @@ class AnalyzeVideoPage(QWidget):
         """The settings the analysis runs with: the stored ones with the models found on this computer."""
         s = self.settings
         return AnalysisSettings(detector=self.found.detector, cell_model=self.found.cell_model, imgsz=s.imgsz,
-                                stride=s.stride)
+                                speed=s.speed)
 
     def model_problem(self) -> str | None:
         """Why an analysis cannot start for want of a model, or None."""

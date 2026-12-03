@@ -42,7 +42,9 @@ class AnalysisOptions:
     imgsz: int = 960
     conf: float = 0.10
     stride: int = 1                       # analyse every n-th frame
-    batch: int = 8
+    target_fps: float | None = None       # analyse about this many frames a second instead (overrides `stride`):
+                                          # 30 takes every 2nd frame of a 60 fps video and every frame of a 30 fps one
+    batch: int | None = None              # frames per detector call; None: 16 on a CUDA GPU, else 8
     device: str | None = None             # None: cuda, then mps, then cpu
     start_s: float = 0.0
     end_s: float | None = None            # None: to the end of the video
@@ -81,6 +83,74 @@ def describe_device(device: str | int | None = None) -> str:
         return f"Using GPU: {torch.cuda.get_device_name(index)}"
     except Exception:  # a name is a nicety: the GPU is still used
         return "Using GPU"
+
+
+def frame_stride(fps: float, options: AnalysisOptions) -> int:
+    """Every how many frames the detector looks: `stride`, or the step that gives about `target_fps` frames a second
+    (60 fps at 30: 2; 50 fps: 2; 30, 25 or 24 fps: 1)."""
+    if options.target_fps:
+        return max(1, int(round(float(fps) / float(options.target_fps))))
+    return max(1, int(options.stride or 1))
+
+
+def time_left_text(seconds: float) -> str:
+    """"about 40 s left" / "about 3 min left" for the progress line."""
+    if seconds < 60:
+        return f"about {max(5, int(round(seconds / 5.0)) * 5)} s left"
+    return f"about {int(round(seconds / 60.0))} min left"
+
+
+class Prefetch:
+    """Iterate `source` on a background thread, up to `depth` items ahead, so decoding the next frames overlaps the
+    detector working on the last ones. OpenCV releases the GIL while it decodes. An exception in the source is
+    raised to the consumer at the point it happened; `close()` stops the thread early (cancel, error)."""
+
+    _END = object()
+
+    def __init__(self, source, depth: int):
+        import queue
+        import threading
+        self._q: queue.Queue = queue.Queue(maxsize=max(1, int(depth)))
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._run, args=(source,), name="decode", daemon=True)
+        self._thread.start()
+
+    def _put(self, item) -> bool:
+        import queue
+        while not self._stop.is_set():
+            try:
+                self._q.put(item, timeout=0.1)
+                return True
+            except queue.Full:
+                continue
+        return False
+
+    def _run(self, source):
+        try:
+            for item in source:
+                if not self._put((True, item)):
+                    return
+        except BaseException as exc:  # handed to the consumer, raised there
+            self._put((False, exc))
+            return
+        finally:
+            close = getattr(source, "close", None)
+            if close is not None:
+                close()   # stopped early: a generator's own clean-up runs now (an FFmpeg decoder ends)
+        self._put((True, self._END))
+
+    def __iter__(self):
+        while True:
+            ok, item = self._q.get()
+            if not ok:
+                raise item
+            if item is self._END:
+                return
+            yield item
+
+    def close(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=5.0)
 
 
 def load_yolo(path: str | Path):
@@ -152,7 +222,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     `predict`); when None they are loaded from the paths in `options`. `ocr` is an overlay reader (tests pass a
     stub); `progress(stage, fraction, detail)` is called as work goes on, and `cancelled()` returning True stops the
     run with InterruptedError. Returns the result dict (see `save_result`)."""
-    from .detect import detect_batch, iter_frames
+    from .decode import iter_frames_ffmpeg, pipe_decoder
+    from .detect import detect_batch, iter_frames, shrink_for_model
     from .engine import MatchAnalyzer
     from .hive import cells_in_frame
     from .overlay import OverlayTimeline, content_view, locate_overlay
@@ -190,25 +261,28 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     from .detect import ROBOT
     from .snapshots import LOOSE, RobotSnapshots, Seen
     snaps = RobotSnapshots()   # each robot at its largest and sharpest, for the robot cards
+    stride = frame_stride(fps, o)
+    an.stride = stride   # the report reads a flight's end over the same stretch of time at any stride
+    batch = int(o.batch) if o.batch else (16 if half else 8)
     sample = max(1, int(round(o.every_s * fps)))
     cells: list | None = [] if cell_model is not None else None
     overlay = OverlayTimeline(False)
-    look_overlay = bool(o.read_overlay)
-    ov_seen = ov_hits = 0
-    reader = ocr
+    ov = {"look": bool(o.read_overlay), "seen": 0, "hits": 0, "reader": ocr}
     buf: list = []
+    shrunk: list = []   # each frame in `buf` at the detector's input size (made on the decoding thread)
     n_frames = 0
     last_tick = 0.0
 
     def flush():
         for (_, _, frame), d in zip(buf, detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device,
-                                                       half=half)):
+                                                       half=half, small=shrunk)):
             taken = an.step(d, frame)   # the frame: appearance signatures for the identity repair
             # every robot box is a photo candidate, filed under the slot that took it; which robot it really was is
             # decided after the video (identity repair), when the photos are exported
             snaps.offer(d.t, frame, [Seen(taken.get(int(k), LOOSE), d.boxes[k], d.t, (d.index, int(k)))
                                      for k in d.of(ROBOT) if d.scores[k] >= an.robots.conf])
         buf.clear()
+        shrunk.clear()
 
     damaged_after: list[float] = []
 
@@ -216,7 +290,19 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         """iter_frames; a file damaged or cut off part-way keeps the analysis of what decoded, and says where."""
         last_t = None
         try:
-            for item in iter_frames(video, o.stride, start, end):
+            ffmpeg = pipe_decoder(video)
+            if ffmpeg:  # AV1: FFmpeg decodes it several times faster than OpenCV
+                try:
+                    for item in iter_frames_ffmpeg(video, ffmpeg, fps, (w, h), info["frames"], stride, start, end):
+                        last_t = item[1]
+                        yield item
+                except OSError:
+                    if last_t is not None:
+                        raise   # part-way: damaged, handled below like OpenCV's report
+                    # FFmpeg could not start or gave nothing: OpenCV, as before
+                else:
+                    return
+            for item in iter_frames(video, stride, start, end):
                 last_t = item[1]
                 yield item
         except OSError as exc:
@@ -224,47 +310,99 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
                 raise
             damaged_after.append(round(float(last_t), 2))
 
-    report_progress(STAGE_DETECT, 0.0, "")
-    for idx, t, frame in frames():
-        if stop():
-            raise InterruptedError("analysis cancelled")
-        n_frames += 1
-        buf.append((idx, t, frame))
-        if idx % sample < o.stride:  # about once per `every_s`, whatever the stride
-            if cell_model is not None:
-                cells.append((t, cells_in_frame(cell_model, frame, imgsz=o.imgsz, device=device)))
-            if look_overlay:
-                ov_seen += 1
-                view = content_view(frame)   # a stream recorded in a window: the overlay is in the picture inside
-                loc = locate_overlay(view)
-                if loc is not None:
-                    ov_hits += 1
-                    try:
-                        if reader is None:
-                            from .overlay import OverlayReader
-                            reader = OverlayReader()
-                        overlay.samples.append(reader.sample(view, t, *loc))
-                    except ImportError:  # no OCR engine installed: video-only, like a phone video
-                        look_overlay = False
-                elif ov_hits == 0 and ov_seen >= OVERLAY_GIVE_UP_SAMPLES:
-                    look_overlay = False
-        if len(buf) >= o.batch:
+    # The score overlay is read on a worker thread while the detector runs: OCR is CPU work (about 0.2 s a reading).
+    # Readings are taken in order, as before: the give-up rule sees them in the same order, and a reading started
+    # after it gave up is dropped, so the result is the same as reading them one by one.
+    def read_overlay_at(frame, t):
+        view = content_view(frame)   # a stream recorded in a window: the overlay is in the picture inside
+        loc = locate_overlay(view)
+        if loc is None:
+            return "none", None
+        try:
+            if ov["reader"] is None:
+                from .overlay import OverlayReader
+                ov["reader"] = OverlayReader()
+            return "read", ov["reader"].sample(view, t, *loc)
+        except ImportError:  # no OCR engine installed: video-only, like a phone video
+            return "no ocr", None
+
+    from collections import deque
+    from concurrent.futures import ThreadPoolExecutor
+    pending: deque = deque()
+    ocr_pool = ThreadPoolExecutor(max_workers=1, thread_name_prefix="overlay") if o.read_overlay else None
+
+    def take_overlay(wait_all: bool = False, keep: int = 3):
+        """Use finished readings in order; wait for the oldest while more than `keep` are queued (each holds a
+        frame), or for all of them."""
+        while pending and (pending[0].done() or wait_all or len(pending) > keep):
+            kind, reading = pending.popleft().result()
+            if not ov["look"]:
+                continue
+            ov["seen"] += 1
+            if kind == "none":
+                if ov["hits"] == 0 and ov["seen"] >= OVERLAY_GIVE_UP_SAMPLES:
+                    ov["look"] = False
+                continue
+            ov["hits"] += 1
+            if kind == "no ocr":
+                ov["look"] = False
+            else:
+                overlay.samples.append(reading)
+
+    fmt = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
+    # Frames decoded ahead, bounded to about 256 MB (32 frames of 1080p, 10 of 4K).
+    depth = max(2, min(2 * batch, int(256e6 // max(1, w * h * 3))))
+    def decoded():
+        for idx, t, frame in frames():
+            yield idx, t, frame, shrink_for_model(frame, o.imgsz)
+
+    source = Prefetch(decoded(), depth)
+    t = start
+    try:
+        report_progress(STAGE_DETECT, 0.0, "")
+        detect_started, t_first = None, None
+        for idx, t, frame, small in source:
+            if stop():
+                raise InterruptedError("analysis cancelled")
+            n_frames += 1
+            buf.append((idx, t, frame))
+            shrunk.append(small)
+            if idx % sample < stride:  # about once per `every_s`, whatever the stride
+                if cell_model is not None:
+                    cells.append((t, cells_in_frame(cell_model, frame, imgsz=o.imgsz, device=device)))
+                if ov["look"] and ocr_pool is not None:
+                    pending.append(ocr_pool.submit(read_overlay_at, frame, t))
+                take_overlay()
+            if len(buf) >= batch:
+                flush()
+                now = time.monotonic()
+                if detect_started is None:  # the first batch carries the GPU warm-up: time the rest
+                    detect_started, t_first = now, t
+                if now - last_tick > 0.25:
+                    last_tick = now
+                    frac = min(1.0, (t - start) / span) if span else 0.0
+                    detail = f"{fmt(t)} of {fmt(last)}" if last else fmt(t)
+                    done_s, spent = t - t_first, now - detect_started
+                    if last and spent > 3.0 and done_s > 0:
+                        detail += " · " + time_left_text((last - t) * spent / done_s)
+                    report_progress(STAGE_DETECT, frac, detail)
+        if buf:
+            if stop():
+                raise InterruptedError("analysis cancelled")
             flush()
-            now = time.monotonic()
-            if now - last_tick > 0.25:
-                last_tick = now
-                frac = min(1.0, (t - start) / span) if span else 0.0
-                fmt = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
-                report_progress(STAGE_DETECT, frac, f"{fmt(t)} of {fmt(last)}" if last else fmt(t))
-    if buf:
-        if stop():
-            raise InterruptedError("analysis cancelled")
-        flush()
+        take_overlay(wait_all=True)
+    finally:
+        source.close()
+        if ocr_pool is not None:
+            for f in pending:
+                f.cancel()
+            ocr_pool.shutdown(wait=True)
     if n_frames == 0:
         raise OSError(f"no frames decoded from {video}")
 
     report_progress(STAGE_SCORE, 1.0, "")
     an.finish()
+    ov_seen, ov_hits = ov["seen"], ov["hits"]
     overlay.present = ov_hits >= max(5, 0.3 * ov_seen) if ov_seen else False
     rep = build_report(an, w, overlay if overlay.present else None, cell_track=cells)
     shots = [_shot_dict(s) for s in an.shots]
@@ -292,7 +430,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "video": str(video), "video_name": video.name,
         "fps": fps, "size": [w, h], "duration_s": duration,
         "window": [round(start, 2), round(float(window_end), 2)],
-        "frames_analysed": n_frames, "stride": o.stride,
+        "frames_analysed": n_frames, "stride": stride,
         "models": {"detector": Path(str(o.detector)).name if o.detector else getattr(detector, "name", "custom"),
                    "cell_model": (Path(str(o.cell_model)).name if o.cell_model else
                                   (getattr(cell_model, "name", "custom") if cell_model is not None else None)),
@@ -354,10 +492,11 @@ if __name__ == "__main__":  # python -m control_vision.analytics.run VIDEO DETEC
     ap.add_argument("video"); ap.add_argument("detector"); ap.add_argument("cell_model", nargs="?")
     ap.add_argument("--imgsz", type=int, default=960); ap.add_argument("--stride", type=int, default=1)
     ap.add_argument("--start", type=float, default=0.0); ap.add_argument("--end", type=float)
+    ap.add_argument("--target-fps", type=float, help="analyse about this many frames a second (30: the app's default)")
     ap.add_argument("--out")
     a = ap.parse_args()
     res = analyze_video(a.video, AnalysisOptions(a.detector, a.cell_model, a.imgsz, stride=a.stride, start_s=a.start,
-                                                  end_s=a.end),
+                                                  end_s=a.end, target_fps=a.target_fps),
                         progress=lambda st, f, d: print(f"{st} {100 * f:.0f}% {d}", flush=True))
     if a.out:
         save_result(res, a.out)
