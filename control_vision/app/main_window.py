@@ -64,7 +64,7 @@ from control_vision.app.pages.identity import IdentityPage
 from control_vision.app.pages.queue import ProcessingQueue, queue_rows
 from control_vision.app.pages.results import AllianceResult, MatchResults, MatchResultsPage, points_by_phase
 from control_vision.app.fieldmap import FieldMap, FieldMapPage
-from control_vision.app.analysis import VIDEO_FILTER, AnalysisWorker
+from control_vision.app.analysis import VIDEO_FILTER, AnalysisWorker, unreadable_video_text
 from control_vision.app.download import DownloadWorker, validate_url
 from control_vision.app.media import ffmpeg_executable
 from control_vision.app.media import read_frame
@@ -2288,10 +2288,22 @@ class MainWindow(FluentWindow):
         """A chosen or dropped video: into the open project (one is made for it when none is open), then shown in
         the confirm row on Analyse video. Returns its id."""
         path = Path(path)
-        if _video_switch_blocked(self) or not self.ensure_project(path.stem):
+        if _video_switch_blocked(self):
+            return None
+        metadata = self._readable_video(path)   # before a project is made: none for a file that is not a video
+        if metadata is None or not self.ensure_project(path.stem):
+            self._go_to_tab(ANALYZE_TAB)
             return None
         self._go_to_tab(ANALYZE_TAB)
-        return self.add_analysis_video(path)
+        return self.add_analysis_video(path, metadata)
+
+    def _readable_video(self, path: Path) -> dict | None:
+        """The video's metadata, or None after saying on Analyse video, in plain words, why it cannot be used."""
+        try:
+            return probe_video(path)
+        except Exception as exc:
+            self.analyze_page.show_error(unreadable_video_text(path, exc))
+            return None
 
     @staticmethod
     def _project_name_for(title: str) -> str:
@@ -2330,8 +2342,9 @@ class MainWindow(FluentWindow):
         self.refresh_dashboard()
         return True
 
-    def add_analysis_video(self, path: Path) -> int | None:
-        """Add a video file to the open project (once) and load it. Returns its id, or None when it cannot be read."""
+    def add_analysis_video(self, path: Path, metadata: dict | None = None) -> int | None:
+        """Add a video file to the open project (once) and load it. Returns its id, or None when it cannot be read.
+        ``metadata``: the file's ``probe_video`` result when the caller has it already."""
         if not self.db or self.project_id is None:
             return None
         row = self.db.connection.execute("SELECT id FROM videos WHERE project_id=? AND path=?",
@@ -2339,10 +2352,8 @@ class MainWindow(FluentWindow):
         if row is not None:
             video_id = int(row["id"])
         else:
-            try:
-                metadata = probe_video(path)
-            except Exception as exc:
-                self.analyze_page.show_error(f"Could not read {path.name}: {exc}")
+            metadata = metadata or self._readable_video(path)
+            if metadata is None:
                 return None
             video_id = self.db.add_video(self.project_id, path, metadata)
         self.analyze_page.show_error(None)
@@ -2473,6 +2484,9 @@ class MainWindow(FluentWindow):
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysis done: {len(result['shots'])} shots, "
                               f"red {result['score']['red']}, blue {result['score']['blue']}")
         self._show_status(f"Analysis done: {len(result['shots'])} shots.", "success")
+        if result.get("damaged_after_s") is not None:
+            self.notify(f"{result['video_name']} is damaged after {clock(result['damaged_after_s'])}: the analysis "
+                        "covers the part before it.", "pending")
         self.auto_calibrate(self._analysis_video_id)
         if self.video_id == self._analysis_video_id:
             self._go_to_tab(RESULTS_TAB)
@@ -2540,9 +2554,10 @@ class MainWindow(FluentWindow):
         self._download_active = False
         self.analyze_page.set_running(False)
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Downloaded {Path(info['path']).name}")
-        if not self.ensure_project(info.get("title") or Path(info["path"]).stem):
+        metadata = self._readable_video(Path(info["path"]))
+        if metadata is None or not self.ensure_project(info.get("title") or Path(info["path"]).stem):
             return
-        video_id = self.add_analysis_video(Path(info["path"]))
+        video_id = self.add_analysis_video(Path(info["path"]), metadata)
         if video_id is None:
             self.analyze_page.show_error(self.analyze_page.error.text() or "The downloaded video could not be read.")
             return
@@ -2560,10 +2575,11 @@ class MainWindow(FluentWindow):
     def _recorded(self, path):
         """A finished recording: add it to the project (one is made when none is open), then analyse it when the
         Record page says so."""
-        if not self.ensure_project(Path(path).stem):
+        metadata = self._readable_video(Path(path))
+        if metadata is None or not self.ensure_project(Path(path).stem):
             self._go_to_tab(ANALYZE_TAB)
             return
-        video_id = self.add_analysis_video(Path(path))
+        video_id = self.add_analysis_video(Path(path), metadata)
         if video_id is None:
             self._go_to_tab(ANALYZE_TAB)
             return
@@ -3265,12 +3281,15 @@ class MainWindow(FluentWindow):
         self._show_trails() if results_available else self._clear_trails()
         self.refresh_result_tables()
         self._load_analysis()
-        if not results_available:
+        if self.analysis_result and not results_available:
+            self._show_status(f"Loaded {path.name}: its saved analysis is in Results.{warning_note}",
+                              "pending" if warning_note else "info")
+        elif not results_available:
             unprocessed = video["analysis_status"] == "unprocessed"
             # A run that did not finish is an error, like the Process step's failed state.
             tone = "danger" if not unprocessed else ("pending" if warning_note else "info")
             self._show_status((
-                "This video has not been processed. Set up the field and run analysis to create results."
+                "This video has not been analysed yet. Press Analyse to get the results."
                 if unprocessed
                 else "The last analysis did not finish. Saved results are hidden until this video is processed successfully."
             ) + warning_note, tone)

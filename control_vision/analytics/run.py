@@ -206,8 +206,22 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             snaps.offer(d.t, frame, an.robots.slots.values())
         buf.clear()
 
+    damaged_after: list[float] = []
+
+    def frames():
+        """iter_frames; a file damaged or cut off part-way keeps the analysis of what decoded, and says where."""
+        last_t = None
+        try:
+            for item in iter_frames(video, o.stride, start, end):
+                last_t = item[1]
+                yield item
+        except OSError as exc:
+            if last_t is None or "decoding stopped" not in str(exc):
+                raise
+            damaged_after.append(round(float(last_t), 2))
+
     report_progress(STAGE_DETECT, 0.0, "")
-    for idx, t, frame in iter_frames(video, o.stride, start, end):
+    for idx, t, frame in frames():
         if stop():
             raise InterruptedError("analysis cancelled")
         n_frames += 1
@@ -260,6 +274,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             timeline[a] = estimate_points(shots, tips, a)
             score[a] = timeline[a][-1][1] if timeline[a] else 0
     window_end = end if end is not None else (duration if duration else round(t, 2))
+    if damaged_after:
+        window_end = damaged_after[0]
     robots = {}
     for name, r in rep["robots"].items():
         robots[name] = {k: v for k, v in r.items() if k != "held"}
@@ -276,6 +292,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
                    "cell_model": (Path(str(o.cell_model)).name if o.cell_model else
                                   (getattr(cell_model, "name", "custom") if cell_model is not None else None)),
                    "imgsz": o.imgsz, "device": device, "device_label": describe_device(device)},
+        "damaged_after_s": damaged_after[0] if damaged_after else None,   # the pictures stop decoding there
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,

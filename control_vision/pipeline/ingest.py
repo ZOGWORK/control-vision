@@ -28,13 +28,21 @@ def probe_video(path: Path) -> dict[str, Any]:
     plain sentences. Warnings never block an import. The first frame and a
     frame near the end are decoded so corrupt or truncated files are caught.
     """
+    try:
+        empty = Path(path).stat().st_size == 0
+    except OSError:
+        empty = False
+    if empty:
+        raise VideoError(f"{Path(path).name} is empty (0 bytes). It may not have finished copying or downloading.")
     metadata = _probe_metadata(path)
     return _check_decodable(path, metadata)
 
 
 def quality_warnings(metadata: dict[str, Any]) -> list[str]:
     warnings = []
-    if metadata["width"] < MIN_WIDTH or metadata["height"] < MIN_HEIGHT:
+    # A vertical (phone) video is judged on its long and short sides: 1080x1920 is not below 1280x720.
+    if (max(metadata["width"], metadata["height"]) < MIN_WIDTH
+            or min(metadata["width"], metadata["height"]) < MIN_HEIGHT):
         warnings.append(f"Resolution is {metadata['width']}\u00d7{metadata['height']}; "
                         f"{MIN_WIDTH}\u00d7{MIN_HEIGHT} or higher is recommended.")
     if metadata["fps"] < MIN_FPS:
@@ -132,7 +140,8 @@ def _probe_metadata(path: Path) -> dict[str, Any]:
     cap = cv2.VideoCapture(str(path))
     if not cap.isOpened():
         cap.release()
-        raise VideoError(f"Could not open video file {path.name}. Check that the file is readable and ffprobe is installed.")
+        raise VideoError(f"{path.name} can't be opened as a video. It may be damaged, not finished copying or "
+                         "downloading, or not a video file.")
     try:
         fps = cap.get(cv2.CAP_PROP_FPS)
         frames = cap.get(cv2.CAP_PROP_FRAME_COUNT)
