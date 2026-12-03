@@ -491,5 +491,46 @@ class TrailImageTest(unittest.TestCase):
         self.assertEqual(trail_image([]).ndim, 3)
 
 
+class RunUnblockedTest(unittest.TestCase):
+    """A bot check or rate limit pauses and retries; any other download failure raises at once."""
+
+    def fake(self, results):
+        calls = []
+        def run(cmd, **kw):
+            import subprocess
+            calls.append(cmd)
+            code, err = results[len(calls) - 1]
+            return subprocess.CompletedProcess(cmd, code, "", err)
+        return run, calls
+
+    def test_block_then_success_waits_and_retries(self):
+        from control_vision.analytics.io import run_unblocked
+        run, calls = self.fake([(1, "ERROR: Sign in to confirm you're not a bot"), (1, "HTTP Error 429: Too Many Requests"),
+                                (0, "")])
+        slept = []
+        run_unblocked(["yt"], run=run, sleep=slept.append, waits=(5, 7, 9), log=lambda *a, **k: None)
+        self.assertEqual(len(calls), 3)
+        self.assertEqual(slept, [5, 7])
+
+    def test_other_failure_raises_without_waiting(self):
+        import subprocess
+        from control_vision.analytics.io import run_unblocked
+        run, calls = self.fake([(1, "ERROR: ffmpeg exited with code 8")])
+        slept = []
+        with self.assertRaises(subprocess.CalledProcessError) as cm:
+            run_unblocked(["yt"], run=run, sleep=slept.append, waits=(5,), log=lambda *a, **k: None)
+        self.assertEqual((len(calls), slept), (1, []))
+        self.assertIn("ffmpeg", cm.exception.stderr)
+
+    def test_block_that_outlasts_every_wait_raises(self):
+        import subprocess
+        from control_vision.analytics.io import run_unblocked
+        run, calls = self.fake([(1, "not a bot")] * 3)
+        slept = []
+        with self.assertRaises(subprocess.CalledProcessError):
+            run_unblocked(["yt"], run=run, sleep=slept.append, waits=(1, 2), log=lambda *a, **k: None)
+        self.assertEqual((len(calls), slept), (3, [1, 2]))
+
+
 if __name__ == "__main__":
     unittest.main()

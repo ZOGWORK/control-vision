@@ -260,3 +260,37 @@ def write_atomic(path: str | Path, dump: Callable[[Any], None], mode: str = "w")
     finally:
         if tmp.exists():
             tmp.unlink()
+
+
+# A site answering a download with a bot check or a rate limit. The block passes after a while; failing on it would
+# mark every queued match as failed in a few minutes (derek, 2026-11-30: 1832 failures before anyone looked).
+BLOCKED_MARKERS = ("confirm you", "not a bot", "HTTP Error 429", "Too Many Requests")
+BLOCKED_WAITS_S = (600, 1200, 2400, 3600, 3600, 3600)
+
+
+def run_unblocked(cmd: list, *, run: Callable = None, sleep: Callable = None, waits=BLOCKED_WAITS_S,
+                  log: Callable = print, **kw):
+    """Run a download command. When it fails because the site is blocking downloads (a bot check or a rate limit),
+    wait each of `waits` seconds in turn and try again, so a temporary block pauses the worker instead of failing
+    every match behind it. Any other failure, or a block that outlasts every wait, raises CalledProcessError with the
+    command's stderr."""
+    import subprocess
+    import time
+    run = run or subprocess.run
+    sleep = sleep or time.sleep
+    for wait in (*waits, None):
+        p = run(cmd, capture_output=True, text=True, **kw)
+        if p.returncode == 0:
+            return p
+        err = p.stderr or ""
+        if wait is None or not any(m in err for m in BLOCKED_MARKERS):
+            raise subprocess.CalledProcessError(p.returncode, cmd, p.stdout, err)
+        last = err.strip().splitlines()[-1][:160] if err.strip() else "no message"
+        log(f"downloads blocked ({last}); trying again in {wait // 60} min", flush=True)
+        sleep(wait)
+
+
+def free_gb(path: str | Path) -> float:
+    """Free space on the disk holding `path`, in GB."""
+    import shutil
+    return shutil.disk_usage(path).free / 1e9
