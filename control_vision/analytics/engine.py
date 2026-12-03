@@ -96,6 +96,11 @@ class RobotTracker:
         self.max_gap = max_gap_s
         self.slots = {n: RobotSlot(n, "red" if n[0] == "R" else "blue") for n in ("R1", "R2", "B1", "B2")}
         self._colour_cache: dict = {}
+        # every assignment, for the identity repair after the video (identity.py): (frame index, detection index,
+        # t, slot or None, box, bumper colour 0/1/2, kind "c" coloured / "u" uncoloured continuation / "n" no slot)
+        self.log: list[tuple] = []
+        self.features: dict[tuple[int, int], np.ndarray] = {}  # appearance signatures, every FEATURE_EVERY frames
+        self._n = 0
 
     def update(self, d: FrameDetections, frame: np.ndarray | None) -> dict[int, str]:
         """Assign this frame's robot detections to slots; returns {detection index: slot name}."""
@@ -139,6 +144,7 @@ class RobotTracker:
                 s.box, s.last_t = b, d.t
                 s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3]), float(b[2] - b[0]), float(b[3] - b[1])))
                 out[i] = s.name
+                self.log.append((d.index, int(i), d.t, s.name, b, 1 if alliance == "red" else 2, "c"))
         # Robots whose bumper colour is unreadable this frame (turned away, occluded, dark bumpers) continue the
         # nearest recently seen slot of either alliance by motion; they never start a slot.
         rest = [i for i in idx if i not in out and ally[i] is None]  # a known colour never takes the other side's slot
@@ -163,6 +169,22 @@ class RobotTracker:
                 s.box, s.last_t = b, d.t
                 s.path.append((d.t, float((b[0] + b[2]) / 2), float(b[3]), float(b[2] - b[0]), float(b[3] - b[1])))
                 out[i] = s.name
+                self.log.append((d.index, int(i), d.t, s.name, b, 0, "u"))
+        # Robot boxes no slot took (a third robot of one colour, a robot seen while its slot follows another) are
+        # logged too: the identity repair may give them a robot.
+        for i in idx:
+            if i not in out:
+                self.log.append((d.index, int(i), d.t, None, d.boxes[i].astype(np.float64),
+                                 {"red": 1, "blue": 2}.get(ally[i], 0), "n"))
+        if frame is not None and self._n % FEATURE_EVERY == 0:
+            from .identity import appearance
+            h, w = frame.shape[:2]
+            for i in idx:
+                x0, y0, x1, y1 = (int(v) for v in d.boxes[i])
+                crop = frame[max(0, y0):min(h, y1), max(0, x0):min(w, x1)]
+                if crop.size and crop.shape[0] >= 4 and crop.shape[1] >= 4:
+                    self.features[(d.index, int(i))] = appearance(crop)
+        self._n += 1
         return out
 
     def active(self, t: float, max_age: float = 0.4) -> list[RobotSlot]:
@@ -170,10 +192,11 @@ class RobotTracker:
 
 
 # bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
-TRACKER_VERSION = "v6"
+TRACKER_VERSION = "v7"
 # bump on any change to what a report says for the same detections (tracking, shot rules, outcome, tips): workers
 # then re-score matches whose reports were made by older code
 ANALYSIS_VERSION = "a1"
+FEATURE_EVERY = 3  # appearance signatures for the identity repair on every 3rd frame (cheap: a 64x64 histogram)
 ACTIVE_SLOT_REACH = 300.0  # an active slot's match cost limit (100 = one robot size from where it should be) ...
 ACTIVE_SLOT_REACH_PER_S = 600.0  # ... plus this per second unseen
 FREE_SLOT_COST = 5000.0  # cost of seeding an empty/stale robot slot; matched within FREE_SLOT_COST + 1000
@@ -507,12 +530,26 @@ class MatchAnalyzer:
         self.n_frames = 0
         self.keep_tracks = False
         self.tracks: list[BallTrack] = []
+        self.repair_identities = True   # identity.py after the video: each robot keeps one name all match
+        self.identity = None            # identity.IdentityMap once repaired
+        self._online_paths: dict | None = None
 
-    def step(self, d: FrameDetections, frame: np.ndarray | None) -> None:
-        self.robots.update(d, frame)
+    def step(self, d: FrameDetections, frame: np.ndarray | None) -> dict[int, str]:
+        """Feed one frame; returns the robot tracker's {detection index: slot name} for it."""
+        taken = self.robots.update(d, frame)
         self.balls.update(d, self.robots)
         self._consume(self.balls.pop_finished())
         self.n_frames += 1
+        return taken
+
+    def robot_name(self, slot: str | None, t: float, key: tuple | None = None) -> str | None:
+        """A robot as finally named: the repaired identity of detection `key` (or of `slot` at time `t`); the slot
+        itself when no repair ran."""
+        if self.identity is None:
+            return None if slot in (None, "-") else slot
+        if key is not None:
+            return self.identity.of_detection(*key)
+        return self.identity.name_at(slot, t)
 
     def _consume(self, tracks: list[BallTrack]) -> None:
         if self.keep_tracks:
@@ -528,15 +565,61 @@ class MatchAnalyzer:
         self.shots, self.intakes = [], []
         keep, self.keep_tracks = self.keep_tracks, False
         tracks, self.tracks = self.tracks, []
+        repaired = self._swap_paths(getattr(self, "_online_paths", None))  # events come with online slot names
         self._consume(tracks)
+        self._swap_paths(repaired)
         self.tracks, self.keep_tracks = tracks, keep
         self._post()
 
     def finish(self) -> None:
         self._consume(self.balls.finish())
+        if getattr(self, "repair_identities", False) and self.robots.log:
+            from .identity import repair
+            self.identity = repair(self.robots.log, self.robots.features)
+            self._online_paths = self._swap_paths(self.identity.paths())
         self._post()
 
+    def _swap_paths(self, paths: dict | None) -> dict | None:
+        """Put `paths` ({name: path}) on the robot slots; returns the paths they had. None: no change."""
+        if paths is None:
+            return None
+        old = {}
+        for name, slot in self.robots.slots.items():
+            old[name] = slot.path
+            slot.path = list(paths.get(name, []))
+            if slot.path:
+                t, cx, bottom, w, h = slot.path[-1][:5]
+                slot.box, slot.last_t = np.array([cx - w / 2, bottom - h, cx + w / 2, bottom]), t
+            else:
+                slot.box, slot.last_t = None, -1e9
+        return old
+
+    def _rename_events(self) -> None:
+        """Shots and intakes named by the online slot get the repaired identity at their time. Events of a box the
+        repair left out (not a robot) go to the nearest robot at that moment, or to none."""
+        ident = self.identity
+        for s in self.shots:
+            name = ident.name_at(s.robot, s.t_start)
+            if name is None and s.robot is not None:
+                p0 = s.path[0] if s.path else (s.t_start, *s.launch[:2])
+                name = _nearest_robot_at(self.robots, p0[0], p0[1], p0[2], 10.0)
+            if name != s.robot:
+                s.robot = name
+                s.alliance = None if name is None else ("red" if name[0] == "R" else "blue")
+        kept = []
+        for it in self.intakes:
+            name = ident.name_at(it.robot, it.t)
+            if name is None:
+                name = _nearest_robot_at(self.robots, it.t, it.at[0], it.at[1], 10.0)
+            if name is None:
+                continue
+            it.robot, it.alliance = name, "red" if name[0] == "R" else "blue"
+            kept.append(it)
+        self.intakes = kept
+
     def _post(self) -> None:
+        if getattr(self, "identity", None) is not None:
+            self._rename_events()
         self.shots.sort(key=lambda s: s.t_start)
         self.shots = merge_split_flights(self.shots)
         self.intakes.sort(key=lambda s: s.t)

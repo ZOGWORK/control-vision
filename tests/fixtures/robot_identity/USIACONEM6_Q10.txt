@@ -1,0 +1,127 @@
+# USIACONEM6_Q10: A = red 24586 (tall white/grey frame, black centre wheel seen from back, red 24586 side plate, yellow wheels; starts near-left)
+# B = red 32019 (lower clear/dome body with red wiring, yellow wheels, red 32019 plate; starts far-left of centre)   C = blue 21892 (grey/white body, vertical white panel with blue 21892 plate, yellow wheels; starts far-right of centre)   D = blue 39280 (clear body, green "DLTV35" sign on back, red wiring, blue 39280 plate; starts near-right)
+cast A=red B=red C=blue D=blue
+0 A B C D
+2 A B C D
+4 A B C D
+6 A B C D
+8 A B C D
+10 A B C D
+12 A B C D
+14 A B C D
+16 A B C D
+18 A B C D
+20 A B C D
+22 A B C D
+24 A B C D
+26 A B C D
+28 A B C D
+30 A B C D
+32 A B C D
+34 A B C D
+36 A B C D
+38 A B C D
+40 A B C D
+42 A B C D
+44 A B C D
+46 B C D
+48 A B C D
+50 A B D C
+52 A B D C
+54 A B D C
+56 A B D C
+58 A B D C
+60 A B D C
+62 A B D C
+64 A B D C
+66 A B D C
+68 A B D C
+70 A B D C
+72 A B D C
+74 A B D C
+76 A B D C
+78 A B D C
+80 A B D C
+82 A B D C
+84 A B D
+86 A B D
+88 B A D
+90 B A D
+92 B A D
+94 B A D
+96 B A D
+98 B C A D
+100 B A D
+102 B A D
+104 B A D
+106 B A D
+108 B C A D
+110 B A C D
+112 B A C D
+114 B A C D
+116 A D C
+118 A D C
+120 A C D
+122 A C D
+124 A C D
+126 B A D
+128 B C A D
+130 B C D
+132 B A C D
+134 A C D
+136 B A C
+138 A C D
+140 A C D
+142 A C D
+144 B A C D
+146 C B A
+148 C B A
+150 D A B
+152 A C D B
+154 A C D
+156 A C D B
+158 A D
+160 A C D B
+162 A C D B
+164 A B C
+166 A B D C
+168 A B D C
+170 A B D
+172 A B D C
+174 A B D C
+176 A B D C
+178 A B D C
+180 A B D C
+182 A C D
+184 A B C D
+186 A B C D
+188 A B C
+190 A B C D
+192 A B C D
+194 ? D
+196 B D
+198 B D
+200 B D
+202 B D
+204 B D
+206 B D
+208 B D
+210 B D
+212 B D
+214 B D
+216 B D
+218 B D
+220 B D
+222 B D
+224 B D
+226 B D
+228 B D
+230 B D
+232 B D
+234 B D
+236 B D
+238 B D
+240 B D
+242 B D
+244 B D
+246 B D

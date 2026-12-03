@@ -1,0 +1,128 @@
+# USCALASOS1_Q13: A = red 32234 (grey frame, brown/wood top, white tubular bar, green intake wheels, red "32234" plate, gold mecanum)
+# B = red 26836 (low flat robot, red frame, light-blue panels + black control hubs, red "26836" plate)   C = blue 4348 (black body, blue arm/lift, blue "4348" plate, green LED; parked under/near blue goal ~62-140s)   D = blue 19900 (clear polycarbonate "Quelia Robotics" robot, tall lift with red block on top, blue "19900" plate)
+cast A=red B=red C=blue D=blue
+0 B A
+2 B A
+4 B A
+6 B A
+8 B A D
+10 B A D
+12 A B C D
+14 A B C D
+16 A B D
+18 A B D
+20 A B D
+22 A B C D
+24 A B C D
+26 A B C C D
+28 A B
+30 A B
+32 A B D
+34 A B C
+36 A B C D
+38 A ?
+40 A B C D
+42 A B C D
+44 A B C D
+46 A B C D
+48 B A D C
+50 A B D C
+52 A D C
+54 A B D C
+56 A D C
+58 A D C B
+60 D C B
+62 A D C B
+64 D C B
+66 A D B C
+68 B D C
+70 D B A C
+72 A B C
+74 B A D C
+76 B B D C
+78 B A D C
+80 B A D C
+82 A D B C
+84 A D B C
+86 A B D C
+88 A B C
+90 A B C
+92 A B D C
+94 A B C
+96 A B C
+98 B A C
+100 B A C
+102 A B B C
+104 A D B C
+106 A D B C
+108 A C ? B
+110 A B C
+112 A D B C
+114 A B C
+116 A D C
+118 A B C D
+120 A B D C
+122 A B C D
+124 A B C D
+126 B A D C
+128 B A D C
+130 A B D C
+132 A C
+134 A D C
+136 A D B C
+138 A B C
+140 A B B D
+142 C A
+144 B A D C
+146 A D C
+148 B A D C
+150 B A D C
+152 B A D C
+154 B A D
+156 B A C D
+158 B C D
+160 B D C
+162 B A ?
+164 B A D C
+166 B A D C
+168 B A D C
+170 B A D C
+172 B A D C
+174 B A
+176 B A D C
+178 B A
+180 B A
+182 B A
+184 B A
+186 B A
+188 B A D
+190 B A D
+192 B A D
+194 B A D
+196 B A D
+198 B A D
+200 B A D
+202 B A D
+204 B A D
+206 B A D C
+208 B A D C
+210 B A D C
+212 B A D C
+214 B A D C
+216 B A D C
+218 B A D
+220 B A D
+222 B A D
+224 B A D
+226 B A D
+228 B A D
+230 B A D
+232 B A D
+234 B A D
+236 B A D
+238 B A D
+240 B A D
+242 A D
+244 A D
+246 A D
+248 B A D

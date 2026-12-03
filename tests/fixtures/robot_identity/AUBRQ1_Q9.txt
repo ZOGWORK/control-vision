@@ -1,0 +1,119 @@
+# AUBRQ1_Q9: A = red 23173 (yellow sheet-metal body, grey channel chassis, mecanum wheels, red plate 23173)
+# B = red 36984 (white side panels, green tray/intake, white roller rack, red plate 36984)   C = blue 19450 (light-blue 3D-printed round turret body, blue plate 19450)   D = blue 23332 (plywood/wooden box body, green base parts, blue plate 23332)
+# Note: from ~215s the video shows the next match (Q10) setup; robots there are not in this cast -> "?"
+cast A=red B=red C=blue D=blue
+0 A B C D
+2 A B C D
+4 A B C D
+7 C
+9 A B D C
+11 A B C
+13 A B C
+15 A B C D
+17 A B C D
+19 A B C D
+21 A B C D
+23 A B C D
+25 A B C D
+27 A B C D
+29 A C D
+31 A C D
+33 A C D
+35 A C D
+37 A D
+39 A D C
+41 A D C
+43 A D C
+45 A
+47 A C
+49 A C
+51 A C
+53 A C
+55 A C
+57 A C
+59 A C
+61 A C
+63 A C
+65 A C
+67 A B C
+69 A B D C
+71 A D C
+73 A B D C
+75 A A B D C
+77 A A B D C
+79 A A D B C
+81 A A D B C
+83 A A B D C
+85 A A D B C
+87 A D C B
+89 A D B C
+91 A D B C
+93 D B C
+95 A A B C
+97 A A
+99 A
+101 B A D
+103 B A C
+105 B A A D C
+107 B A A C
+109 B A D C
+111 B A D C
+113 A B D
+115 A B D C
+117 D B C
+119 A D B C
+121 D A A B C
+123 D B A C
+125 D A C
+127 D B A C
+129 D B A C
+131 D B A C C
+133 D B A C
+135 D B A C C
+137 D B A C
+139 D C
+141 D B C A
+143 D B C A
+145 D B C A
+147 D B A
+149 D B A
+151 D B C A
+153 D B C A
+155 D C ? A
+157 D C A
+159 D C A
+161 D B ?
+163 D ?
+165 D A
+167 D A
+169 D A C
+171 D ? C
+173 D A C
+175 D A C
+177 D A B C
+179 D A C
+181 D A C
+183 D A C
+185 D A C
+187 D A C
+189 D A C
+191 D A C
+193 x
+195 x
+197 x
+205 D A C
+207 D A C
+215 x
+219 x
+221 x
+224 ?
+226 ?
+228 x
+231 x
+234 x
+236 ? x
+238 x
+240 ?
+242 ?
+244 ?
+246 ?

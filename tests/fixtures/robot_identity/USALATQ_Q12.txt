@@ -1,0 +1,106 @@
+# USALATQ Q12 (Athens Qualifier), 720p 30 fps. Labelled from identity_eval.py pages (every 2 s, robot boxes left to right).
+# A = red 24378 (grey frame, red plate)   G = red 27305 (green body, white top, orange posts)
+# C = blue 35722 (tall grey uprights)     D = blue 30403 (low and wide, yellow-ball cage)
+# ? = unsure or two robots in one box,  x = not a robot (HIVE, person)
+cast A=red G=red C=blue D=blue
+0 A G C D
+2 A G C D
+4 A G C D
+6 C D
+8 C D
+10 C D
+12 C D
+14 G C D
+16 G C D
+18 C D
+20 G C D
+22 A G C D
+24 ? C D
+26 G C D
+28 A G C D
+30 G C D
+32 G C D
+34 A G C D
+36 A G C D
+38 G C D
+40 C D
+42 C D
+44 C D
+46 C D
+48 G C D
+50 G C D
+52 G C D
+54 G C D
+56 G C D
+58 G C D
+60 G C D
+62 G C D
+64 G C D
+66 G C D
+68 G C D
+70 G A C D
+72 A G D C
+74 A G ?
+76 A G D
+78 A G ? ?
+80 ? G ?
+82 A D G
+84 ? ? G
+86 A D ? G
+88 ? D G
+90 A G D
+92 G D
+94 A G ? ?
+96 A G
+98 A ? G
+100 A C G
+102 ? ? A G
+104 ? C G
+106 A ? G C
+108 A D G C
+110 D
+112 D ? G
+114 G ? ?
+116 ? A G D
+118 G D
+120 ?
+122 D G
+124 D G
+126 ? ?
+128 A ? C G
+130 A
+132 D
+134 A D G C
+136 ? ? G ?
+138 D A G ?
+140 A ? G ?
+142 A D ? G
+144 A ? D G
+146 A ? G D
+148 A ? D G
+150 ? A D G
+152 A D G
+154 ? ?
+156 G
+158 ? x D
+160 A G
+162 ? ? x G
+164 A G
+166 G
+168 ? G ?
+170 G ?
+172 ? G D
+174 x ? G ?
+176 A ? G
+178 A x G ?
+180 A G ?
+182 ? ? D
+184 ? ? ?
+186 ? ?
+188 G D
+190 ? D
+192 ? D
+194 A ? D
+196 A ?
+198 A
+200 A
