@@ -155,7 +155,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     from .detect import detect_batch, iter_frames
     from .engine import MatchAnalyzer
     from .hive import cells_in_frame
-    from .overlay import OverlayTimeline, locate_overlay
+    from .overlay import OverlayTimeline, content_view, locate_overlay
     from .report import build_report
 
     o = options or AnalysisOptions()
@@ -231,14 +231,15 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
                 cells.append((t, cells_in_frame(cell_model, frame, imgsz=o.imgsz, device=device)))
             if look_overlay:
                 ov_seen += 1
-                loc = locate_overlay(frame)
+                view = content_view(frame)   # a stream recorded in a window: the overlay is in the picture inside
+                loc = locate_overlay(view)
                 if loc is not None:
                     ov_hits += 1
                     try:
                         if reader is None:
                             from .overlay import OverlayReader
                             reader = OverlayReader()
-                        overlay.samples.append(reader.sample(frame, t, *loc))
+                        overlay.samples.append(reader.sample(view, t, *loc))
                     except ImportError:  # no OCR engine installed: video-only, like a phone video
                         look_overlay = False
                 elif ov_hits == 0 and ov_seen >= OVERLAY_GIVE_UP_SAMPLES:

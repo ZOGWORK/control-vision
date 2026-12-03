@@ -178,6 +178,53 @@ class CutOffVideos(unittest.TestCase):
         self.assertIsNone(result["damaged_after_s"])
 
 
+def stream_frame(width: int = 1920, height: int = 1080):
+    """A busy picture with an FTC Live style score band at the bottom: red at the far left, blue at the far right,
+    the white timer box in the middle (what overlay.locate_overlay looks for)."""
+    import numpy as np
+    rng = np.random.default_rng(3)
+    frame = rng.integers(0, 255, (height, width, 3), dtype=np.uint8)
+    s = width / 1920
+    top = int(900 * s)
+    frame[top:, : width // 2] = (30, 30, 200)
+    frame[top:, width // 2:] = (200, 60, 20)
+    frame[int(top + 15 * s):int(top + 165 * s), int(880 * s):int(1040 * s)] = 255
+    return frame
+
+
+class ScreenRecordings(unittest.TestCase):
+    """A livestream recorded in a window (title bar, side panel, letterbox): the score overlay is found in the
+    picture inside, so the score is read instead of estimated."""
+
+    def window_around(self, picture):
+        import numpy as np
+        canvas = np.full((1080, 1920, 3), 43, np.uint8)
+        canvas[:60] = 60                       # title bar
+        canvas[240:880, 40:280] = 68           # a side panel
+        canvas[200:200 + picture.shape[0], 320:320 + picture.shape[1]] = picture
+        return canvas
+
+    def test_the_overlay_is_found_inside_a_window(self):
+        from control_vision.analytics.overlay import content_view, locate_overlay
+        picture = stream_frame(1280, 720)
+        recording = self.window_around(picture)
+        self.assertIsNone(locate_overlay(recording))
+        inside = content_view(recording)
+        self.assertEqual(inside.shape, picture.shape)
+        self.assertEqual(locate_overlay(inside), (900, "red"))
+
+    def test_a_full_frame_or_a_flat_frame_is_left_alone(self):
+        import numpy as np
+        from control_vision.analytics.overlay import content_view
+        full = stream_frame()
+        self.assertIs(content_view(full), full)
+        flat = np.full((720, 1280, 3), 90, np.uint8)
+        self.assertIs(content_view(flat), flat)
+        tiny = flat.copy()
+        tiny[300:340, 600:700] = stream_frame(100, 40)   # a thumbnail is not the video
+        self.assertIs(content_view(tiny), tiny)
+
+
 class VerticalVideos(unittest.TestCase):
     def test_a_phone_held_upright_is_not_called_low_resolution(self):
         from control_vision.pipeline.ingest import quality_warnings
