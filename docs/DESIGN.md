@@ -321,11 +321,8 @@ Text size in Settings → Appearance: S 0.9, M 1.0 (default), L 1.1, XL 1.2, mul
   a card between rows of controls, 4px between a label and its control.
 - **Page header:** title (page_title) + one sentence (body, muted) on the left; the page's own actions on the right,
   bottom-aligned with the sentence. Primary rightmost. No eyebrow above the title, no stat line in the header.
-- **Minimum window:** 1100 × 700. Below 1280 wide, side panels (review list, stages) keep their width and the video
-  or table flexes; below 1100 the sidebar goes compact. Until phase 4 replaces "Set up and process", the window
-  minimum is 1296 × 800 (1280 before phase 2): that page's fixed setup column, video and field map need 1292px
-  beside the 232px expanded sidebar, 20px wider than the old 212px one
-  (`test_minimum_window_width_fits_every_panel`). The compact threshold is wired already.
+- **Minimum window:** 800 × 600 (was 1100 × 700; see "Responsive" below). Below 1100 the sidebar goes compact;
+  side panels keep their width while they fit beside the video or table, and move under it when they don't.
 - **Density:** 32px rows and controls by default; a "Compact" toggle in Settings drops rows to 28px for laptops.
 
 ### Spacing scale
@@ -421,11 +418,13 @@ video player, field map, scoring timeline, labelling canvas, calibration canvas.
 
 ### Sidebar navigation
 
-- `NavigationInterface` with groups from `addItemHeader`: **Projects** (Home, Projects), **Match setup** (Import
-  videos, Livestream splitter, Calibrate field, Robots), **Match workflow** (Processing queue, Review queue, Match
-  results, Scoring timeline, Field map, Cycles and stats, Highlights, Score and export), **Training** (Datasets,
-  Models), **Reference** (BIOBUZZ rules). "Set up and process" becomes the Processing queue plus a per-match
-  setup checklist on Match results; "Current project" moves into the breadcrumb.
+- Superseded in part by "Simple flow" below: the main path (Home, Analyse video, Match results, Field map, Record,
+  Projects, BIOBUZZ rules), then one **Advanced** row that opens the expert pages. Earlier design, kept for the
+  row and pill styles: `NavigationInterface` with groups from `addItemHeader`: **Projects** (Home, Projects),
+  **Match setup** (Import videos, Livestream splitter, Calibrate field, Robots), **Match workflow** (Processing
+  queue, Review queue, Match results, Scoring timeline, Field map, Cycles and stats, Highlights, Score and export),
+  **Training** (Datasets, Models), **Reference** (BIOBUZZ rules). "Set up and process" becomes the Processing
+  queue plus a per-match setup checklist on Match results; "Current project" moves into the breadcrumb.
 - Group header: caption role (11/500; the label role is 12/500), `text_faint`, sentence case, 14px above, 4px below.
 - Item: 32px, 6px radius, 18px icon in `text_faint`, label 13 muted. Hover: ink 5%, text. Selected: ink 8% fill,
   text 500, icon in text, and Fluent's own 3 × 16px indicator pill in `accent` (a separate element inside the
@@ -976,6 +975,137 @@ every badge a `StatusPill`. Where the text above could not be followed literally
 One PR per item; each attaches before/after offscreen shots at 1440 × 900 in Dark and Light (the same
 `QT_QPA_FONTDIR` offscreen approach used for `docs/design/before/`).
 
+#### Phase 4: as built
+
+Partway through, the priority changed: the app's core job is **a video goes in, the analysis comes out**. Phase 4
+therefore built the pages that serve that flow and deferred the rest (listed below). Screenshots (1440 × 900, Dark,
+Dim and Light, empty and with sample data, plus the real-clip run) are in `docs/design/phase4/`.
+
+**Analyse video, end to end.**
+
+- `control_vision/analytics/run.py` (Qt-free): `analyze_video(video, AnalysisOptions, …)` decodes the video once
+  and per frame runs the ball/robot detector (`detect.detect_batch`, split out of `iter_detections`) into the shot
+  engine (`MatchAnalyzer`); about once a second it also runs the CELL detector (`hive.cells_in_frame`, split out of
+  `detect_cells`) and reads the FTC Live overlay. `build_report` then gives shots, tips and the robot table, and the
+  result adds what a results screen needs: the score and its timeline, every shot with time and flight path. It runs
+  over the whole video or a chosen start/end and needs no overlay or match timer: the overlay is looked for in the
+  first 20 one-second samples and dropped if absent (phone and practice video), or when no OCR engine is installed.
+  `progress(stage, fraction, detail)` and `cancelled()` hooks; `python -m control_vision.analytics.run VIDEO DETECTOR
+  [CELL_MODEL]` runs it from a shell.
+- **Score.** With the overlay, each alliance's score and its timeline are the overlay's (a running median of 5 drops
+  misreads). Without it the score is an *estimate*, labelled as one everywhere it shows: 2 points per made shot
+  (the end-state CELL value) and 20 per HIVE tip seen. Tips come only from the overlay, so a phone video shows none
+  and says so. LEAVE, PARK, end-game elements and fouls are not seen.
+- `control_vision/app/analysis.py`: `AnalysisSettings` (detector, CELL model, image size, frame stride) saved once
+  for the app in `analysis.json` under the app config folder (`CONTROL_VISION_CONFIG_DIR` overrides it; tests use
+  it), and `AnalysisWorker` (QThread worker, progress / done / failed, cancel). Device is CUDA, then MPS, then CPU.
+- **Analyse video page** (`pages/analysis.py`, `AnalyzeVideoPage`, sidebar section "Analyse", Ctrl+3): Choose video
+  (any of MP4, MOV, MKV, AVI, M4V, WebM, WMV; added to the project once, by path), Whole video or From/To in
+  minutes:seconds, the two models and Frames (every, 2nd, 3rd), the run's `StageList` + progress bar + Cancel, a
+  danger `Callout` that says what failed, and a success callout with the last run's score and an Open results action.
+- **Match results** shows an analysed video's `AnalysisResultsView` in place of the review-based content: two
+  alliance totals, KPI tiles (shots, made with rate, missed, tips), **Score over time** (`ScoreTimeline`: step lines
+  in alliance colours, a rug of shots under it, filled = made, ring = missed; click to see the video there), the
+  **Shots** table (time, robot, alliance, ball, Made/Missed via the new `made` / `missed` STATUS keys) with **Shot on
+  video** beside it (`ShotView`: the frame where the shot lands, its flight drawn on it), **By robot** and **Hive tips**.
+- **Field map** shows the analysed video's shots (`ShotView` with all flights on a frame from the middle of the run:
+  dot = made landing spot, cross = miss). It opens for an analysed video even without a calibrated, processed match.
+- Saved as `analysis/video-<id>.json` in the project folder (`save_result` / `load_result`, versioned); loading the
+  video again shows it.
+- **Record page** (`pages/record.py`, Ctrl+4): Qt Multimedia (`QMediaDevices`, `QCamera`, `QMediaCaptureSession`,
+  `QVideoWidget`, `QMediaRecorder`, MPEG-4/H.264) into the project's `recordings/`; the camera runs only while the page
+  is shown. Stop → the file is added to the project and, with "Analyse when I stop", analysed, then Match results
+  opens. No camera → an empty state with Check again. Offscreen tests cover no camera, a (fake) camera's card and the
+  stop → add → analyse path; the capture itself needs a real camera and was not exercised here (this laptop has none).
+- **Real time** (stretch): not built. CPU detection runs at about 0.4 s per frame at 960 px, about 12× slower than
+  real time, so a live overlay needs a GPU (or a smaller model) first. Recording then analysing is the path for now.
+
+**On a real labelled clip** (USALATQ Q12 from `score_labels.py`'s labelled set: a 1280 × 720, 29.97 fps, 4:13
+livestream clip; detector `biobuzz-0.5.0-s960/best.pt` at 960 px, CELL model `cells-v1/best.pt`), run through the app
+offscreen (`AnalyzeVideoPage` → `AnalysisWorker` → saved → Match results), 0:50 to 1:30, which holds both labelled
+windows (0:52–1:00 and 1:17–1:28):
+
+| | App | Hand labels |
+|---|---|---|
+| Score at 1:30 | Red 6, Blue 31, read from the overlay; blue's timeline 0 → 3 (0:55) → 6 (0:56) → 11 (1:00) → 31 (1:29) | (not labelled) |
+| Shots | 1: 1:23.3, pollen, **made**, credited to B2 / blue | 2, both by red 27305: 1:22.3 made into the **blue** CELL, 1:23.3 a miss (low confidence) |
+| HIVE tips | 1 blue (the overlay's count; its time could not be read from 40 one-second samples) | 1, blue, 1:26.4 |
+| Time | 1,199 frames in 487 s on this laptop's CPU (0.41 s per frame, 12 s per second of video) | |
+
+The made shot is found; its alliance follows the CELL it lands in (blue), where the robot that shot it was red, and
+the low-confidence miss is not found. These are the engine's known limits, unchanged here. Screenshots:
+`docs/design/phase4/real-clip/` (Dark, Dim, Light).
+
+**Video link → download → analyse** (`app/download.py`): `validate_url`, then `yt_dlp.YoutubeDL` (Python API, a
+progress hook for percent / speed / ETA and cancel, best ≤ 1080p MP4 merged with the app's FFmpeg setting or the
+bundled FFmpeg) in a `DownloadWorker`, into the project's `videos/`; the file is added to the project with its
+title, uploader and URL (new `videos.source_*` columns, shown under the score on Match results) and the same
+analysis starts (the stage list shows "Downloading video" first). Livestreams (`is_live`, upcoming, post-live) and
+playlists are refused before anything downloads; errors are one plain sentence (private/removed, no network,
+YouTube's bot check, disk full, sign-in only). yt-dlp 2026.10.26 is a pinned dependency (`requirements.in/.txt`),
+listed in the PyInstaller spec, with its Unlicense in `licenses/Unlicense-yt-dlp.txt` and
+`docs/THIRD_PARTY_NOTICES.md`. Tests mock `YoutubeDL`: success with progress, cancel, live and playlist refusal, the
+bot check, other errors, and a finished download handing off to the analysis and results. A real run through the app
+offscreen on a short public YouTube upload (19 s, the earliest YouTube video, not robot footage) downloaded, added the
+file with its title, uploader and link, analysed 284 frames in 118 s and opened Match results (no shots, as expected):
+`docs/design/phase4/link-download/`. The video itself is not committed.
+
+**GPU.** `analytics.run.pick_device` uses CUDA GPU 0 in half precision when `torch.cuda.is_available()`, then
+Apple's MPS, then the CPU; `describe_device` gives the Models card its line ("Using GPU: NVIDIA GeForce RTX 4050
+Laptop GPU" / "Using CPU (slower)"), asked after the page first paints, and the result records it. The same Q12
+0:50-1:30 window (1,199 frames):
+
+| | Time | Per second of video |
+|---|---|---|
+| CPU (`.venv`, torch 2.15.0+cpu), through the app | 487 s | 12.2 s |
+| GPU (`train-gpu-venv`, torch 2.15.0+cu132, RTX 4050 Laptop), pipeline only | 39.5 s | 1.0 s |
+| GPU, through the app offscreen | 79 s | 2.0 s |
+
+Same score, shots and tips on both. The in-app GPU run is slower than the bare pipeline: the UI thread shares the
+GIL with the worker (progress signals, repaints, the offscreen script's polling); not investigated further here.
+**Packaging follow-up:** the packaged exe stays CPU-only in this PR. CUDA torch's libraries are about 3.0 GB against
+0.33 GB for the CPU build, so a GPU build would add roughly 2.6 GB to the bundle; it wants its own download or an
+optional add-on. `docs/USER_GUIDE.md` "Use the GPU" says how to run from source with CUDA torch.
+
+**Merged with the brand pass** (`claude/ui-brand-pass`, merge commit, no rebase). Conflicts and how both were kept:
+`ui/tokens.py` (the brand pass's readable/form widths plus Phase 4's `page_pad_bottom` 32), `pages/home.py` (the
+brand pass's accent KPI cards inside Phase 4's row that hides until there is data; Phase 4's header buttons),
+`main_window.py` (both sets of imports; the brand pass's Settings page replaces Phase 4's rebuilt one; the brand
+pass's page column and wash with Phase 4's header actions beside the title, and the 32 px bottom padding;
+`_show_processing` freezes the wash and toggles Cancel). Match results opts into the wash (`page.overview`); Analyse
+video, Field map and Record keep to the readable width (`page.readable`). Labels follow the brand pass's plain words
+(file names in tooltips; "How many frames").
+
+**The Phase 4 pages that support it.** Processing queue (queue table with status chips, setup checklist, the stage
+list), Match results (review-based), Field map page; minimum window 1100 × 700 (800 × 600 since "Responsive"); page bottom padding 32; the last 20
+hex colours out of `main_window.py` (`HEX_PENDING` is empty); canvas colours from `tokens.DARK`; Import videos' two
+tables on the delegate; every `QPushButton` / `QGroupBox` / `QDialogButtonBox` `MainWindow` built itself replaced by
+components; Home's second New project button hidden while the empty state shows it, KPI row hidden until there is data.
+
+**Where the text above could not be followed literally, and why.**
+
+- The page header sentence replaced the old "file · match" context line, so the match name lives in the breadcrumb.
+- Robots in an analysis are named R1, R2, B1, B2 (alliance by bumper colour, in order of first sighting): the engine
+  does not read team numbers. Shot alliance comes from the CELL a flight ends in (robots shoot at their own CELL in 95%
+  of labelled made shots), so a robot scoring in the other alliance's CELL is credited to that alliance.
+- Shot paths are drawn in video pixels on a video frame, not on the top-down field: the analysis needs no
+  calibration, and mapping flights through the field homography would put balls in the air at the wrong place.
+- `QTest.qWait` holds the GIL, which starves a Python worker thread; tests and the offscreen screenshot script wait
+  with `processEvents()` + `time.sleep()`. The app's own event loop (`app.exec()`) releases it, so the app is unaffected.
+- Window build time went from about 0.6–0.85 s (Phase 3) to about 1.0–1.2 s with the new pages; no widget leak was
+  found. Not optimised in this phase.
+
+**Deferred** (not serving the video-in, analysis-out flow, or out of focus):
+
+- Review queue's video pane, event timeline and side list (only the C / X / N keys, the progress line and the gate
+  were built); Score and export beyond the gate.
+- Home / Projects wash and motion (Phase 5, and the brand pass); restyles of Calibrate field, Robots, Livestream
+  splitter, Cycles and stats, Highlights, Scoring timeline; Datasets and Models pages.
+- Livestreams: automatic livestream clipping and downloading live streams (the splitter keeps working; the Video
+  link download takes uploaded videos only).
+- Live detections and score while recording; HIVE tips without the score overlay (e.g. from CELL fill, `hive.py`);
+  shots on the top-down field; robot-to-team mapping for an analysis; batch analysis of several videos from the queue.
+
 ### Phase 5: The wash and motion
 
 - **Files:** `control_vision/ui/wash.py` (new `WashLayer`), `control_vision/ui/motion.py` (curves, reduced-motion
@@ -1023,6 +1153,131 @@ differs from the spec above:
 - **Settings file.** `CONTROL_VISION_SETTINGS=<path.ini>` points the app's settings at an INI file (tests, shots);
   otherwise the registry as before.
 - Shots: `docs/design/brand/` (Dark, Dim, Light).
+
+### Simple flow
+
+The owner: the app was too hard to use, "and like calibrate and stuff it should be very easy to do". The main
+path is now a video in, the analysis out, with nothing to set up first. Screenshots: `docs/design/simple-flow/`.
+
+- **Home**'s one primary is **Analyse a video** (rightmost; New project is an outline beside it). It opens Analyse
+  video.
+- **Analyse video** shows three equal ways in, side by side (stacked below about 700 px): **Choose a file** (a
+  video file can also be dropped anywhere on the page), **Paste a link** (Download and analyse) and **Record**.
+  Once a video is chosen, one confirm row shows its name and length, an optional **Only part of it** (From / to)
+  and the one **Analyse** button. Then the stages and progress, then Match results. The models sit folded under
+  **Analysis settings**; that card opens by itself only when something must be set (no ball and robot model).
+- **No project first.** With no project open, the first video makes one: named after the video's title or file
+  name, in `Documents/Control Vision/<name>` (a number is added when the name or folder is taken), with a toast
+  ("Made a project for this video: … Rename it any time in Projects."). Later videos go into the open project.
+  A link downloaded with no project open lands in `Documents/Control Vision/Downloaded videos` first.
+- **Calibration is optional and never a blocker.** The main path never says "Needs calibration". Field map offers
+  it: "Want shots on the top-down field? Mark the 4 field corners." The app first looks for the corners itself
+  (`analytics/field_corners.py`: the grey field mat as the largest convex four-sided shape, not touching the frame
+  edges) and shows them for one click, **Looks right**, with each dot draggable and **Mark them myself**. When it
+  finds nothing it goes straight to four clicks: a drawn field shows corners 1–4 in order (far left, far right,
+  near right, near left, the camera's side at the bottom) with the next one highlighted, and **Undo**, **Start
+  over** and **Cancel**. Saved corners become the video's calibration (the zones are kept) and Field map adds
+  **On the field**: where each shot was taken from, from above. The floor is what is mapped, so a ball high above
+  it (near a raised goal) cannot be placed; the card says how many were placed. On the Q12 frame the corner
+  finder fails (people stand on the near edge), so four clicks it is; on a clear view it finds them.
+- **Advanced.** Import videos, Livestream splitter, Calibrate field, Robots, Processing queue, Review queue, Scoring
+  timeline, Cycles and stats, Highlights, Score and export, Datasets and Models are under one sidebar row,
+  **Advanced** (a chevron, never selected), closed by default; opening or closing it is remembered
+  (`sidebar/advanced_open`). A link or shortcut to an expert page opens the group for that window so its row shows.
+  Every page is still reachable; `Ctrl+1…9` follow the rows (Home … BIOBUZZ rules, then Import videos and
+  Livestream splitter).
+- Import videos' link box hands the link to Analyse video's download instead of saying it is not available; its
+  "To import" list is as tall as its rows (up to eight) and the empty line is short and centred.
+- Plain words on the main path: no "holdout", "camera view", "manifest" or "mAP" (Home says **Model accuracy**,
+  "on test videos"); Match results' empty states all lead to **Analyse a video**.
+- **No first-run model step when a model is on the computer** (`app/model_finder.py`). Before asking, the app looks
+  at `CONTROL_VISION_MODEL` / `CONTROL_VISION_CELL_MODEL`, the user's own choice, any `.pt` in
+  `%LOCALAPPDATA%/Control Vision/models`, and in a developer checkout the highest-version
+  `detector-v4/runs-v*/**/weights/best.pt` (by version number, so 0.10 beats 0.9) and
+  `analytics-v1/cell_runs/cells-v1/weights/best.pt` in a folder above the code. The first found is used:
+  "Using model: <run name> (found automatically)" with **Change**, and the title bar's model pill names it. With
+  none found, one row replaces the settings card: "Control Vision needs its detection models (25 MB, one-time
+  download). [Download] [Choose my own…]". Tests never search a real checkout or models folder (a temporary one
+  under the unittest runner).
+- **Download** (only after that click) fetches the models not found locally from `config/model_download.json`
+  (the v0.5.0 release: `control-vision-detector-v0.5.0.pt`, 19,189,594 bytes, and `control-vision-cells-v1.pt`,
+  5,527,642 bytes, each with its sha256) into the models folder, off the UI thread, with a progress bar on the row
+  and **Cancel**. A file is written as `.part`, checked against its size and sha256, and deleted on a mismatch, an
+  error or a cancel; the row then says why, in the danger tone, with **Try again**. **Choose my own…** copies a
+  file into the models folder (a `best.pt` is named after its run; the same file is not copied twice). Either
+  way the analysis or download the user started carries on.
+- A first-time user, with a model on the computer, analyses a video in three clicks: Analyse a video, Choose a file
+  (then pick it), Analyse.
+
+### Robots: alliance only, numbers optional
+
+The owner: "I just need to know which 2 robots are red alliance and which 2 robots are blue alliance… just have
+robot 1, 2, 3, and 4… take a picture of that and show them, and then the user can tell you which number it is".
+
+- Labels come from the bumper alliance the pipeline already assigns (slots R1, R2, B1, B2): **Red 1, Red 2, Blue 1,
+  Blue 2**, with the alliance dot, everywhere on the main path (`app/robots.py`). A video showing one alliance only
+  is a practice video: **Robot 1, Robot 2** in that colour. Slots the video never filled are not robots. Nothing
+  blocks or warns about unknown team numbers, and nothing on the main path reads them by OCR.
+- **Robot cards** on Match results (`app/pages/robot_cards.py`), 4 / 2 / 1 across: a snapshot of the robot from the
+  frame where it is largest and sharpest (box area × Laplacian focus, padded so the bumpers show; collected during
+  the analysis by `analytics/snapshots.py` from a pool of 24 candidates, then the best plus up to three alternates
+  at least 1.5 s apart, stored in the result as small JPEGs), ‹ › to flick through them, the label, a one-click
+  **Red / Blue** toggle and **Team number (optional)**.
+- What the user sets is saved beside the result, `analysis/video-<id>-robots.json`, so it survives re-analysing
+  the same video. `apply_robot_info` gives the result as shown: a fixed robot's shots follow it to the other
+  alliance and the estimated score and timeline are recomputed (a score read from the overlay stays as read; tips
+  keep the overlay's alliance). With a team number the label reads **Red 1 · 27305** in the shot and robot
+  tables, the shot caption, Field map's robots line and the CSV export (**Export CSV**: `<video>-shots.csv` and
+  `<video>-robots.csv`).
+- Above the cards: what was found ("2 red robots, 2 blue robots", "1 red robot, 1 blue robot"). When it is not two
+  of each, the note says that is fine for a practice video and to use Red or Blue on a card if a colour is wrong.
+
+### Responsive
+
+The owner ran the brand-pass build in a small window (about 520 × 560, compact sidebar) and everything clipped or
+overlapped: the wordmark under the model pill, the search over the settings button, cut-off buttons ("New proje"),
+four KPI tiles squeezed into one row, clipped filter labels and project cards as fixed black tiles with a sideways
+scroll. What changed:
+
+- **Minimum window 800 × 600.** 800 is the narrowest width at which the video pages (Processing queue, Calibrate,
+  Robots) still show a usable frame with their controls, and the long-standing smallest desktop size (SVGA)
+  that projectors and old laptops fall back to; 600 leaves 552 px under the title bar. Below 1100 the sidebar is
+  compact (48 px), so the page gets 704 px at the minimum. Measured offscreen with a project open, the layouts held the
+  window at about 1270 × 880 or more before: the page stack's minimum was the largest of all 22 pages, hidden ones included. Now a
+  hidden page's size policy is Ignored, so the stack's minimum is the shown page's.
+- **Pages scroll down, never sideways.** The page stack sits in one vertical scroll area (`page_scroll`, no
+  horizontal bar). Every page fits 704 px; a page taller than the window scrolls as a whole instead of squashing
+  its tables.
+- **Layouts** (`ui/responsive.py`), all with height-for-width:
+  - `FlowLayout`: buttons, chips and filters at their natural width, wrapping to a new line. A button is never
+    narrower than its text.
+  - `ReflowLayout`: side by side while every item fits at its minimum (or, for a `whole` item, its natural width),
+    else stacked. Used for page headers (actions move under the sentence), heading-plus-filters rows (filters move
+    under the heading), the queue's setup column and preview (`row_width=296`: exactly 296 px in a row, full width
+    stacked), import list and preview, results tables and map, and the Analyse video cards.
+  - `GridFlowLayout`: equal tiles in as many columns as fit. KPI rows go 4 → 2 → 1 (Home 200 px tiles, Match
+    results and Analyse 180 px); robot cards 4 → 2 → 1; project cards any count up to 3 at 240 px or more.
+  - `ElidedLabel` and `TokenLabel(elide=True)`: one line ending in "…" with the full text as a tooltip, for card
+    counts, project-card lines and the stream name, instead of clipping mid-word.
+- **Title bar** collapses in a fixed order until its parts fit without overlapping (`VisionTitleBar.fit`): the
+  wordmark hides (the mark stays), then the search field becomes a search button (it opens Projects with its search
+  focused; Ctrl+K does the same), then the Model and account pills become dots (`TitlePill.set_compact`) whose
+  tooltips carry their words. The breadcrumb hides its leading parts behind "…" (Fluent's own). At 1440 × 900 it
+  is as before; at 1024 × 700 the wordmark is hidden; at 800 × 600 the search is a button too.
+- **Project cards** keep a 16:9 thumbnail (the video still, or the canvas colour with the name) at whatever width
+  the column gives them (`widgets.Thumbnail`, at least 160 px); the grid reflows instead of scrolling sideways.
+- **Forms.** Settings rows put a long label above its field when the window is narrow (`WrapLongRows`); the
+  Settings window opens at 780 × 720 or the screen's size less 32 px, whichever is smaller. The review card's
+  fields wrap as label-over-field groups.
+- **Test:** `tests/test_responsive.py` builds the window with a project at 800 × 600 and 1440 × 900 and checks, on
+  Home, Projects, New project, Analyse video, Match results, Field map, Record, Settings, the queue and the setup
+  pages, that no visible button is narrower than its text, nothing reaches past the page's right edge, no inner
+  scroll area needs a sideways scroll, and the title bar's parts don't overlap or stick out; plus the collapse order,
+  KPI 4/2/1 and 16:9 cards.
+- Shots: `docs/design/responsive/` (Dark) at 800 × 600, 1024 × 700 and 1440 × 900, with sample data, and the
+  Settings window at 780 × 720 and 600 × 540.
+- **Not changed:** tables keep their own sideways scroll and elide cells (Qt's own "…") when a column is narrow;
+  the Livestream splitter, Calibrate and Robots video panes have a 320 × 180 / 400 × 225 minimum.
 
 ### Not in scope
 

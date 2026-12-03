@@ -186,6 +186,8 @@ class ProjectDatabase:
     VIDEO_DETAIL_COLUMNS = {
         "is_holdout": "INTEGER NOT NULL DEFAULT 0", "camera_view": "TEXT NOT NULL DEFAULT 'unknown'",
         "file_size": "INTEGER",
+        # Where a downloaded video came from (Analyse video's "Video link"); NULL for local files.
+        "source_url": "TEXT", "source_title": "TEXT", "source_uploader": "TEXT",
     }
     # A robot marked absent has no seed click; processing only follows seeded robots.
     ROBOT_DETAIL_COLUMNS = {
@@ -235,6 +237,20 @@ class ProjectDatabase:
         assignments = ",".join(f"{column}=?" for column in fields)
         with self.connection:
             self.connection.execute(f"UPDATE videos SET {assignments} WHERE id=?", (*fields.values(), video_id))
+
+    def set_video_source(self, video_id: int, url: str, title: str | None = None,
+                         uploader: str | None = None) -> None:
+        """Record where a downloaded video came from, so its results can say so."""
+        with self.connection:
+            self.connection.execute("UPDATE videos SET source_url=?, source_title=?, source_uploader=? WHERE id=?",
+                                    (url, title, uploader, video_id))
+
+    def video_source(self, video_id: int) -> dict[str, Any] | None:
+        row = self.connection.execute("SELECT source_url, source_title, source_uploader FROM videos WHERE id=?",
+                                      (video_id,)).fetchone()
+        if row is None or not row["source_url"]:
+            return None
+        return {"url": row["source_url"], "title": row["source_title"], "uploader": row["source_uploader"]}
 
     def add_project(self, name: str) -> int:
         cursor = self.connection.execute("INSERT INTO projects(name) VALUES (?)", (name,))

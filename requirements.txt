@@ -183,3 +183,5 @@ ultralytics-thop==2.2.5
     # via ultralytics
 urllib3==2.8.0
     # via requests
+yt-dlp==2026.10.26
+    # via -r requirements.in

@@ -7,13 +7,14 @@ from pathlib import Path
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import (
-    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit, QSplitter,
+    QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QHeaderView, QLineEdit,
     QTableWidget, QTableWidgetItem, QVBoxLayout, QWidget,
 )
 
-from control_vision.app import theme, widgets
+from control_vision.ui.responsive import FlowLayout, ReflowLayout, holder
+from control_vision.app import widgets
+from control_vision.ui.table import STATUS_ROLE, style_table
 from control_vision.app.media import FileCheck, FileChecker, SUPPORTED_TEXT, format_clock
-from control_vision.app.pages.wizard import YOUTUBE
 
 CAMERA_VIEWS = (("Unknown", "unknown"), ("Wide", "wide"), ("Close", "close"))
 QUEUE_COLUMNS = ("File", "Duration", "Resolution", "Fps", "Size", "Camera view", "Match", "Holdout", "Status")
@@ -39,15 +40,19 @@ def is_duplicate(check: FileCheck, known: list[tuple[str, float]]) -> bool:
     return any(name == other_name and abs(duration - other_duration) <= 0.5 for other_name, other_duration in known)
 
 
+# A Status column tone as the tokens.STATUS key the table delegate draws (an icon and the words in its colour).
+TONE_STATUS = {"info": "running", "danger": "failed", "muted": "cancelled", "success": "done", "pending": "needs_review"}
+
+
 def queue_status(item: QueuedFile, duplicate: bool) -> tuple[str, str]:
-    """(text, tone) for the Status column; colour always comes with words."""
+    """(text, tone) for the Status column; colour always comes with words (and, in the table, an icon)."""
     check = item.check
     if check is None:
-        return "◐ Checking…", "info"
+        return "Checking…", "info"
     if check.error:
-        return f"✕ {check.error}", "danger"
+        return str(check.error), "danger"
     if duplicate and not item.import_anyway:
-        return "○ Duplicate — skipped (Import anyway to keep it)", "muted"
+        return "Duplicate — skipped (Import anyway to keep it)", "muted"
     notes = []
     if check.long:
         notes.append("Long video — split after import")
@@ -55,10 +60,9 @@ def queue_status(item: QueuedFile, duplicate: bool) -> tuple[str, str]:
         notes.append("Vertical — field may be cropped")
     if check.audio is False:
         notes.append("No audio, OK")
-    prefix = "⚑ " if check.long or check.vertical or check.warnings else "✓ Ready"
-    if prefix == "✓ Ready":
-        return prefix + (f" · {notes[0]}" if notes else ""), "success"
-    return prefix + " · ".join(notes or ["Ready, with warnings"]), "pending"
+    if not (check.long or check.vertical or check.warnings):
+        return "Ready" + (f" · {notes[0]}" if notes else ""), "success"
+    return " · ".join(notes or ["Ready, with warnings"]), "pending"
 
 
 def size_text(size: int | None) -> str:
@@ -75,6 +79,7 @@ class ImportPage(QWidget):
     open_calibrate = Signal(int)
     open_identity = Signal(int)
     new_project = Signal()
+    download_link = Signal(str)      # a pasted video link: the window downloads and analyses it
 
     def __init__(self, checker: FileChecker | None = None):
         super().__init__()
@@ -99,50 +104,63 @@ class ImportPage(QWidget):
         body.setSpacing(12)
         outer.addWidget(self.body, 1)
 
+        # The words on the left and the controls on the right; on a narrow window the controls move under the
+        # words and wrap (docs/DESIGN.md "Responsive").
         drop = widgets.card()
-        drop_layout = QHBoxLayout(drop)
+        drop_layout = ReflowLayout(drop, spacing=12, stack_spacing=8)
         drop_layout.setContentsMargins(16, 12, 16, 12)
         hint = QVBoxLayout()
         hint.addWidget(widgets.label("Drop videos here, or Browse", role="section"))
         hint.addWidget(widgets.label(f"{SUPPORTED_TEXT}. Videos stay where they are; the project stores their paths.",
-                                     role="muted"))
-        drop_layout.addLayout(hint, 1)
-        self.browse_btn = widgets.button("Browse…", "primary", on_click=self.browse)
-        drop_layout.addWidget(self.browse_btn)
-        self.youtube = QLineEdit(); self.youtube.setPlaceholderText("Or paste a YouTube link")
-        self.youtube.setAccessibleName("YouTube link"); self.youtube.setFixedWidth(260)
-        drop_layout.addWidget(self.youtube)
-        drop_layout.addWidget(widgets.button("Check link", on_click=self.check_link))
+                                     role="muted", wrap=True))
+        hint_box = holder(hint)
+        hint_box.setMinimumWidth(240)
+        drop_layout.add(hint_box, 1)
+        self.browse_btn = widgets.button("Browse…", on_click=self.browse)
+        self.youtube = QLineEdit(); self.youtube.setPlaceholderText("Or paste a video link")
+        self.youtube.setAccessibleName("Video link"); self.youtube.setFixedWidth(260)
+        self.youtube.returnPressed.connect(self.check_link)
+        self.link_btn = widgets.button("Download and analyse", on_click=self.check_link)
+        controls = FlowLayout(spacing=8)
+        for control in (self.browse_btn, self.youtube, self.link_btn):
+            controls.addWidget(control)
+        drop_layout.add(holder(controls), whole=True)
         body.addWidget(drop)
         self.youtube_status = widgets.callout("")
         self.youtube_status.hide()
         body.addWidget(self.youtube_status)
 
-        split = QSplitter(Qt.Orientation.Horizontal)
-        split.setChildrenCollapsible(False)
+        # The import list beside its preview; the preview moves under the list on a narrow window.
+        split = ReflowLayout(spacing=12, row_align=Qt.AlignmentFlag.AlignTop)
         left = QWidget(); left_layout = QVBoxLayout(left); left_layout.setContentsMargins(0, 0, 0, 0)
+        left.setMinimumWidth(360)
         left_layout.addWidget(widgets.section_label("To import"))
         self.table = DropTable(len(QUEUE_COLUMNS))
         self.table.setHorizontalHeaderLabels(QUEUE_COLUMNS)
         self.table.setAccessibleName("Videos to import")
         self.table.files_dropped.connect(self.add_paths)
         self.table.itemSelectionChanged.connect(self._selection_changed)
-        left_layout.addWidget(self.table, 1)
-        self.queue_empty = widgets.label("Nothing to import yet. Drop files above or press Browse.", role="muted")
+        left_layout.addWidget(self.table)
+        self.queue_empty = widgets.label("Nothing to import yet. Drop files above or press Browse.", role="muted",
+                                         wrap=True)
+        self.queue_empty.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        self.queue_empty.setContentsMargins(0, 12, 0, 12)
         left_layout.addWidget(self.queue_empty)
-        actions = QHBoxLayout()
+        actions = ReflowLayout(spacing=8, stack_spacing=8)
         self.remove_btn = widgets.button("Remove selected", on_click=self.remove_selected)
         self.holdout_btn = widgets.button("Mark as holdout", on_click=self.toggle_holdout)
         self.anyway_btn = widgets.button("Import anyway", on_click=self.import_anyway)
         self.count = widgets.label("", role="muted")
         self.import_btn = widgets.button("Import", "primary", on_click=self.import_ready)
+        side = FlowLayout(spacing=8)
         for control in (self.remove_btn, self.holdout_btn, self.anyway_btn):
-            actions.addWidget(control)
-        actions.addStretch(1)
-        actions.addWidget(self.count)
-        actions.addWidget(self.import_btn)
-        left_layout.addLayout(actions)
-        split.addWidget(left)
+            side.addWidget(control)
+        actions.add(holder(side), 1)
+        main = QHBoxLayout(); main.setSpacing(8); main.addWidget(self.count); main.addWidget(self.import_btn)
+        actions.add(holder(main), whole=True)
+        left_layout.addWidget(holder(actions))
+        left_layout.addStretch(1)
+        split.add(left, 3)
 
         preview = widgets.card()
         preview.setMinimumWidth(300)
@@ -155,9 +173,8 @@ class ImportPage(QWidget):
         self.preview_info = widgets.label("", role="muted", wrap=True)
         preview_layout.addWidget(self.preview_info)
         preview_layout.addStretch(1)
-        split.addWidget(preview)
-        split.setStretchFactor(0, 3)
-        body.addWidget(split, 3)
+        split.add(preview, 1, row_width=300)
+        body.addWidget(holder(split))
 
         body.addWidget(widgets.section_label("In this project"))
         self.project_table = QTableWidget(0, len(PROJECT_COLUMNS))
@@ -175,6 +192,8 @@ class ImportPage(QWidget):
             header.setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
             header.setSectionResizeMode(0, QHeaderView.ResizeMode.Stretch)
             header.setMinimumSectionSize(60)
+            style_table(table)
+            table.verticalHeader().setDefaultSectionSize(40)  # rows hold a camera-view combo and a match field
         # Queue: the file name and its status share the spare width; status text is in a tooltip too.
         queue_header = self.table.horizontalHeader()
         queue_header.setSectionResizeMode(8, QHeaderView.ResizeMode.Stretch)
@@ -182,15 +201,15 @@ class ImportPage(QWidget):
             queue_header.setSectionResizeMode(column, QHeaderView.ResizeMode.Fixed)
             self.table.setColumnWidth(column, width)
         self.table.setIconSize(QPixmap(64, 36).size())
+        self.project_table.setMinimumHeight(150)  # a short window scrolls the page rather than squash the table
         body.addWidget(self.project_table, 2)
-        project_actions = QHBoxLayout()
+        project_actions = FlowLayout(spacing=8)
         self.calibrate_btn = widgets.button("Calibrate…", on_click=lambda: self._emit_project(self.open_calibrate))
         self.identity_btn = widgets.button("Assign robots…", on_click=lambda: self._emit_project(self.open_identity))
         self.split_btn = widgets.button("Split this stream…", on_click=self._split_selected)
         for control in (self.calibrate_btn, self.identity_btn, self.split_btn):
             project_actions.addWidget(control)
-        project_actions.addStretch(1)
-        body.addLayout(project_actions)
+        body.addWidget(holder(project_actions))
         self.set_project(None, None)
 
     # ----- project -----
@@ -221,15 +240,15 @@ class ImportPage(QWidget):
         for index, row in enumerate(rows):
             path = Path(row["path"])
             if not path.is_file():
-                status, tone = "✕ File missing", "danger"
+                status, key = "File missing", "failed"
             elif row["analysis_status"] == "ready":
-                status, tone = "✓ Processed", "success"
+                status, key = "Processed", "done"
             elif not row["calibrated"]:
-                status, tone = "⚑ Needs calibration", "pending"
+                status, key = "Needs calibration", "needs_review"
             elif not row["robot_count"]:
-                status, tone = "⚑ Needs robot identities", "pending"
+                status, key = "Needs robot identities", "needs_review"
             else:
-                status, tone = "○ Ready to process", "muted"
+                status, key = "Ready to process", "queued"
             cells = (path.name, row["match_number"] or "—", format_clock(row["duration_s"] or 0),
                      f"{row['width']}x{row['height']}", None, None, status)
             for column, text in enumerate(cells):
@@ -241,15 +260,13 @@ class ImportPage(QWidget):
                 if column == 0:
                     item.setToolTip(str(path))
                 if column == 6:
-                    item.setForeground(_tone_brush(tone))
+                    item.setData(STATUS_ROLE, key)
                 table.setItem(index, column, item)
-            holdout = QTableWidgetItem("⚑ Holdout" if row["is_holdout"] else "")
+            holdout = QTableWidgetItem("Holdout" if row["is_holdout"] else "")
             holdout.setFlags(Qt.ItemFlag.ItemIsEnabled | Qt.ItemFlag.ItemIsSelectable | Qt.ItemFlag.ItemIsUserCheckable)
             holdout.setCheckState(Qt.CheckState.Checked if row["is_holdout"] else Qt.CheckState.Unchecked)
             holdout.setData(Qt.ItemDataRole.UserRole, int(row["id"]))
             holdout.setToolTip("Holdout videos are kept out of training and used to measure accuracy.")
-            if row["is_holdout"]:
-                holdout.setForeground(_tone_brush("pending"))
             table.setItem(index, 5, holdout)
             video_id = int(row["id"])
             combo = cell_widget(table, index, 4, f"video:{video_id}",
@@ -350,7 +367,7 @@ class ImportPage(QWidget):
                     cell.setToolTip(str(item.path))
                 table.setItem(row, column, cell)
             status_item = QTableWidgetItem(status)
-            status_item.setForeground(_tone_brush(tone))
+            status_item.setData(STATUS_ROLE, TONE_STATUS.get(tone, "queued"))
             status_item.setToolTip("\n".join([status] + (list(check.warnings) if check is not None else [])))
             table.setItem(row, 8, status_item)
             key = str(item.path.resolve())
@@ -371,6 +388,9 @@ class ImportPage(QWidget):
         table.blockSignals(False)
         self.queue_empty.setVisible(not self.queue)
         table.setVisible(bool(self.queue))
+        # The list is as tall as its rows (up to eight, then it scrolls), not a tall empty box.
+        rows = min(len(self.queue), 8)
+        table.setFixedHeight(table.horizontalHeader().sizeHint().height() + rows * 40 + 2 * table.frameWidth() + 2)
         self._update_count()
         self._selection_changed()
 
@@ -479,15 +499,16 @@ class ImportPage(QWidget):
         return ids
 
     def check_link(self) -> None:
+        """A pasted link goes to the download-and-analyse flow on Analyse video (``download_link``)."""
         link = self.youtube.text().strip()
-        self.youtube_status.show()
-        if not YOUTUBE.match(link):
+        if not link:
+            self.youtube_status.show()
             self.youtube_status.set_tone("danger")
-            self.youtube_status.setText("✕ That link did not load, check it and try again")
+            self.youtube_status.setText("Paste a video link first.")
             return
-        self.youtube_status.set_tone("pending")
-        self.youtube_status.setText(f"⚠ {link}\nDownloading from YouTube is not available in this build, and nothing "
-                                    "is downloaded without your OK. Save the video as an MP4, then add the file.")
+        self.youtube_status.hide()
+        self.youtube.clear()
+        self.download_link.emit(link)
 
 
 class DropTable(QTableWidget):
@@ -538,12 +559,3 @@ def set_combo_value(combo: QComboBox, value: str) -> None:
         combo.blockSignals(True)
         combo.setCurrentIndex(index)
         combo.blockSignals(False)
-
-
-def _tone_brush(tone: str):
-    from PySide6.QtGui import QBrush, QColor
-    from PySide6.QtWidgets import QApplication
-    tokens = theme.resolve_tokens(QApplication.instance().property("control_vision_theme") or theme.DEFAULT_MODE)
-    colour = {"success": tokens.success_text, "pending": tokens.review_text, "danger": tokens.danger_text,
-              "muted": tokens.text_muted}.get(tone, tokens.text)
-    return QBrush(QColor(colour))

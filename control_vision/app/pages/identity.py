@@ -13,6 +13,7 @@ from PySide6.QtWidgets import (
     QMessageBox, QSlider, QVBoxLayout, QWidget,
 )
 
+from control_vision.ui.responsive import FlowLayout, GridFlowLayout, ReflowLayout, holder
 from control_vision.app import theme, widgets
 from control_vision.app.frameview import FrameView, frame_pixmap, tokens
 from control_vision.app.media import read_frame
@@ -118,7 +119,7 @@ class IdentityCanvas(FrameView):
             painter.setPen(QPen(QColor(colour), 3))
             painter.setBrush(QColor(0, 0, 0, 140))
             painter.drawEllipse(point, 14, 14)
-            painter.setPen(QColor("#FFFFFF"))
+            painter.setPen(QColor(colours.text))
             painter.drawText(QRectF(point.x() - 14, point.y() - 14, 28, 28), Qt.AlignmentFlag.AlignCenter, str(index + 1))
             label = f"{entry.team or '?'}"
             painter.drawText(QRectF(point.x() + 18, point.y() - 10, 120, 20), Qt.AlignmentFlag.AlignLeft, label)
@@ -262,13 +263,18 @@ class IdentityPage(QWidget):
         body = QVBoxLayout(self.body); body.setContentsMargins(0, 0, 0, 0); body.setSpacing(10)
         outer.addWidget(self.body, 1)
 
-        top = QHBoxLayout()
-        video_label = QLabel("&Match"); top.addWidget(video_label)
+        # The match picker, the mode switch and the frame slider in one row while they fit, else one under another
+        # (docs/DESIGN.md "Responsive").
+        top = ReflowLayout(spacing=12, stack_spacing=8)
+        pick = QHBoxLayout(); pick.setSpacing(8)
+        video_label = QLabel("&Match"); pick.addWidget(video_label)
         self.video_combo = QComboBox(); self.video_combo.setMinimumWidth(320)
         self.video_combo.setAccessibleName("Match video")
         video_label.setBuddy(self.video_combo)
         self.video_combo.activated.connect(self._video_chosen)
-        top.addWidget(self.video_combo)
+        pick.addWidget(self.video_combo, 1)
+        top.add(holder(pick), whole=True)
+        mode_row = QHBoxLayout(); mode_row.setSpacing(8)
         self.start_mode = widgets.button("Start positions")
         self.later_mode = widgets.button("Later corrections")
         self.start_mode.setToolTip("Click each robot where it starts the match")
@@ -278,11 +284,13 @@ class IdentityPage(QWidget):
         for button in (self.start_mode, self.later_mode):
             button.setCheckable(True)
             self.modes.addButton(button)
-            top.addWidget(button)
+            mode_row.addWidget(button)
+        top.add(holder(mode_row), whole=True)
+        frame = QHBoxLayout(); frame.setSpacing(8)
         self.start_mode.setChecked(True)
         self.modes.buttonClicked.connect(lambda *_: self._mode_changed())
         self.slider_hint = widgets.label(f"Use a clearer frame (first {SEED_WINDOW_S:.0f} s)", role="muted")
-        top.addWidget(self.slider_hint)
+        frame.addWidget(self.slider_hint)
         self.frame_slider = QSlider(Qt.Orientation.Horizontal)
         self.frame_slider.setRange(0, int(SEED_WINDOW_S * 10))
         self.frame_slider.setAccessibleName("Frame to assign robots on")
@@ -290,12 +298,14 @@ class IdentityPage(QWidget):
         self.frame_slider.sliderReleased.connect(self._frame_changed)
         # Keys, the wheel and track clicks change the value without a release.
         self.frame_slider.valueChanged.connect(self._slider_value)
-        top.addWidget(self.frame_slider, 1)
+        self.frame_slider.setMinimumWidth(120)
+        frame.addWidget(self.frame_slider, 1)
         self.frame_time = widgets.label("0.0 s", role="muted")
         self.frame_slider.valueChanged.connect(lambda value: self.frame_time.setText(f"{value / 10:.1f} s"))
         self.frame_slider.valueChanged.connect(lambda *_: self._show_corrections())
-        top.addWidget(self.frame_time)
-        body.addLayout(top)
+        frame.addWidget(self.frame_time)
+        top.add(holder(frame), 1)
+        body.addWidget(holder(top))
 
         self.canvas = IdentityCanvas()
         self.canvas.setAccessibleName("First clear frame: click each robot where it touches the floor")
@@ -303,15 +313,15 @@ class IdentityPage(QWidget):
         body.addWidget(self.canvas, 3)
         body.addWidget(widgets.label("Select a robot card, then click that robot on the frame where it touches the floor. "
                                      "Click a marker to select its card.", role="muted", wrap=True))
-        cards = QHBoxLayout()
+        cards = GridFlowLayout(spacing=12, min_tile=170, columns=(4, 2, 1))  # four across, else two by two
         self.cards = [RobotCard(index) for index in range(ROBOTS_PER_MATCH)]
         for card in self.cards:
             card.siblings = self.cards
             card.changed.connect(self._card_changed)
             card.chosen.connect(self.select)
             card.swap.connect(self.swap)
-            cards.addWidget(card, 1)
-        body.addLayout(cards)
+            cards.addWidget(card)
+        body.addWidget(holder(cards))
 
         self.corrections_box = QWidget()
         corrections = QHBoxLayout(self.corrections_box)
@@ -327,17 +337,20 @@ class IdentityPage(QWidget):
         body.addWidget(self.corrections_box)
         self.corrections_box.setVisible(False)
 
-        bottom = QHBoxLayout()
+        bottom = ReflowLayout(spacing=8, stack_spacing=8)
         self.status = widgets.callout("")
         self.status.setAccessibleName("Identity status")
-        bottom.addWidget(self.status, 1)
+        self.status.setMinimumWidth(200)
+        bottom.add(self.status, 1)
+        buttons = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
         self.clear_btn = widgets.button("Clear marker", on_click=self.clear_marker)
         self.save_btn = widgets.button("Save identity", "primary", on_click=self.save)
         self.next_btn = widgets.button("Continue to processing ›",
                                        on_click=lambda: self.continue_processing.emit(self.video["id"]))
         for control in (self.clear_btn, self.save_btn, self.next_btn):
-            bottom.addWidget(control)
-        body.addLayout(bottom)
+            buttons.addWidget(control)
+        bottom.add(holder(buttons), whole=True)
+        body.addWidget(holder(bottom))
         self.current = 0
         self.set_project(None, None)
 

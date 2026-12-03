@@ -15,12 +15,9 @@ SCANNED = (ROOT / "control_vision" / "app", ROOT / "control_vision" / "ui")
 EXEMPT = {"control_vision/ui/tokens.py"}
 HEX = re.compile(r"#[0-9a-fA-F]{6}\b")
 
-# path: count, and the phase of docs/DESIGN.md that clears it.
-HEX_PENDING = {
-    "control_vision/app/main_window.py": 20,      # FrameCanvas (phase 4 item 2) and FieldMap (phase 4 item 6)
-    "control_vision/app/frameview.py": 1,         # placeholder text on the canvas (phase 4 item 5)
-    "control_vision/app/pages/identity.py": 1,    # robot number on the canvas (phase 4 item 5)
-}
+# path: count, and the phase of docs/DESIGN.md that clears it. Phase 4 cleared the last ones (FrameCanvas, FieldMap,
+# the frame canvas placeholder and the robot number on it), so the rule is now simply "no hex outside tokens.py".
+HEX_PENDING: dict[str, int] = {}
 
 
 def hex_counts() -> dict[str, int]:

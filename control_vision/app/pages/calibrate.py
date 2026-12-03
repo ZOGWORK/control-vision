@@ -12,6 +12,7 @@ from PySide6.QtWidgets import (
     QSizePolicy, QSlider, QSplitter, QVBoxLayout, QWidget,
 )
 
+from control_vision.ui.responsive import FlowLayout, ReflowLayout, holder
 from control_vision.app import theme, widgets
 from control_vision.app.frameview import FrameView, frame_pixmap, tokens
 from control_vision.app.media import format_clock, read_frame
@@ -300,25 +301,32 @@ class CalibratePage(QWidget):
         body = QVBoxLayout(self.body); body.setContentsMargins(0, 0, 0, 0); body.setSpacing(10)
         outer.addWidget(self.body, 1)
 
-        top = QHBoxLayout()
-        video_label = QLabel("&Video"); top.addWidget(video_label)
+        # The video picker, the frame slider and Reset sit in one row while they fit, else one under another
+        # (docs/DESIGN.md "Responsive").
+        top = ReflowLayout(spacing=12, stack_spacing=8)
+        pick = QHBoxLayout(); pick.setSpacing(8)
+        video_label = QLabel("&Video"); pick.addWidget(video_label)
         self.video_combo = QComboBox(); self.video_combo.setAccessibleName("Video to calibrate")
         self.video_combo.setMinimumWidth(320)
         video_label.setBuddy(self.video_combo)
         self.video_combo.activated.connect(self._video_chosen)
-        top.addWidget(self.video_combo)
-        top.addWidget(widgets.label("Use a clearer frame", role="muted"))
+        pick.addWidget(self.video_combo, 1)
+        top.add(holder(pick), whole=True)
+        frame = QHBoxLayout(); frame.setSpacing(8)
+        frame.addWidget(widgets.label("Use a clearer frame", role="muted"))
         self.frame_slider = QSlider(Qt.Orientation.Horizontal); self.frame_slider.setRange(0, 1000)
         self.frame_slider.setAccessibleName("Frame to calibrate on")
         self.frame_slider.sliderReleased.connect(self._frame_changed)
         # Keys, the wheel and track clicks change the value without a release.
         self.frame_slider.valueChanged.connect(self._slider_value)
         self.frame_slider.valueChanged.connect(self._frame_label)
-        top.addWidget(self.frame_slider, 1)
+        self.frame_slider.setMinimumWidth(120)
+        frame.addWidget(self.frame_slider, 1)
         self.frame_time = widgets.label("00:00", role="muted")
-        top.addWidget(self.frame_time)
-        top.addWidget(widgets.button("Reset corners", on_click=self.reset_corners))
-        body.addLayout(top)
+        frame.addWidget(self.frame_time)
+        top.add(holder(frame), 1)
+        top.add(widgets.button("Reset corners", on_click=self.reset_corners), whole=True)
+        body.addWidget(holder(top))
 
         split = QSplitter(Qt.Orientation.Horizontal); split.setChildrenCollapsible(False)
         self.canvas = CornerCanvas()
@@ -331,7 +339,8 @@ class CalibratePage(QWidget):
         self.map.zone_selected.connect(self._zone_selected)
         right_layout.addWidget(self.map, 1)
         zones_row = QHBoxLayout()
-        zones_row.addWidget(widgets.label("Drag on the map to draw a zone; click a zone to select it.", role="muted"), 1)
+        zones_row.addWidget(widgets.label("Drag on the map to draw a zone; click a zone to select it.", role="muted",
+                                          wrap=True), 1)
         self.delete_zone_btn = widgets.button("Delete zone", "danger-outline", on_click=self.delete_zone)
         zones_row.addWidget(self.delete_zone_btn)
         right_layout.addLayout(zones_row)
@@ -339,16 +348,19 @@ class CalibratePage(QWidget):
         split.setStretchFactor(0, 3); split.setStretchFactor(1, 2)
         body.addWidget(split, 1)
 
-        bottom = QHBoxLayout()
+        bottom = ReflowLayout(spacing=8, stack_spacing=8)
         self.status = widgets.callout("")
         self.status.setAccessibleName("Calibration status")
-        bottom.addWidget(self.status, 1)
+        self.status.setMinimumWidth(200)
+        bottom.add(self.status, 1)
+        buttons = FlowLayout(spacing=8, align=Qt.AlignmentFlag.AlignRight)
         self.reuse_btn = widgets.button("Use this calibration for…", on_click=self.reuse)
         self.save_btn = widgets.button("Save calibration", "primary", on_click=self.save)
         self.next_btn = widgets.button("Continue to robots ›", on_click=lambda: self.continue_identity.emit(self.video["id"]))
         for control in (self.reuse_btn, self.save_btn, self.next_btn):
-            bottom.addWidget(control)
-        body.addLayout(bottom)
+            buttons.addWidget(control)
+        bottom.add(holder(buttons), whole=True)
+        body.addWidget(holder(bottom))
         self.set_project(None, None)
 
     # ----- project and video -----

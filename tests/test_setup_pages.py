@@ -211,11 +211,17 @@ class ImportPageTests(SetupTest):
         page.refresh_project()
         self.assertIs(page.project_table.cellWidget(0, 4), combo)
 
-    def test_youtube_links_are_never_downloaded(self):
+    def test_a_pasted_link_goes_to_download_and_analyse(self):
         page = self.page()
+        links = []
+        page.download_link.connect(links.append)
+        page.check_link()
+        self.assertEqual(page.youtube_status.property("tone"), "danger")  # nothing pasted yet
+        self.assertEqual(links, [])
         page.youtube.setText("https://youtu.be/abcdefghijk")
         page.check_link()
-        self.assertIn("not available in this build", page.youtube_status.text())
+        self.assertEqual(links, ["https://youtu.be/abcdefghijk"])
+        self.assertTrue(page.youtube_status.isHidden())
         self.assertEqual(page.queue, [])
 
 

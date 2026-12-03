@@ -359,12 +359,15 @@ def make_button(text: str, variant: str = "outline", *, icon: VisionIcon | None 
 class TokenLabel(QLabel):
     """A label in a type role and a token colour (a palette field name, or a callable of the palette).
 
-    It paints its own text, so it follows a theme change without a style sheet, whatever the app style says."""
+    It paints its own text, so it follows a theme change without a style sheet, whatever the app style says.
+    ``elide``: a one-line label that a narrow row may squeeze; it ends in "…" and shows the full text as a tooltip
+    instead of clipping mid-word (docs/DESIGN.md "Responsive")."""
 
     def __init__(self, text: str = "", role: str = "body", colour="text", *, wrap: bool = False,
-                 weight: int | None = None, parent: QWidget | None = None):
+                 weight: int | None = None, elide: bool = False, parent: QWidget | None = None):
         super().__init__(text, parent)
         self._role, self._colour, self._weight = role, colour, weight
+        self._elide = elide and not wrap
         self.setWordWrap(wrap)
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground)
         _track(self)
@@ -380,6 +383,24 @@ class TokenLabel(QLabel):
         self._colour = colour
         self.update()
 
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        hint = super().minimumSizeHint()
+        if self._elide:
+            metrics = self.fontMetrics()
+            hint.setWidth(min(hint.width(), metrics.horizontalAdvance("MMMM…") + 2))
+        return hint
+
+    def shown_text(self) -> str:
+        """The text as painted: elided to the width when ``elide`` is on."""
+        if not self._elide:
+            return self.text()
+        return self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.contentsRect().width())
+
+    def resizeEvent(self, event):  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if self._elide:
+            self.setToolTip(self.text() if self.shown_text() != self.text() else "")
+
     def paintEvent(self, event):
         if not self.text():
             return
@@ -390,7 +411,7 @@ class TokenLabel(QLabel):
         flags = int(self.alignment())
         if self.wordWrap():
             flags |= int(Qt.TextFlag.TextWordWrap)
-        painter.drawText(self.contentsRect(), flags, self.text())
+        painter.drawText(self.contentsRect(), flags, self.shown_text())
 
 
 class Glyph(QWidget):
@@ -673,7 +694,7 @@ class VisionCard(CardWidget):
             row.setContentsMargins(PADDING, 0, 12, 0)
             row.setSpacing(8)
             self.title_label = TokenLabel(title, "body", "text", weight=600)
-            self.count_label = TokenLabel("", "number", "text_faint")
+            self.count_label = TokenLabel("", "number", "text_faint", elide=True)
             row.addWidget(self.title_label)
             row.addWidget(self.count_label)
             row.addStretch(1)
@@ -806,6 +827,11 @@ class Callout(QFrame):
         self._row.addWidget(self.label, 1)
         self.action = None
         self.set_tone(tone)
+
+    def add_widget(self, widget: QWidget) -> QWidget:
+        """Another control on the row, after the text (and before an action set later)."""
+        self._row.addWidget(widget, 0, Qt.AlignmentFlag.AlignVCenter)
+        return widget
 
     # QLabel-like API, so pages can treat it as their status line.
     def text(self) -> str:
@@ -946,6 +972,79 @@ def toast(parent: QWidget, text: str, tone: str = "info", *, title: str = "") ->
                       -1 if tone == "danger" else 4000, InfoBarPosition.BOTTOM_RIGHT, parent, tone=tone)
     bar.show()
     return bar
+
+
+# ---- Progress stages -------------------------------------------------------------------------------------------------
+# state: (icon, icon colour, name colour, name weight)
+_STAGE_LOOK = {
+    "done": (VisionIcon.CHECK, "success", "text", None),
+    "current": (VisionIcon.LOADER_CIRCLE, "accent", "text", 500),
+    "pending": (VisionIcon.CIRCLE, "text_faint", "text_muted", None),
+    "failed": (VisionIcon.CIRCLE_ALERT, "danger", "danger_text", 500),
+}
+STAGE_STATES = tuple(_STAGE_LOOK)
+
+
+class StageList(QWidget):
+    """The stages of a run (docs/DESIGN.md "Progress", Stages): done (green check), current (accent spinner, text 500,
+    its %), pending (faint circle), failed (danger). Each row has its duration or value right-aligned, tabular, faint.
+    ``set_stages([(name, state, detail), ...])`` replaces the rows; a hairline separates them."""
+
+    ROW = tokens.SIZE["row"]
+
+    def __init__(self, parent: QWidget | None = None):
+        super().__init__(parent)
+        self._layout = QVBoxLayout(self)
+        self._layout.setContentsMargins(0, 0, 0, 0)
+        self._layout.setSpacing(0)
+        self._rows: list[QWidget] = []
+        self._stages: list[tuple[str, str, str]] = []
+        self.setAccessibleName("Stages")
+
+    def stages(self) -> list[tuple[str, str, str]]:
+        return list(self._stages)
+
+    def set_stages(self, stages) -> None:
+        stages = [(str(name), state if state in _STAGE_LOOK else "pending", str(detail or MISSING))
+                  for name, state, detail in stages]
+        if stages == self._stages:
+            return
+        self._stages = stages
+        while len(self._rows) < len(stages):
+            row = QWidget(self)
+            row.setFixedHeight(self.ROW)
+            line = QHBoxLayout(row)
+            line.setContentsMargins(0, 0, 0, 0)
+            line.setSpacing(10)
+            row.glyph = Glyph(VisionIcon.CIRCLE, 14, "text_faint")
+            row.name = TokenLabel("", "body", "text")
+            row.detail = TokenLabel("", "number", "text_faint")
+            row.detail.setAlignment(Qt.AlignmentFlag.AlignRight | Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(row.glyph, 0, Qt.AlignmentFlag.AlignVCenter)
+            line.addWidget(row.name, 1)
+            line.addWidget(row.detail)
+            self._layout.addWidget(row)
+            self._rows.append(row)
+        for row, (name, state, detail) in zip(self._rows, stages):
+            icon, icon_colour, colour, weight = _STAGE_LOOK[state]
+            row.glyph.set_icon(icon, icon_colour)
+            row.name._weight = weight
+            row.name.restyle()
+            row.name.set_colour(colour)
+            row.name.setText(name)
+            row.detail.setText(detail)
+            row.setAccessibleName(f"{name}: {state}, {detail}")
+            row.show()
+        for row in self._rows[len(stages):]:
+            row.hide()
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(QPen(qcolor(theme.TOKENS.line), 1))
+        visible = [row for row in self._rows if not row.isHidden()]
+        for row in visible[:-1]:
+            y = row.geometry().bottom() + 0.5
+            painter.drawLine(QPointF(0, y), QPointF(self.width(), y))
 
 
 # ---- Page pieces -----------------------------------------------------------------------------------------------------

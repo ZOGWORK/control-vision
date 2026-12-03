@@ -153,6 +153,8 @@ STATUS = {
     "failed": Status("Failed", "danger", "circle-alert"),
     "cancelled": Status("Cancelled", "faint", "ban"),
     "live": Status("Live", "live", "radio"),
+    "made": Status("Made", "success", "check"),
+    "missed": Status("Missed", "neutral", "x"),
 }
 
 
@@ -215,7 +217,7 @@ SIZE = {
     "progress_block": 6,      # a standalone progress bar
     "icon": 16, "icon_nav": 18,
     "focus_ring": 2, "focus_offset": 2,
-    "page_pad_x": 24, "page_pad_top": 20, "card_pad": 16,
+    "page_pad_x": 24, "page_pad_top": 20, "page_pad_bottom": 32, "card_pad": 16,
     "readable": 1280,         # an overview or form page's content stops growing here on a wide window
     "form_field": 560,        # a form field's widest
     "form": 760,              # a form card's widest (label column + field + padding)

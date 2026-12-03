@@ -1,0 +1,18 @@
+{
+  "_comment": "The published models that Analyse video offers to download when none is found on the computer (control_vision/app/model_finder.py). Files are attached to the v0.5.0 release; the app checks each file's size and sha256 and deletes it on a mismatch.",
+  "enabled": true,
+  "detector": {
+    "file": "control-vision-detector-v0.5.0.pt",
+    "url": "https://github.com/ZOGWORK/control-vision/releases/download/v0.5.0/control-vision-detector-v0.5.0.pt",
+    "size": 19189594,
+    "sha256": "346cd00e6a9f67bd8f68ead1ac52792b65465c12955aadc4d0368e03c002ade5",
+    "about": "Ball and robot detector, imgsz 960"
+  },
+  "cell_model": {
+    "file": "control-vision-cells-v1.pt",
+    "url": "https://github.com/ZOGWORK/control-vision/releases/download/v0.5.0/control-vision-cells-v1.pt",
+    "size": 5527642,
+    "sha256": "467be375cedef9a014e9509a1dfb7bf72a79f7e21608298be5cc77f6eb0a07b5",
+    "about": "HIVE CELL (made-or-missed) model"
+  }
+}

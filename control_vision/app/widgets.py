@@ -14,10 +14,11 @@ import cv2
 from PySide6.QtCore import QSize, Qt, Signal
 from PySide6.QtGui import QImage, QPixmap
 from PySide6.QtWidgets import (
-    QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
+    QFrame, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
 from control_vision.ui import components
+from control_vision.ui.responsive import GridFlowLayout
 from control_vision.ui.states import EmptyStateCard
 
 
@@ -152,24 +153,61 @@ class EmptyState(QWidget):
 
 
 class Thumbnail(QLabel):
-    """16:9 still: a frame from a video, or black with white text when there is none."""
+    """16:9 still: a frame from a video, or the canvas colour with the name in white when there is none.
 
-    def __init__(self, width: int = 288):
+    It keeps 16:9 at whatever width its column gives it (``width`` is the width it asks for, ``minimum`` the
+    narrowest it goes), so a card grid can reflow without a fixed-size tile forcing a sideways scroll."""
+
+    RATIO = 9 / 16
+
+    def __init__(self, width: int = 288, minimum: int = 160):
         super().__init__()
         self.setObjectName("Thumbnail")
         self.setAlignment(Qt.AlignmentFlag.AlignCenter)
         self.setWordWrap(True)
-        self.setFixedSize(QSize(width, round(width * 9 / 16)))
+        self._preferred = width
+        self._image: QImage | None = None
+        policy = QSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+        self.setMinimumWidth(minimum)
+
+    def hasHeightForWidth(self) -> bool:  # noqa: N802 (Qt name)
+        return True
+
+    def heightForWidth(self, width: int) -> int:  # noqa: N802 (Qt name)
+        return round(width * self.RATIO)
+
+    def sizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        return QSize(self._preferred, round(self._preferred * self.RATIO))
+
+    def minimumSizeHint(self) -> QSize:  # noqa: N802 (Qt name)
+        return QSize(self.minimumWidth(), round(self.minimumWidth() * self.RATIO))
 
     def show_placeholder(self, text: str) -> None:
+        self._image = None
         self.clear()
         self.setText(text)
 
     def show_image(self, image: QImage) -> None:
+        self._image = image
         self.setText("")
-        pixmap = QPixmap.fromImage(image).scaled(
-            self.size(), Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
-        self.setPixmap(pixmap)
+        self._scale()
+
+    def resizeEvent(self, event):  # noqa: N802 (Qt name)
+        super().resizeEvent(event)
+        if self._image is not None:
+            self._scale()
+
+    def _scale(self):
+        size = self.size()
+        if size.isEmpty() or self._image is None:
+            return
+        pixmap = QPixmap.fromImage(self._image).scaled(
+            size, Qt.AspectRatioMode.KeepAspectRatioByExpanding, Qt.TransformationMode.SmoothTransformation)
+        # Crop to the label so the pixmap never asks for more room than the column has.
+        x, y = (pixmap.width() - size.width()) // 2, (pixmap.height() - size.height()) // 2
+        self.setPixmap(pixmap.copy(x, y, size.width(), size.height()))
 
 
 def video_still(path: Path | None, at_fraction: float = 0.1) -> QImage | None:
@@ -212,22 +250,25 @@ class PlannedPage(QWidget):
 
 
 class FlowGrid(QWidget):
-    """A fixed-column grid that rebuilds from a list of widgets."""
+    """A grid of equal cards that rebuilds from a list of widgets, in as many columns as fit (up to ``columns``,
+    each at least ``min_tile`` wide): it reflows as the window narrows instead of scrolling sideways."""
 
-    def __init__(self, columns: int = 3):
+    def __init__(self, columns: int = 3, min_tile: int = 240):
         super().__init__()
         self.columns = columns
-        self.grid = QGridLayout(self)
-        self.grid.setContentsMargins(0, 0, 0, 0)
-        self.grid.setHorizontalSpacing(16)
-        self.grid.setVerticalSpacing(16)
+        self.grid = GridFlowLayout(self, 16, min_tile=min_tile, columns=None, max_columns=columns)
+        policy = QSizePolicy(QSizePolicy.Policy.Preferred, QSizePolicy.Policy.Preferred)
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def column_count(self) -> int:
+        return self.grid.columns_for(self.width())
 
     def set_widgets(self, widgets: list[QWidget]) -> None:
         while self.grid.count():
             item = self.grid.takeAt(0)
             if item.widget() is not None:
                 item.widget().deleteLater()
-        for index, widget in enumerate(widgets):
-            self.grid.addWidget(widget, index // self.columns, index % self.columns)
-        for column in range(self.columns):
-            self.grid.setColumnStretch(column, 1)
+        for widget in widgets:
+            self.grid.add(widget)
+        self.grid.invalidate()
