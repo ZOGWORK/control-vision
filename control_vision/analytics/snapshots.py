@@ -82,21 +82,26 @@ class RobotSnapshots:
         from .engine import alliance_of
         h, w = frame.shape[:2]
         here = [s for s in slots if s.box is not None and abs(s.last_t - t) <= 1e-6]
+        # each slot is looked at no more often than CHECK_EVERY_S; LOOSE boxes (several robots may share that name in
+        # one frame) are all looked at in a frame whose turn it is
+        due = {s.name for s in here if t - self._checked.get(s.name, -1e9) >= CHECK_EVERY_S}
+        for name in due:
+            self._checked[name] = t
         for slot in here:
-            if t - self._checked.get(slot.name, -1e9) < CHECK_EVERY_S:
+            if slot.name not in due:
                 continue
-            self._checked[slot.name] = t
             x0, y0, x1, y1 = [float(v) for v in slot.box]
             bw, bh = x1 - x0, y1 - y0
             if bw < 8 or bh < 8:
                 continue
             area = bw * bh
-            areas = self._areas.setdefault(slot.name, [])
-            areas.append(area)
-            usual = float(np.median(areas[-30:]))   # the last dozen seconds or so
-            # A box far bigger than the robot usually is has two robots in it (they touch or overlap): no picture.
-            if len(areas) >= 5 and area > 2.0 * usual:
-                continue
+            if slot.name != LOOSE:   # loose boxes are different robots: no usual size (export checks per robot)
+                areas = self._areas.setdefault(slot.name, [])
+                areas.append(area)
+                usual = float(np.median(areas[-30:]))   # the last dozen seconds or so
+                # A box far bigger than the robot usually is has two robots in it (they touch or overlap): no picture.
+                if len(areas) >= 5 and area > 2.0 * usual:
+                    continue
             kept = self.pool.setdefault((slot.name, int(t // BUCKET_S)), [])
             if len(kept) >= PER_BUCKET and area < 0.5 * min(k[0] for k in kept):
                 continue  # far smaller than anything kept: not worth a look

@@ -198,6 +198,17 @@ class SnapshotRenameTest(unittest.TestCase):
         self.assertTrue(all(round(p["t"] / 2) % 2 == 0 for p in out["R1"]))   # only the green moments
         self.assertEqual(len(snaps.export(lambda slot, t, key: slot)["R1"]), 4)   # no looks: no filter
 
+    def test_two_unslotted_robots_in_one_frame_both_get_candidates(self):
+        from control_vision.analytics.snapshots import LOOSE, RobotSnapshots, Seen
+        snaps = RobotSnapshots()
+        frame = np.full((200, 400, 3), 128, np.uint8)
+        for k in range(10):
+            t = k * 0.5
+            snaps.offer(t, frame, [Seen(LOOSE, np.array([20, 20, 120, 120], float), t, (k, 0)),
+                                   Seen(LOOSE, np.array([250, 20, 390, 160], float), t, (k, 1))])
+        out = snaps.export(lambda slot, t, key: "R1" if key[1] == 0 else "R2")
+        self.assertEqual(sorted(out), ["R1", "R2"])
+
     def test_left_out_boxes_have_no_photos(self):
         from control_vision.analytics.snapshots import LOOSE, RobotSnapshots, Seen
         snaps = RobotSnapshots()
