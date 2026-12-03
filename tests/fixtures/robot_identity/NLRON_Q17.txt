@@ -1,0 +1,131 @@
+# NLRON Q17, 1080p 30 fps. Labelled by a subagent from identity_eval.py pages, letters spot-checked; alliances set from
+# the official schedule (red 23417 23452, blue 13953 16402).
+# A = blue 13953 (plate never readable; silver frame, yellow S-shaped intake, orange plate, later a brush roller wall)
+# B = red 23452 (silver frame, orange triangular plate, red plate)
+# C = blue 16402 (red-painted body, orange/white coil intakes; the bumper reader says red)
+# D = red 23417 (black/white robot, white deck with blue ring, pink plate digits)
+cast A=blue B=red C=blue D=red
+0 A B
+2 A C B
+4 A B
+6 A B
+8 A B
+10 B
+12 B
+14 C B
+16 A C B
+18 A C B
+20 A C B
+22 A C B
+24 C B
+26 A C B
+28 A C B
+30 A C B
+32 A C B
+34 A C B
+36 A C B
+38 A C D B
+40 A C D B
+42 A C B
+44 A C B
+46 A C D B
+48 A C D B
+50 A C D B
+52 A C D B
+54 A C D B
+56 A C D B
+58 A C D B
+60 A C D B
+62 A C D B
+64 A C D B
+66 A C D B
+68 A C D B
+70 A C D B
+72 A B D
+74 A C B D
+76 A B D C
+78 A B D
+80 C B
+82 A C D B
+84 A D B
+86 A D C B
+88 D A C B
+90 A C D B
+92 A C B D
+94 A C D B
+96 A C D B
+98 A C B D
+100 A C D B
+102 A C D B
+104 A C D B
+106 D A C B
+108 A D C B
+110 A D C B
+112 D A C B
+114 A D B C
+116 A D B C
+118 A D C
+120 A C
+122 A C B
+124 A C B
+126 A C B
+128 A C B
+130 A C B
+132 C A B D
+134 C A B
+136 A C B
+138 A B
+140 A B
+142 A D B
+144 A B
+146 A B
+148 A B
+150 A C B D
+152 ? B D
+154 C A B D
+156 C A B
+158 C A B
+160 C A D B
+162 C A D B
+164 C A D B
+166 C A D B
+168 C A D B
+170 C A D B
+172 A C B D
+174 A C D B
+176 C A D B
+178 D C A B
+180 C A B
+182 C A D B
+184 C A D B
+186 C A B D
+188 C A B D
+190 C A B D
+192 C A B D
+194 C A B D
+196 C A B D
+198 C A B D
+200 C A B D
+202 C A B
+204 C A B D
+206 C A B D
+208 C A B D
+210 C A B
+212 C A B D
+214 C A B D
+216 C A B D
+218 C A B D
+220 C A B D
+222 C A B D
+224 C A B D
+226 C A B D
+228 C A B D
+230 C A B D
+232 C A B D
+234 C A B D
+236 C A B D
+238 C A B D
+240 C A B D
+242 C A B D
+244 C A B D
+246 C A B D

@@ -253,7 +253,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         raise InterruptedError("analysis cancelled")
 
     an = MatchAnalyzer(fps)
-    from .snapshots import RobotSnapshots
+    from .detect import ROBOT
+    from .snapshots import LOOSE, RobotSnapshots, Seen
     snaps = RobotSnapshots()   # each robot at its largest and sharpest, for the robot cards
     stride = frame_stride(fps, o)
     batch = int(o.batch) if o.batch else (16 if half else 8)
@@ -268,8 +269,11 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     def flush():
         for (_, _, frame), d in zip(buf, detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device,
                                                        half=half)):
-            an.step(d, None)
-            snaps.offer(d.t, frame, an.robots.slots.values())
+            taken = an.step(d, frame)   # the frame: appearance signatures for the identity repair
+            # every robot box is a photo candidate, filed under the slot that took it; which robot it really was is
+            # decided after the video (identity repair), when the photos are exported
+            snaps.offer(d.t, frame, [Seen(taken.get(int(k), LOOSE), d.boxes[k], d.t, (d.index, int(k)))
+                                     for k in d.of(ROBOT) if d.scores[k] >= an.robots.conf])
         buf.clear()
 
     damaged_after: list[float] = []
@@ -410,7 +414,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,
-        "shots": shots, "tips": tips, "robots": robots, "robot_snapshots": snaps.export(),
+        "shots": shots, "tips": tips, "robots": robots, "robot_snapshots": snaps.export(an.robot_name, an.identity.looks() if an.identity else None),
         # the overlay's tip count at the end: a tip whose time could not be read (too few readings) still counts
         "tips_final": {a: rep["alliances"][a].get("tips_overlay") for a in ("red", "blue")},
         "alliances": rep["alliances"], "target_zones": rep["target_zones"],

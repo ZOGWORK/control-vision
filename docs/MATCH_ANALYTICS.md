@@ -20,8 +20,9 @@ For each robot slot (R1, R2, B1, B2) and each alliance, from one match video:
 | HIVE tips per robot | tip-counter steps read from the FTC Live "CANOPY" overlay, credited to the alliance robot with most hive shots before the tip |
 | Shots per tip | the alliance's shots (and hive shots) since its previous tip |
 
-Robot identity is a slot (R1/R2/B1/B2) kept by motion continuity within each alliance colour; mapping slots to
-team numbers still needs a seed (start positions) and can swap when robots cross.
+Robot identity (R1/R2/B1/B2): an online slot tracker by motion and bumper colour, then, after the video, an identity
+repair that re-assigns tracklets to four robots by colour reads, appearance and motion so each robot keeps one name
+all match (`analytics/identity.py`; measured in docs/ROBOT_TRACKING.md). Team numbers are typed by the user.
 
 ## Pipeline
 
