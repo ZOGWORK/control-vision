@@ -223,7 +223,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     stub); `progress(stage, fraction, detail)` is called as work goes on, and `cancelled()` returning True stops the
     run with InterruptedError. Returns the result dict (see `save_result`)."""
     from .decode import iter_frames_ffmpeg, pipe_decoder
-    from .detect import detect_batch, iter_frames
+    from .detect import detect_batch, iter_frames, shrink_for_model
     from .engine import MatchAnalyzer
     from .hive import cells_in_frame
     from .overlay import OverlayTimeline, content_view, locate_overlay
@@ -269,18 +269,20 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     overlay = OverlayTimeline(False)
     ov = {"look": bool(o.read_overlay), "seen": 0, "hits": 0, "reader": ocr}
     buf: list = []
+    shrunk: list = []   # each frame in `buf` at the detector's input size (made on the decoding thread)
     n_frames = 0
     last_tick = 0.0
 
     def flush():
         for (_, _, frame), d in zip(buf, detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device,
-                                                       half=half)):
+                                                       half=half, small=shrunk)):
             taken = an.step(d, frame)   # the frame: appearance signatures for the identity repair
             # every robot box is a photo candidate, filed under the slot that took it; which robot it really was is
             # decided after the video (identity repair), when the photos are exported
             snaps.offer(d.t, frame, [Seen(taken.get(int(k), LOOSE), d.boxes[k], d.t, (d.index, int(k)))
                                      for k in d.of(ROBOT) if d.scores[k] >= an.robots.conf])
         buf.clear()
+        shrunk.clear()
 
     damaged_after: list[float] = []
 
@@ -350,16 +352,21 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     fmt = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
     # Frames decoded ahead, bounded to about 256 MB (32 frames of 1080p, 10 of 4K).
     depth = max(2, min(2 * batch, int(256e6 // max(1, w * h * 3))))
-    source = Prefetch(frames(), depth)
+    def decoded():
+        for idx, t, frame in frames():
+            yield idx, t, frame, shrink_for_model(frame, o.imgsz)
+
+    source = Prefetch(decoded(), depth)
     t = start
     try:
         report_progress(STAGE_DETECT, 0.0, "")
         detect_started, t_first = None, None
-        for idx, t, frame in source:
+        for idx, t, frame, small in source:
             if stop():
                 raise InterruptedError("analysis cancelled")
             n_frames += 1
             buf.append((idx, t, frame))
+            shrunk.append(small)
             if idx % sample < stride:  # about once per `every_s`, whatever the stride
                 if cell_model is not None:
                     cells.append((t, cells_in_frame(cell_model, frame, imgsz=o.imgsz, device=device)))

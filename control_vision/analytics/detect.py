@@ -167,18 +167,43 @@ def precision_args(half: bool) -> dict:
     return {"quantize": 16} if "quantize" in DEFAULT_CFG_DICT else {"half": True}
 
 
+def model_input_size(width: int, height: int, imgsz: int) -> tuple[int, int] | None:
+    """(w, h) a frame is shrunk to before the detector pads it to `imgsz` (as ultralytics' letterbox does), or None
+    when it is not shrunk."""
+    r = min(imgsz / height, imgsz / width)
+    if r >= 1.0:
+        return None
+    return int(round(width * r)), int(round(height * r))
+
+
+def shrink_for_model(frame: np.ndarray, imgsz: int) -> np.ndarray | None:
+    """The frame at the detector's input size, resized the way ultralytics does it (bilinear), or None when the
+    frame is small enough already. Done on the decoding thread, the detector then has no resize left to do: the same
+    boxes, about 2 ms a frame less on the thread that feeds the GPU."""
+    size = model_input_size(frame.shape[1], frame.shape[0], imgsz)
+    if size is None:
+        return None
+    import cv2
+    return cv2.resize(frame, size, interpolation=cv2.INTER_LINEAR)
+
+
 def detect_batch(model, frames: list[tuple[int, float, np.ndarray]], *, imgsz: int = 960, conf: float = 0.15,
-                 device=None, half: bool = True) -> list[FrameDetections]:
-    """Run `model` on a batch of (index, t, bgr) frames -> one FrameDetections per frame, robots coloured by bumper."""
+                 device=None, half: bool = True, small: list | None = None) -> list[FrameDetections]:
+    """Run `model` on a batch of (index, t, bgr) frames -> one FrameDetections per frame, robots coloured by bumper.
+    `small`: the same frames already shrunk to the model's input size (`shrink_for_model`; None items: the frame
+    itself); boxes come back in the full frame's pixels either way."""
     if not frames:
         return []
-    res = model.predict([b[2] for b in frames], imgsz=imgsz, conf=conf, iou=0.5, verbose=False, device=device,
+    inputs = [s if s is not None else b[2] for b, s in zip(frames, small)] if small else [b[2] for b in frames]
+    res = model.predict(inputs, imgsz=imgsz, conf=conf, iou=0.5, verbose=False, device=device,
                         max_det=300, **precision_args(half))
     from .engine import alliance_of
     out = []
-    for (i, t, frame), r in zip(frames, res):
+    for (i, t, frame), x, r in zip(frames, inputs, res):
         b = r.boxes
         boxes, cls = b.xyxy.cpu().numpy().astype(np.float32), b.cls.cpu().numpy().astype(np.int16)
+        if x is not frame and len(boxes):
+            boxes *= np.array([frame.shape[1] / x.shape[1], frame.shape[0] / x.shape[0]] * 2, np.float32)
         col = np.zeros(len(cls), np.int8)
         for k in np.flatnonzero(cls == ROBOT):
             a = alliance_of(frame, boxes[k])

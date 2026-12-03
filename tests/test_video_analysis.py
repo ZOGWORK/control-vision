@@ -112,6 +112,30 @@ class PipelineTests(TempDir):
         self.assertEqual(tail_points(2), 2)             # 60 fps at 30 a second: the last 2 points span ~the same time
         self.assertEqual(tail_points(4), 2)             # never fewer than 2
 
+    def test_frames_shrunk_ahead_give_boxes_in_full_frame_pixels(self):
+        import numpy as np
+        from control_vision.analytics.detect import detect_batch, model_input_size, shrink_for_model
+        self.assertEqual(model_input_size(1920, 1080, 960), (960, 540))
+        self.assertEqual(model_input_size(1280, 720, 960), (960, 540))
+        self.assertEqual(model_input_size(3840, 2160, 960), (960, 540))
+        self.assertEqual(model_input_size(1080, 1920, 960), (540, 960))   # portrait
+        self.assertIsNone(model_input_size(320, 180, 960))                # small enough: as it is
+        frame = np.zeros((1080, 1920, 3), np.uint8)
+        small = shrink_for_model(frame, 960)
+        self.assertEqual(small.shape, (540, 960, 3))
+        seen = []
+
+        class Boxes(StubDetector):   # one box at a fixed place in whatever picture it is given
+            def predict(self, frames, **kwargs):
+                seen.extend(f.shape for f in frames)
+                from analysis_fixtures import _Boxes, _Result
+                return [_Result(_Boxes([[96, 54, 192, 108]], [1], [0.9])) for _ in frames]
+        [d] = detect_batch(Boxes(), [(0, 0.0, frame)], small=[small])
+        self.assertEqual(seen, [(540, 960, 3)])
+        self.assertEqual(d.boxes.tolist(), [[192.0, 108.0, 384.0, 216.0]])
+        [d] = detect_batch(Boxes(), [(0, 0.0, frame)])   # not shrunk: the model's boxes as they are
+        self.assertEqual(d.boxes.tolist(), [[96.0, 54.0, 192.0, 108.0]])
+
     def test_time_left_reads_plainly(self):
         from control_vision.analytics.run import time_left_text
         self.assertEqual(time_left_text(3), "about 5 s left")
