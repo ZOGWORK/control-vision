@@ -257,6 +257,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     from .snapshots import LOOSE, RobotSnapshots, Seen
     snaps = RobotSnapshots()   # each robot at its largest and sharpest, for the robot cards
     stride = frame_stride(fps, o)
+    an.stride = stride   # the report reads a flight's end over the same stretch of time at any stride
     batch = int(o.batch) if o.batch else (16 if half else 8)
     sample = max(1, int(round(o.every_s * fps)))
     cells: list | None = [] if cell_model is not None else None
