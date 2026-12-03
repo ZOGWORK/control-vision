@@ -106,6 +106,12 @@ class PipelineTests(TempDir):
         self.assertEqual(result["frames_analysed"], FRAMES)
         self.assertEqual(len(result["shots"]), 1)
 
+    def test_a_flight_end_covers_the_same_time_at_any_stride(self):
+        from control_vision.analytics.report import TAIL_POINTS, tail_points
+        self.assertEqual(tail_points(1), TAIL_POINTS)   # every frame: as before
+        self.assertEqual(tail_points(2), 2)             # 60 fps at 30 a second: the last 2 points span ~the same time
+        self.assertEqual(tail_points(4), 2)             # never fewer than 2
+
     def test_time_left_reads_plainly(self):
         from control_vision.analytics.run import time_left_text
         self.assertEqual(time_left_text(3), "about 5 s left")
