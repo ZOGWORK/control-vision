@@ -213,6 +213,17 @@ class ScreenRecordings(unittest.TestCase):
         self.assertEqual(inside.shape, picture.shape)
         self.assertEqual(locate_overlay(inside), (900, "red"))
 
+    def test_the_results_screen_is_not_the_live_overlay(self):
+        """After the match the stream shows the results screen: red and blue edge to edge for ~650 px. Its HIVE row
+        was read as the final score (30-20 instead of the live 36-28 on the 4:08 Q12 clip)."""
+        from control_vision.analytics.overlay import locate_overlay
+        results = stream_frame()
+        results[315:965, :960] = (30, 30, 200)
+        results[315:965, 960:] = (200, 60, 20)
+        results[330:480, 880:1040] = 255
+        self.assertIsNone(locate_overlay(results))
+        self.assertEqual(locate_overlay(stream_frame()), (900, "red"))
+
     def test_a_full_frame_or_a_flat_frame_is_left_alone(self):
         import numpy as np
         from control_vision.analytics.overlay import content_view
