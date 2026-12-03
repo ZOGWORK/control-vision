@@ -1,7 +1,7 @@
 """The end-to-end video pass (docs/E2E_VIDEO_PASS.md): odd inputs through the real app, offscreen, real models.
 
     python scripts/e2e_video_pass.py make SOURCE.mp4 MEDIA_DIR      # derive the input variants with FFmpeg
-    python scripts/e2e_video_pass.py run VIDEO WORK_DIR [--stride N] # one input through the app; prints one JSON line
+    python scripts/e2e_video_pass.py run VIDEO WORK_DIR [--speed S]  # one input through the app; prints one JSON line
     python scripts/e2e_video_pass.py all MEDIA_DIR WORK_DIR          # every file in MEDIA_DIR, one process each
 
 `run` drives the window as a person would: Home -> Analyse a video -> choose the file -> Analyse (right away, while the
@@ -93,7 +93,7 @@ def make(source: Path, media: Path) -> None:
         tmp.unlink()
 
 
-def run(video: str, work: Path, stride: int = 1, timeout: float = 1500) -> dict:
+def run(video: str, work: Path, speed: str = "balanced", timeout: float = 1500) -> dict:
     """One input through the app window. Returns the record printed by `main`."""
     from unittest import mock
     sys.path.insert(0, str(REPO))
@@ -103,7 +103,7 @@ def run(video: str, work: Path, stride: int = 1, timeout: float = 1500) -> dict:
     os.environ["CONTROL_VISION_SETTINGS"] = str(work / "settings.ini")
     os.environ["CONTROL_VISION_MODELS_DIR"] = str(work / "models")
     (work / "config").mkdir(exist_ok=True)
-    (work / "config" / "analysis.json").write_text(json.dumps({"stride": stride, "imgsz": 960}))
+    (work / "config" / "analysis.json").write_text(json.dumps({"speed": speed, "imgsz": 960}))
     out: dict = {"video": video, "steps": [], "dialogs": [], "messages": []}
     t0 = time.monotonic()
 
@@ -199,10 +199,10 @@ def main(argv: list[str]) -> int:
         make(Path(argv[1]), Path(argv[2]))
         return 0
     if argv[:1] == ["run"]:
-        stride = int(argv[argv.index("--stride") + 1]) if "--stride" in argv else 1
+        speed = argv[argv.index("--speed") + 1] if "--speed" in argv else "balanced"
         t0 = time.monotonic()
         try:
-            out = run(argv[1], Path(argv[2]), stride)
+            out = run(argv[1], Path(argv[2]), speed)
         except Exception:
             out = {"video": argv[1], "result": "crash", "traceback": traceback.format_exc()}
         out["total_s"] = round(time.monotonic() - t0, 1)

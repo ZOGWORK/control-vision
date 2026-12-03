@@ -11,8 +11,14 @@ from PySide6.QtCore import QObject, QStandardPaths, Signal
 from control_vision.analytics.run import AnalysisOptions, analyze_video
 
 CONFIG_ENV = "CONTROL_VISION_CONFIG_DIR"  # tests and portable installs point this at their own folder
-SPEEDS = ((1, "Every frame (most accurate)"), (2, "Every 2nd frame (about 2x faster)"),
-          (3, "Every 3rd frame (about 3x faster)"))
+# Analysis speed: (key, what the person sees, frames a second looked at; None: every frame). A 60 fps stream at 30 a
+# second is every 2nd frame, about twice as fast with the same shots found (docs/ANALYSIS_SPEED.md); 30 fps video is
+# looked at whole either way.
+BALANCED, ACCURATE, FASTEST = "balanced", "accurate", "fastest"
+SPEEDS = ((BALANCED, "Balanced (recommended): 30 frames a second", 30.0),
+          (ACCURATE, "Every frame: slower on 60 fps video", None),
+          (FASTEST, "Fastest: 15 frames a second, may miss quick shots", 15.0))
+SPEED_FPS = {key: fps for key, _, fps in SPEEDS}
 VIDEO_FILTER = "Videos (*.mp4 *.mov *.mkv *.avi *.m4v *.webm *.wmv);;All files (*)"
 
 
@@ -80,7 +86,7 @@ class AnalysisSettings:
     detector: str = ""      # ball and robot detector (.pt)
     cell_model: str = ""    # HIVE CELL detector (.pt), optional
     imgsz: int = 960
-    stride: int = 1
+    speed: str = BALANCED   # a key of SPEEDS
 
     @staticmethod
     def path() -> Path:
@@ -93,9 +99,18 @@ class AnalysisSettings:
         except (OSError, ValueError):
             return cls()
         known = {k: data[k] for k in asdict(cls()) if k in data}
+        if "speed" not in known and isinstance(data, dict):
+            # before speeds had names: "every 2nd/3rd frame" was a choice to go faster; "every frame" was only the
+            # old default, so it moves to the new one
+            try:
+                known["speed"] = FASTEST if int(data.get("stride", 1)) >= 2 else BALANCED
+            except (TypeError, ValueError):
+                pass
         try:
             out = cls(**known)
-            out.imgsz, out.stride = int(out.imgsz), max(1, int(out.stride))
+            out.imgsz = int(out.imgsz)
+            if out.speed not in SPEED_FPS:
+                out.speed = BALANCED
             return out
         except (TypeError, ValueError):
             return cls()
@@ -117,7 +132,8 @@ class AnalysisSettings:
 
     def options(self, start_s: float = 0.0, end_s: float | None = None) -> AnalysisOptions:
         return AnalysisOptions(detector=self.detector or None, cell_model=self.cell_model or None,
-                               imgsz=self.imgsz, stride=self.stride, start_s=start_s, end_s=end_s)
+                               imgsz=self.imgsz, target_fps=SPEED_FPS.get(self.speed, SPEED_FPS[BALANCED]),
+                               start_s=start_s, end_s=end_s)
 
 
 class AnalysisWorker(QObject):

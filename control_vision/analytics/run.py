@@ -467,10 +467,11 @@ if __name__ == "__main__":  # python -m control_vision.analytics.run VIDEO DETEC
     ap.add_argument("video"); ap.add_argument("detector"); ap.add_argument("cell_model", nargs="?")
     ap.add_argument("--imgsz", type=int, default=960); ap.add_argument("--stride", type=int, default=1)
     ap.add_argument("--start", type=float, default=0.0); ap.add_argument("--end", type=float)
+    ap.add_argument("--target-fps", type=float, help="analyse about this many frames a second (30: the app's default)")
     ap.add_argument("--out")
     a = ap.parse_args()
     res = analyze_video(a.video, AnalysisOptions(a.detector, a.cell_model, a.imgsz, stride=a.stride, start_s=a.start,
-                                                  end_s=a.end),
+                                                  end_s=a.end, target_fps=a.target_fps),
                         progress=lambda st, f, d: print(f"{st} {100 * f:.0f}% {d}", flush=True))
     if a.out:
         save_result(res, a.out)
