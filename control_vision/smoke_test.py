@@ -124,7 +124,7 @@ def check_qt_window() -> dict[str, Any]:
     try:
         if "BIOBUZZ" not in window.build_rules_reference():
             raise SmokeFailure("Bundled BIOBUZZ rule reference is unavailable")
-        if not app.styleSheet() or app.property("control_vision_theme") not in {"light", "dark"}:
+        if not app.styleSheet() or app.property("control_vision_theme") not in {"light", "dim", "dark"}:
             raise SmokeFailure("The application theme was not applied")
         app.processEvents()
         return {"platform": app.platformName(), "title": window.windowTitle(),
@@ -155,10 +155,14 @@ def check_fluent_ui() -> dict[str, Any]:
         if drawn == 0:
             raise SmokeFailure("Fluent navigation icons are blank: qfluentwidgets resources are missing")
         accent = qconfig.get(qconfig.themeColor).name().upper()
-        if accent != theme.VOLT.upper():
-            raise SmokeFailure(f"Fluent accent is {accent}, not Control volt {theme.VOLT}")
+        if accent != theme.ACCENT.upper():
+            raise SmokeFailure(f"Fluent accent is {accent}, not the Control slate accent {theme.ACCENT}")
+        families = theme.register_fonts()
+        missing = sorted({"Inter", "Space Grotesk", "JetBrains Mono"} - set(families))
+        if missing:
+            raise SmokeFailure("Bundled fonts are missing: " + ", ".join(missing))
         app.processEvents()
-        return {"accent": accent, "icon_pixels": drawn}
+        return {"accent": accent, "icon_pixels": drawn, "fonts": families}
     finally:
         window.close()
         window.deleteLater()

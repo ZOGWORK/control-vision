@@ -66,8 +66,8 @@ def label(text: str = "", role: str | None = None, tone: str | None = None, wrap
 
 
 def section_label(text: str) -> QLabel:
-    """Small grey uppercase label, for section labels only."""
-    return label(text.upper(), role="label")
+    """Small faint sentence-case label, for section labels only (no capitals, no letter spacing)."""
+    return label(text, role="label")
 
 
 def button(text: str, variant: str | None = None, tooltip: str | None = None,

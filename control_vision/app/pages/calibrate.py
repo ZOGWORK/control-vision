@@ -113,7 +113,7 @@ class CornerCanvas(FrameView):
         font = QFont(painter.font()); font.setBold(True); painter.setFont(font)
         for index, point in enumerate(points):
             painter.setBrush(QColor(colours.accent))
-            painter.setPen(QPen(QColor(colours.on_accent), 1))
+            painter.setPen(QPen(QColor(colours.accent_ink), 1))
             painter.drawEllipse(point, 10, 10)
             painter.drawText(QRectF(point.x() - 10, point.y() - 10, 20, 20), Qt.AlignmentFlag.AlignCenter, str(index + 1))
 
@@ -158,7 +158,7 @@ class FieldMap(QWidget):
         painter.fillRect(rect, QColor(colours.canvas))
         if self.background is not None:
             painter.drawPixmap(rect, self.background, QRectF(self.background.rect()))
-        painter.setPen(QPen(QColor(colours.border), 1))
+        painter.setPen(QPen(QColor(theme.line_colour(colours, strong=True)), 1))
         for foot in range(1, int(FIELD_FEET)):
             a, b = self.to_widget(foot, 0), self.to_widget(foot, FIELD_FEET)
             painter.drawLine(a, b)
@@ -166,7 +166,7 @@ class FieldMap(QWidget):
             painter.drawLine(a, b)
         painter.setPen(QPen(QColor(colours.text), 2))
         painter.drawRect(rect)
-        type_colours = {"scoring": colours.accent, "pickup": colours.success_fg, "park": colours.text_muted}
+        type_colours = {"scoring": colours.accent, "pickup": colours.success, "park": colours.text_muted}
         for name, zone in self.zones.items():
             if name.endswith("_roi") or len(zone.get("points", [])) < 3:
                 continue

@@ -146,13 +146,13 @@ class Timeline(QWidget):
         painter = QPainter(self)
         painter.setRenderHint(QPainter.RenderHint.Antialiasing)
         bar = QRectF(8, 18, self.width() - 16, 22)
-        painter.fillRect(bar, QColor(tokens.surface_alt))
-        painter.setPen(QPen(QColor(tokens.border)))
+        painter.fillRect(bar, QColor(tokens.surface_3))
+        painter.setPen(QPen(QColor(theme.line_colour(tokens, strong=True))))
         painter.drawRect(bar)
         for index, segment in enumerate(self.segments):
             rect = QRectF(self._x(segment.start), bar.top(), max(2.0, self._x(segment.end) - self._x(segment.start)),
                           bar.height())
-            colour = tokens.success_fg if segment.confirmed and not segment.short else tokens.pending_fg
+            colour = tokens.success if segment.confirmed and not segment.short else tokens.review
             painter.fillRect(rect, QColor(colour))
             if index == self.current:
                 painter.setPen(QPen(QColor(tokens.accent), 2))
@@ -607,8 +607,8 @@ class SplitterPage(QWidget):
             name = f"Match {segment.match}" if segment.match else "Unknown match"
             item = QListWidgetItem(f"{index + 1}. {name} · {format_clock(segment.start)}–{format_clock(segment.end)} "
                                    f"({format_clock(segment.length)}) · {state}")
-            item.setForeground(QColor(_tokens().success_fg if segment.confirmed and not segment.short
-                                      else _tokens().pending_fg))
+            item.setForeground(QColor(_tokens().success_text if segment.confirmed and not segment.short
+                                      else _tokens().review_text))
             self.cards.addItem(item)
         if 0 <= current < self.cards.count():
             self.cards.setCurrentRow(current)
