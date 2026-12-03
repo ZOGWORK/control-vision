@@ -289,15 +289,60 @@ Check, on one shot-labelled match per mini (laptop clip copied over so label tim
 - Full v0.5 detection took 18 min on lexie: niced, sharing MPS with the batch worker, on a 60 fps clip.
 - amelia and derek reused the laptop's ball detections, because the clip autopilot was mid-run on both.
 
+### CELL-relative shot detection: tried, no gain (2026-12-01)
+
+The idea: use the detected CELL boxes to accept flights that fail the rise or angle test, for side and far
+cameras. Two rules were built, unit-tested and swept on the 20 labelled matches (detected CELLs, tuned thresholds):
+
+| Rule | Settings swept | Best result vs. off (recall 0.656, precision 0.658, hive precision 0.579, alliance 0.82) |
+|---|---|---|
+| Approach: a fast, robot-free flight that starts at least N CELL sizes away and closes in to end in the padded box | pad 0.15/0.4 × start 1.0/1.5/2.5 × approach 0.5/1/2 | 0-2 extra shots, recall unchanged, alliance 0.815-0.82 |
+| Drop: a ball first seen above a CELL falling into it, launch time set back by a fixed lead; merged into a rising shot it continues | lead 0.3-1.2 s × fall 0.3-1.0 CELL heights | recall 0.658, precision 0.66, hive precision 0.571, alliance 0.811 |
+
+Both were reverted. Why they cannot help, from the 103 missed made shots:
+
+- 73 have a fast, robot-free ball moving at the target CELL; 19 are slow before arrival, 8 have no moving ball at
+  the CELL, 3 are next to a robot.
+- Of the 73, **68 are first seen moving already inside the padded CELL box** (5 outside), 34 are seen fast for
+  fewer than 3 points, and 22 are first seen in the top 10% of the frame.
+
+On these cameras the upper CELLs sit at the top of the frame, so the rising arc and the apex are cropped or never
+detected. The flight exists in the detections only as a ball falling inside the CELL. There is no launch to
+measure, so no threshold relative to the CELL recovers it. The per-camera split in recall is about what the frame
+contains, not about how flights look from that angle.
+
+### Made shots from CELL fill: measured, not wired in (2026-12-01)
+
+`hive.fill_fraction` was read every 0.25 s on each detected CELL (cells-v1, followed per box so upper and lower
+CELLs stay apart) across the label windows of the 20 matches. A made shot is a step up in the median fill
+(1 s after minus 1 s before), one event per second at most. Scored by arrival time (within 1 s of a labelled
+made shot's `t_end`, same CELL colour) over 274 labelled made shots:
+
+| Signal | Made recall | Made precision | Count error (sum over window × colour) |
+|---|---|---|---|
+| Flight engine hive shots (detected CELLs) | 0.58 | 0.58 | 181 |
+| Fill steps alone, threshold 0.015 / 0.02 / 0.03 | 0.44 / 0.40 / 0.28 | 0.47 / 0.51 / 0.54 | 188 / 170 / 175 |
+| Engine + fill steps no engine shot explains, 0.015 / 0.02 / 0.03 | 0.76 / 0.74 / 0.72 | 0.45 / 0.48 / 0.52 | 240 / 216 / 193 |
+| max(engine, fill) count per window, 0.03 | - | - | 163 |
+
+- A step separates arrivals from quiet play well (threshold 0.015: 67% of made shots, 2% of quiet 2 s spans),
+  and the steps do find made shots the engine misses: combined recall reaches 0.72-0.76.
+- But half the fill steps are not made shots. Of the unpaired ones at 0.015: 60 sit within 4 s of a tip of that
+  CELL (balls shifting as it tilts and resets), 38 have nothing labelled near them, 26 are near a missed or
+  other-CELL shot. Same-colour NECTAR is invisible to `fill_fraction`, and a volley lands as one step.
+- Tried and no help: suppressing steps near a sharp fill drop (removes as many real arrivals as false ones,
+  because CELLs tip right after volleys), requiring the step to hold for 2 s, and dropping steps while a robot
+  box covers the CELL's ball band (precision +0.01; robots rarely cover the raised CELLs).
+- Net: F1 0.58 -> 0.60 and count error 181 -> ~163 at best, tuned on the same 20 matches. Too small and too
+  likely to be overfit to put into the report. Scripts that produced this were scratch work (fill traces per
+  match, then step detection and scoring); rerun from this description if picked up again.
+
 ### Next steps
 
-1. Shot recall (0.64) is now the main limit, and half the misses are on two cameras. The CELL boxes give the HIVE
-   position per frame, so the rise and angle thresholds can be measured relative to it.
-2. Made-shot counts from `hive.read_cells` (ball-row fill inside each detected CELL) as a second signal that
-   does not depend on tracking flights; it showed every tip on NLRON Q17.
-3. Per-camera geometry: the rise and angle thresholds assume a camera above and in front of the HIVE. Side and far
-   views (USCALACAS1, AUBRQ1) need thresholds relative to the CELL position.
-4. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
+1. Made shots inside the CELL need a better signal than pixel fill: a ball-in-CELL count from the ball detector
+   on the CELL crop (each ball found, so colours do not hide each other and a volley counts each ball), or a
+   classifier for "ball arriving" on short CELL crops. The tip timeline from the overlay can mask resets.
+2. Live mode: wrap `iter_frames` on a camera/stream and call `build_report` every few seconds.
 
 ## Known gaps
 
