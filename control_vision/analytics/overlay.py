@@ -38,9 +38,18 @@ def content_view(frame: np.ndarray, flat: float = 16.0) -> np.ndarray:
     side panels, letterbox bars) or a landscape stream inside a vertical phone video. Rows and columns whose pixels
     barely vary are border; what is left is the video. The whole frame when nothing is cut or what is left is too
     small to be the video."""
-    grey = frame.mean(axis=2)
-    rows = np.flatnonzero(grey.std(axis=1) > flat)
-    cols = np.flatnonzero(grey.std(axis=0) > flat)
+    import cv2
+    # the mean of B, G and R per pixel, and the spread of each row and column (std = sqrt(E[x^2] - E[x]^2)); OpenCV
+    # does this about 3x faster than numpy's float64 mean/std and lets other threads run meanwhile
+    grey = cv2.transform(frame.astype(np.float32), np.full((1, 3), 1.0 / 3.0, np.float32))
+    sq = grey * grey
+
+    def spread(axis: int) -> np.ndarray:
+        m, m2 = cv2.reduce(grey, axis, cv2.REDUCE_AVG), cv2.reduce(sq, axis, cv2.REDUCE_AVG)
+        return np.sqrt(np.maximum(m2 - m * m, 0.0)).ravel()
+
+    rows = np.flatnonzero(spread(1) > flat)
+    cols = np.flatnonzero(spread(0) > flat)
     if rows.size == 0 or cols.size == 0:
         return frame
     y0, y1, x0, x1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1

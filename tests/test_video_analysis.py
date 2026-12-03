@@ -171,7 +171,7 @@ class DeviceTests(unittest.TestCase):
 
         class Recording(StubDetector):
             def predict(self, frames, **kwargs):
-                seen.append((kwargs.get("device"), kwargs.get("half")))
+                seen.append((kwargs.get("device"), kwargs.get("half") or kwargs.get("quantize") == 16))
                 return super().predict(frames, **kwargs)
 
         with tf.TemporaryDirectory() as folder:

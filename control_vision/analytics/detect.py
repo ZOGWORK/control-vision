@@ -155,13 +155,25 @@ def iter_detections(model, video: str | Path, *, imgsz: int = 960, conf: float =
         yield from flush()
 
 
+def precision_args(half: bool) -> dict:
+    """predict() keywords for FP16 (`half`) or the default FP32. Ultralytics 8.4 renamed `half` to `quantize=16`
+    and logs a deprecation warning on every call that still passes `half`; older releases only know `half`."""
+    if not half:
+        return {}
+    try:
+        from ultralytics.cfg import DEFAULT_CFG_DICT
+    except ImportError:  # a stub model in tests, or no ultralytics: the old keyword
+        return {"half": True}
+    return {"quantize": 16} if "quantize" in DEFAULT_CFG_DICT else {"half": True}
+
+
 def detect_batch(model, frames: list[tuple[int, float, np.ndarray]], *, imgsz: int = 960, conf: float = 0.15,
                  device=None, half: bool = True) -> list[FrameDetections]:
     """Run `model` on a batch of (index, t, bgr) frames -> one FrameDetections per frame, robots coloured by bumper."""
     if not frames:
         return []
     res = model.predict([b[2] for b in frames], imgsz=imgsz, conf=conf, iou=0.5, verbose=False, device=device,
-                        half=half, max_det=300)
+                        max_det=300, **precision_args(half))
     from .engine import alliance_of
     out = []
     for (i, t, frame), r in zip(frames, res):
