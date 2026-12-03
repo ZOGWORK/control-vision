@@ -225,6 +225,49 @@ class ScreenRecordings(unittest.TestCase):
         self.assertIs(content_view(tiny), tiny)
 
 
+class FrameCountEstimates(unittest.TestCase):
+    """Without ffprobe the frame count is OpenCV's estimate. A whole 4:08 livestream clip "reported" 4:12 and was
+    called truncated on every load; a few seconds short of the estimate is a complete video."""
+
+    def probe(self, decodes: int, count: int = 300 * 60):
+        import cv2
+
+        class Capture:
+            position = 0
+
+            def isOpened(self): return True
+
+            def get(self, prop):
+                return {cv2.CAP_PROP_FPS: 60, cv2.CAP_PROP_FRAME_COUNT: count, cv2.CAP_PROP_POS_FRAMES: self.position,
+                        cv2.CAP_PROP_FRAME_WIDTH: 1920, cv2.CAP_PROP_FRAME_HEIGHT: 1080}[prop]
+
+            def set(self, _prop, value): self.position = int(value)
+
+            def read(self):
+                ok = self.position < decodes
+                self.position = min(self.position + 1, decodes) if ok else decodes
+                return ok, None
+
+            def release(self): pass
+
+        from control_vision.pipeline.ingest import probe_video
+        with mock.patch("control_vision.pipeline.ingest.shutil.which", return_value=None), \
+                mock.patch("control_vision.pipeline.ingest.cv2.VideoCapture", return_value=Capture()), \
+                mock.patch("control_vision.pipeline.ingest.Path.stat", return_value=mock.Mock(st_size=1000)):
+            return probe_video(Path("Q12.mp4"))
+
+    def test_a_few_seconds_short_of_the_estimate_is_complete(self):
+        meta = self.probe(decodes=296 * 60)   # 4 s short of 300 s
+        self.assertEqual(meta["warnings"], [])
+        self.assertNotIn("truncated", meta)
+        self.assertAlmostEqual(meta["duration_s"], 296.0)
+
+    def test_a_video_that_stops_well_short_is_still_called_truncated(self):
+        meta = self.probe(decodes=200 * 60)
+        self.assertTrue(meta["truncated"])
+        self.assertIn("may be truncated", meta["warnings"][0])
+
+
 class VerticalVideos(unittest.TestCase):
     def test_a_phone_held_upright_is_not_called_low_resolution(self):
         from control_vision.pipeline.ingest import quality_warnings

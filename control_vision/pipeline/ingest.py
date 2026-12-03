@@ -15,6 +15,9 @@ import cv2
 MIN_WIDTH, MIN_HEIGHT, MIN_FPS = 1280, 720, 15.0
 # ffprobe reads only headers; a run this long means it is stuck.
 _FFPROBE_TIMEOUT_S = 30.0
+# Decoding that stops this close to the reported end (fraction of it, at least 1 s) is a frame-count estimate, not
+# a truncated file.
+TRUNCATION_SLACK = 0.03
 
 
 class VideoError(RuntimeError):
@@ -74,8 +77,13 @@ def _check_decodable(path: Path, metadata: dict[str, Any]) -> dict[str, Any]:
             if reached is not None and 1 <= reached < tail_frame and _decodes_at(cap, reached - 1):
                 decodable_s = reached / fps
                 result["duration_s"] = decodable_s
-                warnings.append(f"{path.name} may be truncated: video frames stop decoding near {decodable_s:.1f} s "
-                                f"although the file reports {duration:.1f} s.")
+                if duration - decodable_s <= max(1.0, TRUNCATION_SLACK * duration):
+                    # Without ffprobe the frame count is OpenCV's estimate, a few seconds long on some streams
+                    # (a whole 4:08 livestream clip "reported" 4:12): the video is complete, not truncated.
+                    del result["reported_duration_s"], result["truncated"]
+                else:
+                    warnings.append(f"{path.name} may be truncated: video frames stop decoding near "
+                                    f"{decodable_s:.1f} s although the file reports {duration:.1f} s.")
             else:
                 warnings.append(f"{path.name} may be truncated: frames near the end ({duration:.1f} s) "
                                 "could not be decoded.")
