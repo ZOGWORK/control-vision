@@ -20,7 +20,6 @@ HEX_PENDING = {
     "control_vision/app/main_window.py": 20,      # FrameCanvas (phase 4 item 2) and FieldMap (phase 4 item 6)
     "control_vision/app/frameview.py": 1,         # placeholder text on the canvas (phase 4 item 5)
     "control_vision/app/pages/identity.py": 1,    # robot number on the canvas (phase 4 item 5)
-    "control_vision/ui/components.py": 1,         # VisionDestructiveButton's red fill (phase 3)
 }
 
 

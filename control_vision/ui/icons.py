@@ -49,6 +49,15 @@ class VisionIcon(FluentIconBase, Enum):
     CHECK = "check"
     CIRCLE_ALERT = "circle-alert"
     RADIO = "radio"
+    X = "x"
+    BAN = "ban"
+    # Components (phase 3): callouts, empty states, sorted table headers, the breadcrumb separator
+    INFO = "info"
+    INBOX = "inbox"
+    PLUS = "plus"
+    CHEVRON_DOWN = "chevron-down"
+    CHEVRON_UP = "chevron-up"
+    CHEVRON_RIGHT = "chevron-right"
     # Title bar
     APERTURE = "aperture"
     LOCK = "lock"
@@ -70,6 +79,32 @@ class VisionIcon(FluentIconBase, Enum):
         # Fluent passes ``fill`` when it wants a colour (e.g. a selected item); Lucide icons are strokes.
         colour = attributes.get("stroke") or attributes.get("fill")
         drawSvgIcon(self.svg(colour).encode(), painter, QRectF(rect))
+
+
+STATUS_ICONS = {"loader": "loader-circle"}   # tokens.STATUS names a few icons by their short Lucide alias
+
+
+def status_icon(name: str) -> VisionIcon:
+    """The ``VisionIcon`` for an icon name in ``tokens.STATUS``."""
+    return VisionIcon(STATUS_ICONS.get(name, name))
+
+
+class TintedIcon(FluentIconBase):
+    """A ``VisionIcon`` that always draws in one colour, whatever colour the widget drawing it asks for.
+
+    Fluent's InfoBar draws a custom icon in the accent; a toast's icon is in its status colour instead."""
+
+    def __init__(self, icon: VisionIcon, colour: str):
+        self.base, self.colour = icon, colour
+
+    def path(self, theme_=Theme.AUTO) -> str:
+        return self.base.path()
+
+    def icon(self, theme_=Theme.AUTO, color=None) -> QIcon:
+        return self.base.icon(color=self.colour)
+
+    def render(self, painter: QPainter, rect, theme_=Theme.AUTO, indexes=None, **attributes):
+        self.base.render(painter, rect, stroke=self.colour)
 
 
 @lru_cache(maxsize=256)

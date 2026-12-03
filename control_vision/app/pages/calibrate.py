@@ -250,7 +250,7 @@ class ZoneDialog(QDialog):
         kind_label = QLabel("&Type"); kind_label.setBuddy(self.kind)
         form.addRow(name_label, self.name)
         form.addRow(kind_label, self.kind)
-        self.problem = widgets.label("", tone="danger")
+        self.problem = widgets.callout("", "danger")
         form.addRow(self.problem)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(self._accept)
@@ -340,7 +340,7 @@ class CalibratePage(QWidget):
         body.addWidget(split, 1)
 
         bottom = QHBoxLayout()
-        self.status = widgets.label("", wrap=True)
+        self.status = widgets.callout("")
         self.status.setAccessibleName("Calibration status")
         bottom.addWidget(self.status, 1)
         self.reuse_btn = widgets.button("Use this calibration for…", on_click=self.reuse)
@@ -516,7 +516,7 @@ class CalibratePage(QWidget):
                                       if self.video is None else self.canvas.placeholder), "info", False
         if has_video and self.dirty:
             message += " Not saved yet."
-        theme.set_tone(self.status, tone)
+        self.status.set_tone(tone)
         self.status.setText(message)
         widgets.disable_with_reason(self.save_btn, has_video and savable and self.dirty,
                                     "Nothing new to save" if savable else "Click the four field corners first")
@@ -581,6 +581,6 @@ class CalibratePage(QWidget):
             self.saved.emit(int(video_id))
         self.refresh_videos()
         if video_ids:
-            theme.set_tone(self.status, "success")
+            self.status.set_tone("success")
             self.status.setText(f"✓ Copied to {len(video_ids)} video(s). Check each one lines up before processing.")
         return len(video_ids)

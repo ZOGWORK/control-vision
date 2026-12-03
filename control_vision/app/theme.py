@@ -35,8 +35,6 @@ SETTINGS_APP = "Control Vision"
 SETTINGS_KEY = "appearance/theme"
 TEXT_SIZE_KEY = "appearance/text_size"
 MOTION_KEY = "appearance/motion"
-TONES = ("info", "pending", "success", "danger")
-BADGES = ("accent", "pending", "success", "danger", "muted", "red", "blue")
 
 DARK = tokens.DARK
 DIM = tokens.DIM
@@ -155,7 +153,7 @@ def build_stylesheet(t: Tokens, scale: float = 1.0) -> str:
     hover, press, selected = ink(t, 0.06), ink(t, 0.10), ink(t, 0.08)
     focus = tokens.rgba(t.accent, 0.6)
     line, line_strong = t.line, t.line_strong
-    review_tint, success_tint, danger_tint = tint(t, t.review), tint(t, t.success), tint(t, t.danger)
+    success_tint, danger_tint = tint(t, t.success), tint(t, t.danger)
     return f"""
 QDialog {{ background: {t.bg}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
@@ -200,24 +198,8 @@ QLabel[role="step-state"] {{ color: {t.text_muted}; }}
 QLabel[role="step-state"][state="done"] {{ color: {t.success_text}; }}
 QLabel[role="step-state"][state="failed"] {{ color: {t.danger_text}; }}
 
-/* Status callouts: a tint, a word and (where the page adds one) an icon; no coloured edge. "info" is neutral:
-   there is no info colour. "pending" (amber) marks anything a reviewer still has to check. */
-QLabel[tone="info"] {{ background: {t.surface_2}; border: 1px solid {line}; border-radius: 6px; padding: 8px 10px; }}
-QLabel[tone="pending"] {{ background: {review_tint}; color: {t.review_text}; border: none; border-radius: 6px;
-    padding: 8px 10px; font-weight: 500; }}
-QLabel[tone="success"] {{ background: {success_tint}; color: {t.success_text}; border-radius: 6px; padding: 8px 10px; font-weight: 500; }}
-QLabel[tone="danger"] {{ background: {danger_tint}; color: {t.danger_text}; border-radius: 6px; padding: 8px 10px; font-weight: 500; }}
-
-/* Badges: words plus colour, never colour alone, and never an accent fill. */
-QLabel[badge] {{ border-radius: 10px; padding: 2px 8px; font-size: {px(T['label'].size)}; font-weight: 500;
-    border: 1px solid {line_strong}; background: transparent; color: {t.text_muted}; }}
-QLabel[badge="accent"] {{ color: {t.text}; }}
-QLabel[badge="pending"] {{ background: {review_tint}; color: {t.review_text}; border-color: {review_tint}; }}
-QLabel[badge="success"] {{ background: {success_tint}; color: {t.success_text}; border-color: {success_tint}; }}
-QLabel[badge="danger"] {{ background: {danger_tint}; color: {t.danger_text}; border-color: {danger_tint}; }}
-QLabel[badge="muted"] {{ color: {t.text_muted}; }}
-QLabel[badge="red"] {{ background: {tint(t, t.red)}; color: {t.red_text}; border-color: {tint(t, t.red)}; }}
-QLabel[badge="blue"] {{ background: {tint(t, t.blue)}; color: {t.blue_text}; border-color: {tint(t, t.blue)}; }}
+/* Status callouts, status pills and badges are components (control_vision/ui/components.py: Callout,
+   StatusPill), which paint from the palette themselves. */
 
 /* Cards, panels and group boxes: surface_1, a hairline, 12px radius, no shadow, no lift. */
 QFrame[card="true"] {{ background: {t.surface_1}; border: 1px solid {line}; border-radius: 12px; }}
@@ -315,9 +297,7 @@ def apply_theme(app: QApplication, mode: str = "system", text_size: str | None =
     ui_theme.set_text_scale(scale)
     # Each of these re-polishes every live widget, which is slow once a FluentWindow is open: skip the ones that
     # would change nothing (a second window, or a text-size change, keeps the style and often the sheet).
-    if app.property("control_vision_style") != "Fusion":
-        app.setStyle("Fusion")
-        app.setProperty("control_vision_style", "Fusion")
+    ui_theme.ensure_style(app)
     app.setFont(ui_theme.body(scale))
     app.setPalette(build_palette(palette))
     sheet = build_stylesheet(palette, scale)
@@ -330,30 +310,6 @@ def apply_theme(app: QApplication, mode: str = "system", text_size: str | None =
     app.setProperty("control_vision_motion", motion)
     app.setProperty("control_vision_reduce_motion", reduces_motion(motion))
     return palette
-
-
-def set_tone(widget: QWidget, tone: str | None) -> None:
-    """Give a label one of TONES (or none) and restyle it."""
-    if tone is not None and tone not in TONES:
-        raise ValueError(f"Unknown tone: {tone}")
-    if widget.property("tone") == tone:
-        return
-    widget.setProperty("tone", tone)
-    style = widget.style()
-    style.unpolish(widget)
-    style.polish(widget)
-    widget.update()
-
-
-def set_badge(label: QWidget, kind: str, text: str) -> None:
-    """Show a status badge: words plus a colour, never colour alone."""
-    if kind not in BADGES:
-        raise ValueError(f"Unknown badge: {kind}")
-    label.setText(text)
-    if label.property("badge") != kind:
-        label.setProperty("badge", kind)
-        label.style().unpolish(label)
-        label.style().polish(label)
 
 
 def set_state(widget: QWidget, state: str | None) -> None:

@@ -17,7 +17,8 @@ from PySide6.QtWidgets import (
     QFrame, QGridLayout, QHBoxLayout, QLabel, QPushButton, QSizePolicy, QVBoxLayout, QWidget,
 )
 
-from control_vision.app import theme
+from control_vision.ui import components
+from control_vision.ui.states import EmptyStateCard
 
 
 def card(interactive: bool = False) -> QFrame:
@@ -70,11 +71,18 @@ def section_label(text: str) -> QLabel:
     return label(text, role="label")
 
 
+# widgets.button's variants on the component buttons (docs/DESIGN.md "Buttons"). Status colour never fills a
+# control, so the old green "success" button is an outline, and "danger-outline" is the danger button.
+BUTTON_VARIANTS = {None: "outline", "outline": "outline", "primary": "primary", "plain": "plain", "danger": "danger",
+                   "danger-outline": "danger", "success": "outline", "link": "link"}
+
+
 def button(text: str, variant: str | None = None, tooltip: str | None = None,
-           on_click: Callable | None = None) -> QPushButton:
-    widget = QPushButton(text)
-    if variant:
-        widget.setProperty("variant", variant)
+           on_click: Callable | None = None, size: str = "md") -> QPushButton:
+    """A component button (``control_vision.ui.components``): outline unless ``variant`` says otherwise."""
+    if variant not in BUTTON_VARIANTS:
+        raise ValueError(f"Unknown button variant: {variant}")
+    widget = components.make_button(text, BUTTON_VARIANTS[variant], size=size)
     if tooltip:
         widget.setToolTip(tooltip)
     if on_click is not None:
@@ -82,26 +90,31 @@ def button(text: str, variant: str | None = None, tooltip: str | None = None,
     return widget
 
 
-def badge(kind: str, text: str) -> QLabel:
-    widget = QLabel()
-    widget.setAlignment(Qt.AlignmentFlag.AlignCenter)
-    theme.set_badge(widget, kind, text)
-    widget.setSizePolicy(QSizePolicy.Policy.Maximum, QSizePolicy.Policy.Fixed)
-    return widget
+def callout(text: str = "", tone: str | None = None, wrap: bool = True) -> components.Callout:
+    """A status line or message in a tone (``info``, ``pending``, ``success``, ``danger`` or None for plain text).
+
+    Change it later with ``callout.set_tone(tone)`` and ``callout.setText(text)``."""
+    return components.Callout(text, tone, wrap=wrap)
 
 
-PROJECT_STATUS_BADGES = {
-    "Not processed": ("muted", "○ Not processed"),
-    "Processing": ("accent", "◐ Processing"),
-    "Ready to review": ("pending", "⚑ Ready to review"),
-    "Reviewed": ("success", "✓ Reviewed"),
-    "Exported": ("success", "✓ Exported"),
+# Project statuses (library.ProjectSummary.status) as tokens.STATUS keys.
+PROJECT_STATUS = {
+    "Not processed": "queued",
+    "Processing": "running",
+    "Ready to review": "needs_review",
+    "Reviewed": "done",
+    "Exported": "done",
 }
 
 
-def status_badge(status: str) -> QLabel:
-    kind, text = PROJECT_STATUS_BADGES.get(status, ("muted", status))
-    return badge(kind, text)
+def badge(status: str, text: str | None = None) -> components.StatusPill:
+    """A status pill: a ``tokens.STATUS`` key and, optionally, the words to show instead of its own label."""
+    return components.StatusPill(status, text)
+
+
+def status_badge(status: str) -> components.StatusPill:
+    """The pill for a project status ("Ready to review" ...); an unknown status is shown as stored, neutral."""
+    return components.StatusPill(PROJECT_STATUS.get(status, "paused"), status)
 
 
 def disable_with_reason(widget: QWidget, enabled: bool, reason: str) -> None:
@@ -112,51 +125,30 @@ def disable_with_reason(widget: QWidget, enabled: bool, reason: str) -> None:
     widget.setToolTip(widget.property("enabled_tooltip") if enabled else reason)
 
 
-class StatCard(QFrame):
-    def __init__(self, title: str, value: str = "0", note: str = ""):
-        super().__init__()
-        self.setProperty("card", True)
-        layout = QVBoxLayout(self)
-        layout.setContentsMargins(16, 14, 16, 14)
-        layout.setSpacing(4)
-        layout.addWidget(section_label(title))
-        self.value = label(value, role="stat")
-        self.note = label(note, role="muted", wrap=True)
-        self.value.setAccessibleName(title)
-        layout.addWidget(self.value)
-        layout.addWidget(self.note)
+class StatCard(components.KpiTile):
+    """A KPI tile (docs/DESIGN.md "KPI tiles"): label, value, a faint hint. ``set(value, note)`` updates it."""
+
+    def __init__(self, title: str, value: str = "0", note: str = "", icon=None):
+        super().__init__(title, value, note, icon=icon)
 
     def set(self, value: str, note: str = "") -> None:
-        self.value.setText(value)
-        self.note.setText(note)
+        super().set(value, note)
 
 
-class EmptyState(QFrame):
-    """Centred message with one clear action, so no page or list is ever blank."""
+class EmptyState(QWidget):
+    """The empty-state card at the top of the area it stands in for, the rest of the area left empty below it
+    (never a full-page centred box). ``title``, ``text`` and ``action`` are the card's."""
 
     def __init__(self, title: str, text: str = "", action_text: str | None = None,
                  on_action: Callable | None = None, primary: bool = True):
         super().__init__()
-        self.setProperty("card", True)
         layout = QVBoxLayout(self)
-        layout.setContentsMargins(32, 32, 32, 32)
-        layout.setSpacing(10)
+        layout.setContentsMargins(0, 0, 0, 0)
+        layout.setSpacing(12)
+        self.card = EmptyStateCard(title, text, action_text, on_action, primary=primary)
+        layout.addWidget(self.card)
         layout.addStretch(1)
-        self.title = label(title, role="title")
-        self.title.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.text = label(text, role="muted", wrap=True)
-        self.text.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        layout.addWidget(self.title)
-        layout.addWidget(self.text)
-        self.action = None
-        if action_text:
-            self.action = button(action_text, "primary" if primary else None, on_click=on_action)
-            row = QHBoxLayout()
-            row.addStretch(1)
-            row.addWidget(self.action)
-            row.addStretch(1)
-            layout.addLayout(row)
-        layout.addStretch(1)
+        self.title, self.text, self.action = self.card.title, self.card.text, self.card.action
 
 
 class Thumbnail(QLabel):
@@ -214,9 +206,8 @@ class PlannedPage(QWidget):
         layout = QVBoxLayout(self)
         layout.setContentsMargins(0, 0, 0, 0)
         self.empty = EmptyState(title, purpose, action_text, on_action, primary=False)
-        self.status = label(status, tone="pending", wrap=True)
-        self.status.setAlignment(Qt.AlignmentFlag.AlignCenter)
-        self.empty.layout().insertWidget(3, self.status)
+        self.status = callout(status, "pending")
+        self.empty.card.body.addWidget(self.status)
         layout.addWidget(self.empty)
 
 

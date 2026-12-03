@@ -24,8 +24,8 @@ from PySide6.QtWidgets import (
     QGroupBox, QFrame, QGridLayout, QScrollArea, QSplitter,
 )
 from qfluentwidgets import (
-    BreadcrumbBar, FluentWindow, InfoBar, InfoBarPosition, NavigationItemPosition, ProgressBar, SearchLineEdit,
-    ToolTipFilter, ToolTipPosition, TransparentToolButton, setCustomStyleSheet,
+    FluentWindow, NavigationItemPosition, ProgressBar, SearchLineEdit,
+    ToolTipFilter, ToolTipPosition, setCustomStyleSheet,
 )
 from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 from PySide6.QtMultimediaWidgets import QVideoWidget
@@ -45,7 +45,10 @@ from control_vision.app import theme
 from control_vision.ui import theme as ui_theme
 from control_vision.ui import tokens
 from control_vision.ui.icons import VisionIcon
-from control_vision.ui.shell import NavHeader, NavItem, TitlePill, VisionTitleBar, count_badge, style_count_badge
+from control_vision.ui.components import Callout, Kbd, VisionIconButton, style_input, toast
+from control_vision.ui.shell import (NavHeader, NavItem, TitlePill, VisionBreadcrumbBar, VisionTitleBar, count_badge,
+                                     style_count_badge)
+from control_vision.ui.table import style_table
 from control_vision.app import library as project_library
 from control_vision.app import widgets
 from control_vision.app.pages.home import HomePage
@@ -446,6 +449,8 @@ def _card() -> QFrame:
 
 
 def _label(text: str, role: str | None = None, tone: str | None = None, wrap: bool = False) -> QLabel:
+    if tone:
+        return Callout(text, tone, wrap=wrap)
     label = QLabel(text)
     if role: label.setProperty("role", role)
     if tone: label.setProperty("tone", tone)
@@ -742,6 +747,9 @@ class MainWindow(FluentWindow):
         self.model_path_edit = QLineEdit(); self.reid_path_edit = QLineEdit(); self.ffmpeg_path_edit = QLineEdit()
         self.tracking_mode = QComboBox(); self.tracking_mode.addItem("YOLO11 local model (recommended with trained weights)", "yolo")
         self.tracking_mode.addItem("Seeded optical flow preview (no model; not accurate enough for scoring)", "seeded_optical_flow")
+        # The long second item sized the combo, and so the settings window, wider than the dialog: let it elide.
+        self.tracking_mode.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.tracking_mode.setMinimumContentsLength(24)
         self.model_browse_btn = QPushButton("Browse…"); self.reid_browse_btn = QPushButton("Browse…"); self.ffmpeg_browse_btn = QPushButton("Browse…")
         model_row = QHBoxLayout(); model_row.addWidget(self.model_path_edit); model_row.addWidget(self.model_browse_btn)
         reid_row = QHBoxLayout(); reid_row.addWidget(self.reid_path_edit); reid_row.addWidget(self.reid_browse_btn)
@@ -807,6 +815,8 @@ class MainWindow(FluentWindow):
             table.verticalHeader().setDefaultSectionSize(30)
         for table in (self.review_table, self.scoring_table):
             table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        for table in (self.cycles_table, self.stats_table, self.review_table, self.scoring_table):
+            style_table(table)
         for table, name in ((self.cycles_table, "Zone-trip cycles"), (self.stats_table, "Per-robot statistics"),
                             (self.review_table, "Review queue"), (self.scoring_table, "Scoring timeline")):
             table.setAccessibleName(name)
@@ -1021,7 +1031,7 @@ class MainWindow(FluentWindow):
 
     def _build_title_bar(self):
         bar = self.titleBar
-        self.breadcrumb = BreadcrumbBar(bar)
+        self.breadcrumb = VisionBreadcrumbBar(bar)
         self.breadcrumb.setObjectName("Breadcrumb")
         self.breadcrumb.setAccessibleName("Location")
         self.breadcrumb.currentItemChanged.connect(self._breadcrumb_clicked)
@@ -1042,13 +1052,16 @@ class MainWindow(FluentWindow):
         self.top_search.setAccessibleName("Search projects")
         self.top_search.setFixedWidth(240)
         self.top_search.setClearButtonEnabled(True)
-        self.top_search_hint = QLabel("Ctrl K", self.top_search)
+        # The search field per "Inputs" (style_input: surface_3, line_strong, the accent edge on focus and the
+        # keyboard focus ring), with the Ctrl K hint inside as a kbd.
+        style_input(self.top_search)
+        self.top_search_hint = Kbd("Ctrl K", self.top_search)
         self.top_search_hint.setObjectName("SearchHint")
         self.top_search.hBoxLayout.insertWidget(0, self.top_search_hint, 0, Qt.AlignmentFlag.AlignVCenter)
         self.top_search.textChanged.connect(lambda text: self.top_search_hint.setVisible(not text))
         self.top_search.returnPressed.connect(self._search_projects)
         self.top_search.searchSignal.connect(lambda *_: self._search_projects())
-        self.settings_btn = TransparentToolButton(VisionIcon.SETTINGS)
+        self.settings_btn = VisionIconButton(VisionIcon.SETTINGS)
         self.settings_btn.setToolTip("Settings (Ctrl+,)")
         self.settings_btn.setAccessibleName("Settings")
         self.settings_btn.clicked.connect(self.open_settings)
@@ -1072,17 +1085,6 @@ class MainWindow(FluentWindow):
         setCustomStyleSheet(self.navigationInterface.panel, panel_qss, panel_qss)
         self.titleBar.refresh()
         self.breadcrumb.setFont(ui_theme.body())
-        self.top_search_hint.setFont(ui_theme.code())
-        self.top_search_hint.setStyleSheet(f"color: {t.text_faint}; background: transparent; padding: 0 4px;")
-        # The search field per "Inputs": 32px, surface_3, 1px line_strong, 6px radius, 10px side padding, a 1px
-        # accent edge on focus. Its search button keeps Fluent's look, not the app's outlined QToolButton rule.
-        search_qss = (
-            f"LineEdit, LineEdit:hover, LineEdit:disabled {{ background-color: {t.surface_3}; color: {t.text};"
-            f" border: 1px solid {t.line_strong}; border-radius: 6px; padding: 0px 4px 0px 10px; min-height: 0px; }}\n"
-            f"LineEdit:focus {{ background-color: {t.surface_3}; border: 1px solid {t.accent}; }}\n"
-            f"QToolButton#lineEditButton {{ border: none; padding: 0px; min-height: 0px; }}")
-        setCustomStyleSheet(self.top_search, search_qss, search_qss)
-        self.top_search.setFixedHeight(tokens.SIZE["control"])
         for item in self.nav_items.values():
             item.setFont(ui_theme.body())
             item.update()
@@ -1111,10 +1113,7 @@ class MainWindow(FluentWindow):
                 self._toast.close()
             except RuntimeError:  # already closed and deleted
                 pass
-        make = {"success": InfoBar.success, "danger": InfoBar.error, "pending": InfoBar.warning}.get(tone, InfoBar.info)
-        self._toast = make(title="", content=text, orient=Qt.Orientation.Horizontal, isClosable=True,
-                           position=InfoBarPosition.BOTTOM_RIGHT, duration=-1 if tone == "danger" else 4000,
-                           parent=self)
+        self._toast = toast(self, text, tone)
 
     def focus_search(self):
         self.top_search.setFocus(Qt.FocusReason.ShortcutFocusReason)
@@ -1587,7 +1586,7 @@ class MainWindow(FluentWindow):
 
     def _show_status(self, text: str, tone: str = "info"):
         """Show an analysis message; every message sets its own tone so none inherits the last one."""
-        theme.set_tone(self.progress_label, tone)
+        self.progress_label.set_tone(tone)
         self.progress_label.setText(text)
 
     def _refresh_workflow(self):
@@ -1676,7 +1675,7 @@ class MainWindow(FluentWindow):
         playoff_layout.addLayout(ruling_row)
         layout.addWidget(self.playoff_panel)
 
-        self.ruling_status = QLabel("")
+        self.ruling_status = Callout("")
         self.ruling_status.setWordWrap(True)
         self.ruling_status.setAccessibleName("Match ruling status")
         layout.addWidget(self.ruling_status)
@@ -2586,24 +2585,24 @@ class MainWindow(FluentWindow):
     def update_score_comparison(self, *_):
         if not self.db or self.video_id is None:
             self.score_compare.setText("Video totals include confirmed events only.")
-            theme.set_tone(self.score_compare, "info")
-            self.ruling_status.setText(""); theme.set_tone(self.ruling_status, None); return
+            self.score_compare.set_tone("info")
+            self.ruling_status.setText(""); self.ruling_status.set_tone(None); return
         events = self.db.events_for_video(self.video_id)
         robots = [dict(row) for row in self.db.robots_for_video(self.video_id)]
         try:
             board = self.current_scoreboard(events, robots)
         except ValueError as exc:
             self.score_compare.setText(f"Score unavailable: {exc}")
-            theme.set_tone(self.score_compare, "danger")
-            self.ruling_status.setText(str(exc)); theme.set_tone(self.ruling_status, "danger"); return
+            self.score_compare.set_tone("danger")
+            self.ruling_status.setText(str(exc)); self.ruling_status.set_tone("danger"); return
         flagged_count = sum(event["status"] == "flagged" for event in events)
         self.ruling_status.setText(self._ruling_status_text(board, flagged_count, robots))
-        theme.set_tone(self.ruling_status, "pending" if board["pending_referee_ruling"] else None)
+        self.ruling_status.set_tone("pending" if board["pending_referee_ruling"] else None)
         has_tracks = self.db.connection.execute("SELECT 1 FROM tracks WHERE robot_id IN (SELECT id FROM robots WHERE video_id=?) LIMIT 1", (self.video_id,)).fetchone()
         if not events and not has_tracks:
             self.score_compare.setText("No analysis has run for this video yet.")
-            theme.set_tone(self.score_compare, "info"); return
-        theme.set_tone(self.score_compare, "pending" if flagged_count else "info")
+            self.score_compare.set_tone("info"); return
+        self.score_compare.set_tone("pending" if flagged_count else "info")
         totals = board["alliance_points"]
         playoff = board["match_type"] == "playoff"
         dq_ids = board["ruling"]["qualification_disqualified_robot_ids"]
@@ -2672,17 +2671,17 @@ class MainWindow(FluentWindow):
         self._ocr_thread.start()
 
     def show_ocr_progress(self, percent: float, detail: str):
-        theme.set_tone(self.scoreboard_ocr_status, "info")
+        self.scoreboard_ocr_status.set_tone("info")
         self.scoreboard_ocr_status.setText(f"Reading scoreboard frames — {percent:.0f}% — {detail}")
 
     def show_scoreboard_ocr(self, result: dict | None):
         if not result:
-            theme.set_tone(self.scoreboard_ocr_status, "info")
+            self.scoreboard_ocr_status.set_tone("info")
             self.scoreboard_ocr_status.setText("Seek to the final results screen, then draw tight red and blue score ROIs in Analysis. OCR proposes a multi-frame reading for your review.")
             self.use_ocr_btn.setEnabled(False)
             return
         # An OCR reading is a proposal: it keeps the pending tone for the reviewer to check.
-        theme.set_tone(self.scoreboard_ocr_status, "pending")
+        self.scoreboard_ocr_status.set_tone("pending")
         red, blue = result.get("red", {}), result.get("blue", {})
         total_frames = result.get("frames_sampled", 0)
         def describe(alliance, value):
@@ -2709,7 +2708,7 @@ class MainWindow(FluentWindow):
 
     def scoreboard_ocr_failed(self, message: str):
         self.read_scoreboard_btn.setEnabled(True)
-        theme.set_tone(self.scoreboard_ocr_status, "danger")
+        self.scoreboard_ocr_status.set_tone("danger")
         self.scoreboard_ocr_status.setText(f"Scoreboard OCR did not finish: {message}")
         self._ocr_active = False
 
@@ -2733,7 +2732,7 @@ class MainWindow(FluentWindow):
         self._live_thread.start()
 
     def show_live_score_progress(self, percent: float, detail: str):
-        theme.set_tone(self.live_score_status, "info")
+        self.live_score_status.set_tone("info")
         self.live_score_status.setText(f"Reading the live score overlay — {percent:.0f}% — {detail}")
 
     def live_score_done(self, result: dict):
@@ -2742,7 +2741,7 @@ class MainWindow(FluentWindow):
         # Switching videos is blocked while reading, but never write one
         # video's events into another.
         if not self.db or self.video_id is None or self.video_id != self._live_video_id:
-            theme.set_tone(self.live_score_status, "danger")
+            self.live_score_status.set_tone("danger")
             self.live_score_status.setText("The live score overlay was read for a video that is no longer loaded, "
                                            "so nothing was added to Review. Read it again for this video.")
             return
@@ -2764,13 +2763,13 @@ class MainWindow(FluentWindow):
             message += (f" The read stopped early ({result.get('stopped_early')}), so events after "
                         f"{result.get('read_until_s', 0):.0f} s are missing.")
             tone = "danger"
-        theme.set_tone(self.live_score_status, tone)
+        self.live_score_status.set_tone(tone)
         self.live_score_status.setText(message)
 
     def live_score_failed(self, message: str):
         self._live_active = False
         self.read_live_score_btn.setEnabled(True)
-        theme.set_tone(self.live_score_status, "danger")
+        self.live_score_status.set_tone("danger")
         self.live_score_status.setText(f"Reading the live score overlay did not finish: {message}")
 
     def apply_scoreboard_ocr(self):

@@ -14,6 +14,9 @@ description: Build Control Vision UI with PySide6-Fluent-Widgets, not hand-rolle
 - Never write a custom dialog with QDialog + QSS.
 - If a component exists in the library, use it.
 - Only build custom widgets for Vision-specific things, see Rule 3.
+- Vision's components (buttons, chips, status pills, cards, KPI tiles, callouts, tables, empty states) are in
+  `control_vision/ui/components.py`, `ui/table.py` and `ui/states.py`; `python -m control_vision --gallery` shows
+  them all in Dark, Dim and Light. Use them before reaching for anything else.
 
 ## Rule 2 — One shell, one theme
 

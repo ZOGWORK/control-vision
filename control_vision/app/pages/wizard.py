@@ -250,7 +250,7 @@ class NewProjectWizard(QWidget):
         footer.addWidget(self.create_btn)
         main.addLayout(footer)
         layout.addLayout(main, 1)
-        self.error = widgets.label("", tone="danger", wrap=True)
+        self.error = widgets.callout("", "danger")
         self.error.hide()
         main.insertWidget(1, self.error)
         self.reset()
@@ -319,7 +319,7 @@ class NewProjectWizard(QWidget):
         link_row.addWidget(self.youtube, 1)
         link_row.addWidget(widgets.button("Check link", on_click=self._check_link))
         layout.addLayout(link_row)
-        self.youtube_status = widgets.label("", wrap=True)
+        self.youtube_status = widgets.callout("")
         self.youtube_status.hide()
         layout.addWidget(self.youtube_status)
         return page
@@ -331,7 +331,7 @@ class NewProjectWizard(QWidget):
         layout.addWidget(widgets.label("Choose the detector model for this project", role="section"))
         layout.addWidget(widgets.label("The choice is stored in the project, so changing the active model later "
                                        "does not rewrite this project's history.", role="muted", wrap=True))
-        self.recommendation = widgets.label("", tone="info", wrap=True)
+        self.recommendation = widgets.callout("", "info")
         layout.addWidget(self.recommendation)
         self.model_list = QListWidget()
         self.model_list.setAccessibleName("Model versions")
@@ -522,10 +522,10 @@ class NewProjectWizard(QWidget):
         link = self.youtube.text().strip()
         self.youtube_status.show()
         if not YOUTUBE.match(link):
-            theme.set_tone(self.youtube_status, "danger")
+            self.youtube_status.set_tone("danger")
             self.youtube_status.setText("✕ That link did not load, check it and try again")
             return
-        theme.set_tone(self.youtube_status, "pending")
+        self.youtube_status.set_tone("pending")
         self.youtube_status.setText(f"⚠ {link}\nDownloading from YouTube is not available in this build, and nothing "
                                     "is downloaded without your OK. Save the video as an MP4, then add the file.")
 
