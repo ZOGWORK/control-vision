@@ -133,6 +133,10 @@ class Prefetch:
         except BaseException as exc:  # handed to the consumer, raised there
             self._put((False, exc))
             return
+        finally:
+            close = getattr(source, "close", None)
+            if close is not None:
+                close()   # stopped early: a generator's own clean-up runs now (an FFmpeg decoder ends)
         self._put((True, self._END))
 
     def __iter__(self):
@@ -218,6 +222,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     `predict`); when None they are loaded from the paths in `options`. `ocr` is an overlay reader (tests pass a
     stub); `progress(stage, fraction, detail)` is called as work goes on, and `cancelled()` returning True stops the
     run with InterruptedError. Returns the result dict (see `save_result`)."""
+    from .decode import iter_frames_ffmpeg, pipe_decoder
     from .detect import detect_batch, iter_frames
     from .engine import MatchAnalyzer
     from .hive import cells_in_frame
@@ -283,6 +288,18 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         """iter_frames; a file damaged or cut off part-way keeps the analysis of what decoded, and says where."""
         last_t = None
         try:
+            ffmpeg = pipe_decoder(video)
+            if ffmpeg:  # AV1: FFmpeg decodes it several times faster than OpenCV
+                try:
+                    for item in iter_frames_ffmpeg(video, ffmpeg, fps, (w, h), info["frames"], stride, start, end):
+                        last_t = item[1]
+                        yield item
+                except OSError:
+                    if last_t is not None:
+                        raise   # part-way: damaged, handled below like OpenCV's report
+                    # FFmpeg could not start or gave nothing: OpenCV, as before
+                else:
+                    return
             for item in iter_frames(video, stride, start, end):
                 last_t = item[1]
                 yield item

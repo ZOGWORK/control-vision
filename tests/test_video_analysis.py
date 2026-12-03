@@ -599,5 +599,71 @@ class WindowFlowTests(TempDir):
         self.assertFalse(window.analyze_page.need_model.isHidden())  # no model: the one row asks for it
 
 
+def _ffmpeg():
+    from control_vision.analytics.decode import find_ffmpeg
+    return find_ffmpeg()
+
+
+@unittest.skipUnless(_ffmpeg(), "needs FFmpeg (imageio-ffmpeg)")
+class FFmpegDecodeTests(TempDir):
+    """AV1 is decoded through FFmpeg (analytics/decode.py): the same frames, times and pixels as OpenCV's."""
+
+    def frames_both(self, video, stride=1, start=0.0, end=None):
+        from control_vision.analytics.decode import iter_frames_ffmpeg
+        from control_vision.analytics.detect import iter_frames
+        from control_vision.analytics.run import probe
+        info = probe(video)
+        piped = list(iter_frames_ffmpeg(video, _ffmpeg(), info["fps"], (info["width"], info["height"]),
+                                        info["frames"], stride, start, end))
+        return piped, list(iter_frames(video, stride, start, end))
+
+    def test_same_frames_as_opencv(self):
+        import numpy as np
+        for stride, start, end in ((1, 0.0, None), (2, 0.0, None), (2, 0.5, 1.5), (3, 0.4, None)):
+            piped, cv = self.frames_both(self.video, stride, start, end)
+            self.assertEqual([(i, round(t, 4)) for i, t, _ in piped], [(i, round(t, 4)) for i, t, _ in cv],
+                             (stride, start, end))
+            for k, (_, _, a) in enumerate(piped):
+                # the same picture (the frame number drawn in it): nearest to OpenCV's frame k, and close in colour
+                # (this MPEG-4 test clip converts a level or two apart; AV1 match streams match exactly)
+                d = [float(np.abs(a.astype(int) - b.astype(int)).mean()) for _, _, b in cv]
+                self.assertEqual(int(np.argmin(d)), k)
+                self.assertLess(d[k], 3.0)
+                self.assertTrue(a.flags.writeable)
+
+    def test_a_file_cut_short_says_where_decoding_stopped(self):
+        from control_vision.analytics.decode import iter_frames_ffmpeg
+        from control_vision.analytics.run import probe
+        info = probe(self.video)
+        with self.assertRaisesRegex(OSError, "decoding stopped at frame"):   # told the file is 3x as long
+            list(iter_frames_ffmpeg(self.video, _ffmpeg(), info["fps"], (info["width"], info["height"]),
+                                    3 * info["frames"]))
+
+    def test_the_analysis_falls_back_to_opencv_without_a_working_ffmpeg(self):
+        from unittest import mock
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        with mock.patch("control_vision.analytics.decode.pipe_decoder", return_value=str(self.folder / "nope.exe")):
+            result = analyze_video(self.video, AnalysisOptions(), detector=StubDetector())
+        self.assertEqual(result["frames_analysed"], FRAMES)
+        self.assertEqual(len(result["shots"]), 1)
+
+    def test_the_analysis_through_ffmpeg_finds_the_same_shot(self):
+        from unittest import mock
+        from control_vision.analytics.run import AnalysisOptions, analyze_video
+        with mock.patch("control_vision.analytics.decode.pipe_decoder", return_value=_ffmpeg()):
+            piped = analyze_video(self.video, AnalysisOptions(), detector=StubDetector())
+        plain = analyze_video(self.video, AnalysisOptions(), detector=StubDetector())
+        self.assertEqual(piped["frames_analysed"], plain["frames_analysed"])
+        self.assertEqual([s["path"] for s in piped["shots"]], [s["path"] for s in plain["shots"]])
+
+    def test_only_av1_goes_through_ffmpeg(self):
+        from unittest import mock
+        from control_vision.analytics.decode import DECODER_ENV, pipe_decoder
+        self.assertIsNone(pipe_decoder(self.video))   # the test clip is MPEG-4: OpenCV
+        self.assertIsNone(pipe_decoder("0"))          # a camera
+        with mock.patch.dict(os.environ, {DECODER_ENV: "opencv"}):
+            self.assertIsNone(pipe_decoder(self.video))
+
+
 if __name__ == "__main__":
     unittest.main()
