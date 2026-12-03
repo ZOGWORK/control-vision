@@ -1,0 +1,127 @@
+# USMIBEQ_Q23: A = red 15397 (silver frame, red top bar + black side panel, red plate; side view shows red diagonal panel, green + yellow gear wheels; parks near red corner at end)
+# B = red 18975 (green spiky intake, white top piece, red plate)   C = blue 10104 (black panel with gmb/BIOBUZZ/THAT ONE TEAM stickers, two green flywheels + googly eyes; back view = two black flywheels on silver frame, purple light)   D = blue 17283 (clear polycarb dome, googly eyes, red spiky wheel, blue plate)
+cast A=red B=red C=blue D=blue
+0 A C C B D
+2 A C B D
+4 A C B D
+6 A C B D
+8 A C B D
+10 A C B D
+12 A C B D
+14 A C B D
+16 A C B D
+18 A C B D
+20 A C B D
+22 A C B D
+24 A C B D
+26 A C B D
+28 A C B D
+30 A C B D
+32 A B C D
+34 A B C D
+36 A B C D
+38 A B C D
+40 A B C D
+42 A B C D
+44 A B C D
+46 A B C D
+48 A B D
+50 A B D
+52 A B C D
+54 A B C D
+56 A B D
+58 A B D C
+60 A B C
+62 A B C
+64 A B C
+66 A B C
+68 A B C
+70 A B D
+72 A B C D
+74 A B C D
+76 A B D C
+78 A B C D
+80 A B C D
+82 A B C D
+84 A B D C
+86 B D
+88 ? D C
+90 D
+92 B C D
+94 C D
+96 D
+98 ? C D
+100 B D
+102 A B C D
+104 A B D C
+106 ? D C
+108 A D C
+110 ? D C
+112 B A D C
+114 A D C
+116 A D C
+118 A D C
+120 A B C D D
+122 A D
+124 B A D
+126 B A C D
+128 B A D C
+130 B D A C
+132 C
+134 A D C
+136 A C
+138 B A D C
+140 B A C D
+142 B A C
+144 B D A
+146 B D C A
+148 B C A
+150 B D ?
+152 D ?
+154 B D A C
+156 D A C
+158 B D A C
+160 B A D C
+162 B D C
+164 D A A C
+166 A D C
+168 A C D D
+170 B A ?
+172 B A C D
+174 B A C D
+176 A B C D
+178 A A A C D
+180 A A A C D
+182 A B C D
+184 A A A B C
+186 A A ? A C
+188 A A A C
+190 A A ? A C
+192 A A ? A C
+194 A A ? A C
+196 A A ? A C
+198 A A ? A C
+200 A A ? A C
+202 A A ? A C
+204 A A ? A C
+206 A A A C
+208 A A ? A C
+210 A A C
+212 A A C
+214 A A ? A C
+216 A A A C
+218 A ? A C
+220 A ? A C
+222 A A
+224 A A
+226 A ? A
+228 A C
+230 A C
+232 A
+234 A C
+236 A A
+238 A ? A C
+240 A A C
+242 A ? A C
+244 A A
+246 A A ? A C
