@@ -17,7 +17,8 @@ import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication, QWidget
-from qfluentwidgets import Theme, qconfig, setTheme, setThemeColor
+from qfluentwidgets import Theme, qconfig, setFontFamilies, setTheme, setThemeColor
+from qfluentwidgets.common.style_sheet import updateStyleSheet
 
 from control_vision.ui import tokens
 
@@ -81,6 +82,7 @@ _set_aliases(tokens.DARK)
 # ---- Fonts and type roles ----------------------------------------------------------------------------------------
 _registered: list[str] | None = None
 _text_scale = 1.0
+_ui_family = tokens.FONT_UI
 
 
 def register_fonts() -> list[str]:
@@ -111,15 +113,54 @@ def text_scale() -> float:
     return _text_scale
 
 
+def set_body_px(px: int) -> None:
+    """The body size the user picked (Settings > Appearance > Text size); every role scales from it."""
+    set_text_scale(int(px) / tokens.BODY_PX)
+
+
+def body_px() -> int:
+    return round(tokens.BODY_PX * _text_scale)
+
+
+def set_ui_family(family: str | None) -> None:
+    """The family for every Inter role (body, labels, titles). Space Grotesk and JetBrains Mono roles keep theirs."""
+    global _ui_family
+    _ui_family = family or tokens.FONT_UI
+
+
+def ui_family() -> str:
+    return _ui_family
+
+
+def ui_families() -> list[str]:
+    """The UI family with its fallbacks: what Qt and qfluentwidgets are told to use for body text."""
+    return [_ui_family, *(f for f in (tokens.FONT_UI, *tokens.FONT_FALLBACK) if f != _ui_family)]
+
+
+def apply_font_families() -> bool:
+    """Point qfluentwidgets at the UI family (it defaults to Segoe UI), without saving its config file.
+
+    Every Fluent widget takes its family from ``qconfig.fontFamilies`` through its style sheet, so this must run
+    before the first Fluent widget is built. Changing it later restyles only the Fluent widgets on screen; the rest
+    are marked and restyled when they are next shown (``updateStyleSheet(lazy=True)``). Returns whether it changed."""
+    families = ui_families()
+    if qconfig.get(qconfig.fontFamilies) == families:
+        return False
+    setFontFamilies(families, save=False)
+    updateStyleSheet(lazy=True)
+    return True
+
+
 def font(role: str, scale: float | None = None) -> QFont:
     """A ``QFont`` for a type role in ``tokens.TYPE`` (``body``, ``label``, ``kpi``...), at the user's text size.
 
-    Families fall back to Segoe UI / SF Pro when the bundled ones are missing. Numeric roles turn on tabular
+    Inter roles use the user's UI family (Inter by default). Families fall back to Segoe UI / SF Pro when the
+    bundled ones are missing. Numeric roles turn on tabular
     figures, so a value that updates never makes its column jitter."""
     spec = tokens.TYPE[role]
     scale = _text_scale if scale is None else scale
     result = QFont()
-    result.setFamilies([spec.family, *tokens.FONT_FALLBACK])
+    result.setFamilies(ui_families() if spec.family == tokens.FONT_UI else [spec.family, *tokens.FONT_FALLBACK])
     result.setPixelSize(max(1, round(spec.size * scale)))
     result.setWeight(QFont.Weight(spec.weight))
     if spec.tracking:
@@ -224,7 +265,8 @@ def dark_palette() -> tokens.Palette:
 
 
 def on_restyle(callback) -> None:
-    """Call ``callback()`` when component style sheets must be rebuilt: the palette or the text size changed.
+    """Call ``callback()`` when component style sheets must be rebuilt: the palette, the text size or the UI family
+    changed.
 
     Applying the same theme at the same size again calls nothing, so a theme apply never re-polishes widgets for
     no change; and the callback restyles only the Vision components (``components.refresh_styles``), not every
@@ -243,7 +285,8 @@ def apply(palette: tokens.Palette | None = None) -> None:
     _set_aliases(palette)
     if palette.name != "light":
         _dark = palette
-    key = (palette.name, _dark.name, _text_scale)
+    apply_font_families()
+    key = (palette.name, _dark.name, _text_scale, _ui_family)
     if key != _restyle_key:
         _restyle_key = key
         for callback in list(_restyle_listeners):

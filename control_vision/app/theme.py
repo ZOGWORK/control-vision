@@ -13,6 +13,7 @@ decides how things look.
 """
 from __future__ import annotations
 
+import os
 import sys
 
 from PySide6.QtCore import QSettings, Qt
@@ -33,8 +34,13 @@ DEFAULT_MOTION = "system"
 SETTINGS_ORG = "ZOGWORK"
 SETTINGS_APP = "Control Vision"
 SETTINGS_KEY = "appearance/theme"
-TEXT_SIZE_KEY = "appearance/text_size"
+TEXT_SIZE_KEY = "appearance/text_size"        # the old S / M / L / XL preset, read once to seed BODY_PX_KEY
+BODY_PX_KEY = "appearance/body_px"
+FONT_FAMILY_KEY = "appearance/font_family"
 MOTION_KEY = "appearance/motion"
+DEFAULT_FONT_FAMILY = tokens.FONT_UI
+DEFAULT_BODY_PX = tokens.BODY_PX
+BODY_PX_RANGE = tokens.BODY_PX_RANGE
 
 DARK = tokens.DARK
 DIM = tokens.DIM
@@ -58,15 +64,27 @@ def resolve_tokens(mode: str, app: QApplication | None = None) -> Tokens:
     return DARK if system_prefers_dark(app) else LIGHT
 
 
+SETTINGS_FILE_ENV = "CONTROL_VISION_SETTINGS"
+
+
+def settings() -> QSettings:
+    """This computer's app settings (the registry on Windows). ``CONTROL_VISION_SETTINGS`` points them at an INI
+    file instead, so tests and screenshots never touch the real ones."""
+    path = os.environ.get(SETTINGS_FILE_ENV)
+    if path:
+        return QSettings(path, QSettings.Format.IniFormat)
+    return QSettings(SETTINGS_ORG, SETTINGS_APP)
+
+
 def _saved(key: str, default: str, allowed: tuple[str, ...]) -> str:
-    value = QSettings(SETTINGS_ORG, SETTINGS_APP).value(key, default)
+    value = settings().value(key, default)
     return value if value in allowed else default
 
 
 def _save(key: str, value: str, allowed: tuple[str, ...], what: str) -> None:
     if value not in allowed:
         raise ValueError(f"Unknown {what}: {value}")
-    QSettings(SETTINGS_ORG, SETTINGS_APP).setValue(key, value)
+    settings().setValue(key, value)
 
 
 def saved_mode() -> str:
@@ -83,6 +101,38 @@ def saved_text_size() -> str:
 
 def save_text_size(size: str) -> None:
     _save(TEXT_SIZE_KEY, size, TEXT_SIZES, "text size")
+
+
+def saved_body_px() -> int:
+    """The body size in px saved for this computer; before the picker existed, the old preset's size."""
+    store = settings()
+    value = store.value(BODY_PX_KEY, None)
+    if value is None:
+        return tokens.TEXT_SIZE_PX.get(store.value(TEXT_SIZE_KEY, DEFAULT_TEXT_SIZE), DEFAULT_BODY_PX)
+    try:
+        px = int(value)
+    except (TypeError, ValueError):
+        return DEFAULT_BODY_PX
+    return px if BODY_PX_RANGE[0] <= px <= BODY_PX_RANGE[1] else DEFAULT_BODY_PX
+
+
+def save_body_px(px: int) -> None:
+    if not (isinstance(px, int) and BODY_PX_RANGE[0] <= px <= BODY_PX_RANGE[1]):
+        raise ValueError(f"Unknown text size: {px}")
+    settings().setValue(BODY_PX_KEY, px)
+
+
+def saved_font_family() -> str:
+    """The UI font saved for this computer (default Inter, Control Scout's). A family no longer installed falls back
+    to Inter when it is applied (Qt substitutes, and the picker shows Inter)."""
+    value = settings().value(FONT_FAMILY_KEY, DEFAULT_FONT_FAMILY)
+    return value if isinstance(value, str) and value.strip() else DEFAULT_FONT_FAMILY
+
+
+def save_font_family(family: str) -> None:
+    if not isinstance(family, str) or not family.strip():
+        raise ValueError(f"Unknown font: {family!r}")
+    settings().setValue(FONT_FAMILY_KEY, family)
 
 
 def saved_motion() -> str:
@@ -164,6 +214,8 @@ QScrollBar::add-line, QScrollBar::sub-line {{ width: 0; height: 0; }}
 QScrollBar::add-page, QScrollBar::sub-page {{ background: transparent; }}
 QWidget {{ color: {t.text}; }}
 QWidget#Page, QScrollArea#PageScroll, QScrollArea#PageScroll > QWidget > QWidget {{ background: {t.bg}; }}
+/* A page showing the wash (ui/wash.py, ui/page.py) paints no background of its own over it. */
+QWidget#Page[washed="true"] {{ background: transparent; }}
 QToolTip {{ background: {t.surface_2}; color: {t.text}; border: 1px solid {line_strong}; border-radius: 6px;
     padding: 4px 8px; font-size: {px(T['small'].size)}; }}
 
@@ -254,6 +306,8 @@ QLineEdit[focusVisible="true"], QPlainTextEdit[focusVisible="true"], QTextEdit[f
 QDateEdit[focusVisible="true"] {{ border: 2px solid {focus}; padding: 4px 9px; }}
 QLineEdit:disabled, QPlainTextEdit:disabled {{ color: {t.text_faint}; background: {t.surface_1}; }}
 QComboBox, QSpinBox, QDoubleSpinBox {{ min-height: 24px; }}
+QDateEdit::drop-down {{ subcontrol-origin: padding; subcontrol-position: center right; width: 22px; border: none;
+    background: transparent; }}
 QComboBox QAbstractItemView {{ background: {t.surface_2}; border: 1px solid {line_strong}; selection-background-color: {selected};
     selection-color: {t.text}; outline: none; }}
 
@@ -282,18 +336,32 @@ QSplitter::handle {{ background: transparent; }}
 """
 
 
-def apply_theme(app: QApplication, mode: str = "system", text_size: str | None = None,
-                motion: str | None = None) -> Tokens:
-    """Style the whole application for ``mode`` at ``text_size`` and return the palette used.
+def body_px_for(text_size) -> int:
+    """A body size in px for ``text_size``: a px value in range, an old preset key ("s"... "xl"), or the saved one."""
+    if isinstance(text_size, int) and not isinstance(text_size, bool) and BODY_PX_RANGE[0] <= text_size <= BODY_PX_RANGE[1]:
+        return text_size
+    if text_size in TEXT_SIZES:
+        return round(tokens.BODY_PX * tokens.TEXT_SIZES[text_size])
+    return saved_body_px()
+
+
+def apply_theme(app: QApplication, mode: str = "system", text_size: str | int | None = None,
+                motion: str | None = None, font_family: str | None = None) -> Tokens:
+    """Style the whole application for ``mode`` at ``text_size`` in ``font_family`` and return the palette used.
 
     Registers the bundled fonts, sets the body font, the Qt palette (``Window`` is ``bg``) and the generated
-    stylesheet, points qfluentwidgets at the same palette and installs the keyboard-only focus filter. ``text_size``
-    and ``motion`` default to the saved settings."""
+    stylesheet, points qfluentwidgets at the same palette and font family, and installs the keyboard-only focus
+    filter. ``text_size`` is the body size in px (11-18) or an old preset key; it, ``motion`` and ``font_family``
+    default to the saved settings."""
     palette = resolve_tokens(mode, app)
-    text_size = text_size if text_size in TEXT_SIZES else saved_text_size()
+    px = body_px_for(text_size)
+    text_size = text_size if text_size in TEXT_SIZES else px
     motion = motion if motion in MOTION_MODES else saved_motion()
-    scale = tokens.TEXT_SIZES[text_size]
+    font_family = font_family or saved_font_family()
+    # An old preset keeps its exact scale (XL is 1.2, not 16 / 13); a px size scales every role by px / 13.
+    scale = tokens.TEXT_SIZES[text_size] if text_size in TEXT_SIZES else px / tokens.BODY_PX
     ui_theme.register_fonts()
+    ui_theme.set_ui_family(font_family)
     ui_theme.set_text_scale(scale)
     # Each of these re-polishes every live widget, which is slow once a FluentWindow is open: skip the ones that
     # would change nothing (a second window, or a text-size change, keeps the style and often the sheet).
@@ -307,9 +375,21 @@ def apply_theme(app: QApplication, mode: str = "system", text_size: str | None =
     ui_theme.install_focus_filter(app)
     app.setProperty("control_vision_theme", palette.name)
     app.setProperty("control_vision_text_size", text_size)
+    app.setProperty("control_vision_body_px", px)
+    app.setProperty("control_vision_font_family", font_family)
     app.setProperty("control_vision_motion", motion)
     app.setProperty("control_vision_reduce_motion", reduces_motion(motion))
     return palette
+
+
+def set_flag(widget: QWidget, name: str, value: bool) -> None:
+    """Set a boolean style property and re-polish only ``widget`` when it changes."""
+    if bool(widget.property(name)) == bool(value):
+        return
+    widget.setProperty(name, bool(value))
+    widget.style().unpolish(widget)
+    widget.style().polish(widget)
+    widget.update()
 
 
 def set_state(widget: QWidget, state: str | None) -> None:
