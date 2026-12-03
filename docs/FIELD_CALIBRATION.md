@@ -21,7 +21,7 @@ does on venues it has never seen.
 5. Corners marked or adjusted by hand are never replaced by the model.
 
 Without the model file the app behaves as before (the optional "Mark the corners" prompt), and Field map offers a
-one-click download once the model is published (`config/model_download.json`, `field_model`: URL, size and sha256,
+one-click download of the published model (`config/model_download.json`, `field_model`: URL, size and sha256,
 checked after download, the same pattern as the detection models).
 
 The model is found in this order: `CONTROL_VISION_FIELD_MODEL`, a `*field*.pt` in the models folder
@@ -182,10 +182,11 @@ App screenshots with the shipped model on real frames from four test venues (NLR
   trained on all 36 venues (train + val + test, 110 epochs) after the held-out evaluation above was done with
   `runs/pose-s-640-v2`.
 - Size 19,763,464 bytes, sha256 `216d202350e286951b4802d2973a57e08cd1daf325cab0c4941438de6276adc3`.
-- `config/model_download.json` has a `field_model` entry with that size and sha256 and an empty `url`. Download is
-  offered only once the file is attached to a release and the URL filled in. Until then the app finds the model at
-  `CONTROL_VISION_FIELD_MODEL`, in the models folder, or in a `detector-v4/field/release/` checkout next to the repo;
-  without one the Field map works as before (four clicks).
+- Published as an asset of the v0.5.0 release:
+  https://github.com/ZOGWORK/control-vision/releases/download/v0.5.0/control-vision-field-v1.pt.
+  `config/model_download.json` has its URL, size and sha256; Field map offers it as a one-time download when no model
+  is found at `CONTROL_VISION_FIELD_MODEL`, in the models folder, or in a `detector-v4/field/release/` checkout next to
+  the repo. Before it is downloaded, the Field map works as before (four clicks).
 
 ## Reproduce
 
