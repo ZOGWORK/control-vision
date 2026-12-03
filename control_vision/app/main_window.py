@@ -512,6 +512,10 @@ class MainWindow(FluentWindow):
         # fit (test_minimum_window_width_fits_every_panel); below 1100 the sidebar goes compact.
         self.setMinimumSize(*MINIMUM_WINDOW)
         self.db: ProjectDatabase | None = None
+        self._field_model = None            # analytics.field_model.FieldModel, found lazily (tests set a stub)
+        self._auto_states: dict[int, str] = {}   # video id -> "running" | "found" | "unsure", this session
+        self._auto_threads: dict = {}
+        self._auto_calibration_inline = False    # tests: run the field model on the calling thread
         self.project_id = None
         self.video_id = None
         self.video_path: Path | None = None
@@ -968,6 +972,7 @@ class MainWindow(FluentWindow):
         self.results_page.export_scout.connect(self.export_json)
         self.field_map_page.open_queue.connect(lambda: self._go_to_tab(ANALYZE_TAB))
         self.field_map_page.corners_saved.connect(self._field_corners_saved)
+        self.field_map_page.download_field_model.connect(self.start_field_model_download)
         self.analyze_page.choose_video.connect(self.choose_analysis_video)
         self.analyze_page.file_dropped.connect(self.analyse_file)
         self.analyze_page.model_ready.connect(self._model_ready)
@@ -2077,7 +2082,12 @@ class MainWindow(FluentWindow):
     def _refresh_field_map_page(self):
         result = self.shown_analysis()
         self.field_map_page.frame_for_calibration = self._shots_frame
-        self.field_map_page.set_calibration(self.corners if len(self.corners or []) == 4 else None)
+        has_corners = len(self.corners or []) == 4
+        source = (self.db.calibration_source(self.video_id) if has_corners and self.db is not None
+                  and self.video_id is not None else None)
+        self.field_map_page.download_offer = self._field_model_download_offer()
+        self.field_map_page.set_auto_state(self._auto_states.get(self.video_id))
+        self.field_map_page.set_calibration(self.corners if has_corners else None, source)
         self.field_map_page.set_shots(result, self._shots_frame() if result else None)
         if self.video_path is None or not self.db:
             self.field_map_page.set_match(None, {}, {}, {}, {}, 0.0)
@@ -2090,9 +2100,137 @@ class MainWindow(FluentWindow):
         if not self.db or self.video_id is None:
             return
         self.corners = [[round(float(x), 2), round(float(y), 2)] for x, y in corners]
-        self.db.save_calibration(self.video_id, self.corners, self.zones)
-        self.notify("Field corners saved. The shots are on the field now.", "success")
+        adjusted = self.field_map_page.last_save_mode == "adjust"
+        self.db.save_calibration(self.video_id, self.corners, self.zones,
+                                 source={"source": "adjusted"} if adjusted else None)
+        self.notify("Field corners adjusted." if adjusted else "Field corners saved. The shots are on the field now.",
+                    "success")
         self._refresh_workflow()
+        self._refresh_field_map_page()
+
+    # ----- The field, found automatically (docs/FIELD_CALIBRATION.md) -----
+
+    def field_model(self):
+        """The field model (``analytics.field_model.FieldModel``) or None when its weights are not on this computer.
+        Tests set ``_field_model`` to a stub."""
+        if self._field_model is None:
+            from control_vision.analytics.field_model import FieldModel
+            from control_vision.app.model_finder import find_field_model
+            path = find_field_model()
+            if path:
+                self._field_model = FieldModel(path)
+        return self._field_model
+
+    def _field_model_download_offer(self) -> str | None:
+        """"Download the field finder (19 MB)" while the field model is missing and published, else None."""
+        from control_vision.app import model_finder
+        model = self.field_model()
+        if model is not None and model.available:
+            return None
+        entry = model_finder.field_model_download()
+        if not entry:
+            return None
+        size = int(entry.get("size") or 0)
+        return f"Download the field finder ({size / 1e6:.0f} MB)" if size else "Download the field finder"
+
+    def auto_calibrate(self, video_id: int | None = None) -> bool:
+        """Find the field of ``video_id`` (default: the loaded video) with the field model, in the background, when
+        it has no saved corners and was not tried yet this session. Returns whether a search started."""
+        video_id = self.video_id if video_id is None else video_id
+        if self.db is None or video_id is None or video_id in self._auto_states:
+            return False
+        if self.db.calibration_for(video_id) is not None:
+            return False
+        model = self.field_model()
+        if model is None or not model.available:
+            return False
+        row = self.db.connection.execute("SELECT path FROM videos WHERE id=?", (video_id,)).fetchone()
+        if row is None or not Path(row["path"]).is_file():
+            return False
+        from control_vision.app.auto_calibration import AutoCalibrationWorker
+        self._auto_states[video_id] = "running"
+        if video_id == self.video_id:
+            self.field_map_page.set_auto_state("running")
+        worker = AutoCalibrationWorker(video_id, row["path"], model)
+        worker.done.connect(self._auto_calibration_done)
+        worker.failed.connect(self._auto_calibration_failed)
+        if self._auto_calibration_inline:
+            worker.run()
+            return True
+        thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.done.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        self._auto_threads[video_id] = (thread, worker)
+        thread.start()
+        return True
+
+    def _auto_calibration_failed(self, video_id: int, message: str):
+        self._auto_calibration_done(video_id, None, message)
+
+    def _auto_calibration_done(self, video_id: int, estimate, message: str | None = None):
+        """Save an accepted estimate as the video's corners; an unsure one is not saved, Field map asks for clicks."""
+        if self.db is None:
+            return
+        if self.db.calibration_for(video_id) is not None:
+            self._auto_states[video_id] = "skipped"   # corners were saved by hand meanwhile: they win
+            return
+        if estimate is not None and estimate.accepted:
+            zones = self.zones if video_id == self.video_id else {}
+            self.db.save_calibration(video_id, estimate.corners, zones, source=estimate.to_json())
+            self._auto_states[video_id] = "found"
+            if video_id == self.video_id:
+                self.corners = [list(point) for point in estimate.corners]
+                self._show_status("Field found automatically. Field map shows the shots from above.", "success")
+                self.log_view.addItem(f"{datetime.now():%H:%M:%S} Field found automatically "
+                                      f"(confidence {estimate.confidence:.2f})")
+        else:
+            self._auto_states[video_id] = "unsure"
+            detail = message or (f"confidence {estimate.confidence:.2f}" if estimate is not None else "no field seen")
+            self.log_view.addItem(f"{datetime.now():%H:%M:%S} The field finder wasn't sure ({detail}); "
+                                  "Field map asks for the 4 corners")
+        if video_id == self.video_id:
+            self._refresh_workflow()
+            self._refresh_field_map_page()
+
+    def start_field_model_download(self):
+        """Download the published field model after "Download" on Field map, then find the field."""
+        from control_vision.app import model_finder
+        entry = model_finder.field_model_download()
+        if entry is None or getattr(self, "_field_model_worker", None) is not None:
+            return
+        worker = self._field_model_worker = model_finder.ModelDownloadWorker(
+            [("field_model", entry)], opener=getattr(self, "_model_opener", None))
+        thread = self._field_model_thread = QThread(self)
+        worker.moveToThread(thread)
+        thread.started.connect(worker.run)
+        worker.done.connect(self._field_model_downloaded)
+        worker.failed.connect(self._field_model_download_failed)
+        worker.done.connect(thread.quit)
+        worker.failed.connect(thread.quit)
+        self.field_map_page.calibrate_prompt.setText("Downloading the field finder…")
+        thread.start()
+
+    def _field_model_download_over(self):
+        thread = getattr(self, "_field_model_thread", None)
+        if thread is not None:
+            thread.quit()
+            thread.wait(5000)
+        self._field_model_worker = self._field_model_thread = None
+
+    def _field_model_downloaded(self, paths: dict):
+        self._field_model_download_over()
+        from control_vision.analytics.field_model import FieldModel
+        self._field_model = FieldModel(paths["field_model"])
+        self.notify("The field finder is downloaded.", "success")
+        self._auto_states.pop(self.video_id, None)
+        self.auto_calibrate()
+        self._refresh_field_map_page()
+
+    def _field_model_download_failed(self, message: str):
+        self._field_model_download_over()
+        self.notify(message, "danger")
         self._refresh_field_map_page()
 
     # ----- Analyse video and Record: a video in, the analysis out -----
@@ -2335,6 +2473,7 @@ class MainWindow(FluentWindow):
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Analysis done: {len(result['shots'])} shots, "
                               f"red {result['score']['red']}, blue {result['score']['blue']}")
         self._show_status(f"Analysis done: {len(result['shots'])} shots.", "success")
+        self.auto_calibrate(self._analysis_video_id)
         if self.video_id == self._analysis_video_id:
             self._go_to_tab(RESULTS_TAB)
 
@@ -3135,6 +3274,7 @@ class MainWindow(FluentWindow):
                 if unprocessed
                 else "The last analysis did not finish. Saved results are hidden until this video is processed successfully."
             ) + warning_note, tone)
+        self.auto_calibrate()
 
     def select_corner(self):
         if self.video_path is None: return
@@ -3836,6 +3976,9 @@ class MainWindow(FluentWindow):
         if not MainWindow.setup_edits_allow_leaving(self):
             event.ignore()
             return
+        for thread, _worker in list(getattr(self, "_auto_threads", {}).values()):
+            thread.quit()
+            thread.wait(15000)   # the field model is a few frames: it finishes quickly
         for worker, thread, done_slot, failed_slot in (
             (self._worker, self._thread, self.processing_done, self.processing_failed),
             (self._ocr_worker, self._ocr_thread, self.scoreboard_ocr_done, self.scoreboard_ocr_failed),

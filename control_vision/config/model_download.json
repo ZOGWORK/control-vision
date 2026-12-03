@@ -14,5 +14,12 @@
     "size": 5527642,
     "sha256": "467be375cedef9a014e9509a1dfb7bf72a79f7e21608298be5cc77f6eb0a07b5",
     "about": "HIVE CELL (made-or-missed) model"
+  },
+  "field_model": {
+    "file": "control-vision-field-v1.pt",
+    "url": "https://github.com/ZOGWORK/control-vision/releases/download/v0.5.0/control-vision-field-v1.pt",
+    "size": 19763464,
+    "sha256": "216d202350e286951b4802d2973a57e08cd1daf325cab0c4941438de6276adc3",
+    "about": "Field corner model (YOLO11s-pose, 9 field points)"
   }
 }

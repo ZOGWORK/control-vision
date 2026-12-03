@@ -52,6 +52,9 @@ class FieldMap(QWidget):
         self.show_legend = legend
         # Where shots were taken, in feet (x, y up, alliance, outcome): a dot for made, a cross for missed.
         self.landings: list[tuple[float, float, str, str]] = []
+        # The video frame seen from above (a QImage of the field, far side at the top), drawn faintly under the
+        # tiles when the field's corners are known: it shows at a glance whether the corners are right.
+        self.background = None
 
     # ---- geometry
     def _field_rect(self) -> QRectF:
@@ -95,6 +98,12 @@ class FieldMap(QWidget):
         outline = QPainterPath()
         outline.addRoundedRect(rect, tokens.RADIUS["control"], tokens.RADIUS["control"])
         painter.fillPath(outline, qcolor(t.ink, 0.02))
+        if self.background is not None:
+            painter.save()
+            painter.setClipPath(outline)
+            painter.setOpacity(0.55)
+            painter.drawImage(rect, self.background)
+            painter.restore()
         painter.setPen(QPen(qcolor(t.line), 1))
         # The official field surface is six 24-inch tiles across.
         for i in range(1, TILES):
@@ -205,10 +214,17 @@ class FieldMapPage(QWidget):
     """The Field map page: an analysed video's shots on a frame and, once its four corners are marked, on the field
     from above; a processed match's trails, the whole match or the 8 s up to a moment you scrub to.
 
-    Marking the corners is optional and offered, never required (docs/DESIGN.md "Simple flow")."""
+    Marking the corners is optional and offered, never required (docs/DESIGN.md "Simple flow"). Normally there is
+    nothing to mark: the field model finds the corners when the video is added or analysed (docs/FIELD_CALIBRATION.md),
+    the outline is drawn on the frame with "Field found automatically · Adjust", and Adjust opens the corners panel
+    with them in place. Only when the model was not sure does the page ask for four clicks, and it says so."""
 
     open_queue = Signal()
     corners_saved = Signal(list)   # four [x, y] video pixels
+    download_field_model = Signal()   # "Download" on the prompt: the published field model, then find the field
+
+    AUTO_UNSURE_TEXT = ("We couldn't find this field's edges by ourselves: the field finder wasn't sure on this video. "
+                        "Click its 4 corners instead. It takes a few seconds.")
 
     def __init__(self):
         super().__init__()
@@ -226,6 +242,12 @@ class FieldMapPage(QWidget):
         self.calibrate_prompt.set_action("Mark the corners", self.start_calibration)
         self.calibrate_prompt.hide()
         layout.addWidget(self.calibrate_prompt)
+        # What the field model said about this video: None (not run / no model), "running", "found", "unsure".
+        self.auto_state: str | None = None
+        self.auto_confidence: float | None = None
+        self.source: dict | None = None        # how the saved corners were made (None: by hand)
+        self.download_offer: str | None = None  # "Download the field finder (19 MB)" when it can be downloaded
+        self.last_save_mode = "manual"          # "adjust" when the saved corners were the model's, nudged
         from control_vision.app.field_calibration import FieldCalibration
         self.calibration = FieldCalibration()
         self.calibration.saved.connect(self._corners_saved)
@@ -234,6 +256,9 @@ class FieldMapPage(QWidget):
         layout.addWidget(self.calibration)
         self.top_card = VisionCard(title="On the field")
         self.top_card.set_count("Where each shot was taken from, seen from above")
+        self.auto_note = TokenLabel("Field found automatically", "caption", "text_muted")
+        self.auto_note.setAccessibleName("Where the field's corners came from")
+        self.top_card.add_action(self.auto_note)
         self.redo_btn = make_button("Redo corners", "plain", size="sm")
         self.redo_btn.clicked.connect(lambda *_: self.start_calibration())
         self.top_card.add_action(self.redo_btn)
@@ -244,8 +269,15 @@ class FieldMapPage(QWidget):
         layout.addWidget(self.top_card, 2)
         self._result: dict | None = None
         self._corners: list | None = None
+        self._frame_bgr = None
         from control_vision.app.pages.analysis import ShotView  # the page module imports this one's FieldMap users
         self.shots_card = VisionCard(title="Shots")
+        self.shots_auto_note = TokenLabel("Field found automatically", "caption", "text_muted")
+        self.shots_card.add_action(self.shots_auto_note)
+        self.adjust_btn = make_button("Adjust", "plain", size="sm")
+        self.adjust_btn.setToolTip("Drag the field's corners if the outline is off")
+        self.adjust_btn.clicked.connect(lambda *_: self.start_calibration())
+        self.shots_card.add_action(self.adjust_btn)
         self.shot_view = ShotView(minimum=320)
         self.shot_view.setAccessibleName("Shot paths and landing spots")
         self.shots_card.body.addWidget(self.shot_view, 1)
@@ -292,6 +324,7 @@ class FieldMapPage(QWidget):
             made = sum(s["outcome"] == "made" for s in result["shots"])
             self.shot_view.set_shots(result["shots"], result["size"])
             self.shot_view.set_frame(frame)
+            self._frame_bgr = frame if frame is not None and not hasattr(frame, "isNull") else None
             count = len(result["shots"])
             self.shots_card.set_count(f"{count} shot{'' if count == 1 else 's'}, {made} made")
             labels = result.get("robot_labels") or {}
@@ -310,14 +343,53 @@ class FieldMapPage(QWidget):
         self.empty.setVisible(not self._has_tracks and not self._has_shots)
         self.card.setVisible(self._has_tracks)
         self._show_landings()
-        self.calibrate_prompt.setVisible(self._has_shots and not self._corners and not calibrating)
+        self.calibrate_prompt.setVisible(self._has_shots and not self._corners and not calibrating
+                                         and self.auto_state != "running")
         self.top_card.setVisible(self._has_shots and bool(self._corners) and not calibrating)
         self.shots_card.setVisible(self._has_shots and not calibrating)
+        self._sync_auto()
+
+    def _sync_auto(self) -> None:
+        """The words that say where the corners came from, and the prompt's text when there are none."""
+        source = (self.source or {}).get("source")
+        note = {"model": "Field found automatically", "adjusted": "Field found automatically, adjusted by you"}.get(
+            source, "Field corners marked by you" if self._corners else "")
+        if self.auto_state == "running" and not self._corners:
+            note = "Finding the field…"
+        for label in (self.auto_note, self.shots_auto_note):
+            label.setText(note)
+            label.setVisible(bool(note))
+        self.adjust_btn.setVisible(bool(self._corners))
+        self.redo_btn.setText("Adjust" if source in ("model", "adjusted") else "Redo corners")
+        self.shot_view.field_outline = self._corners
+        self.shot_view.update()
+        if self._corners:
+            return
+        if self.auto_state == "unsure":
+            self.calibrate_prompt.setText(self.AUTO_UNSURE_TEXT)
+            self.calibrate_prompt.set_tone("pending")
+            self.calibrate_prompt.set_action("Mark the corners", self.start_calibration)
+        elif self.download_offer:
+            self.calibrate_prompt.setText("Want shots on the top-down field? Download the field finder once and every "
+                                          "video's field is found by itself.")
+            self.calibrate_prompt.set_tone("info")
+            self.calibrate_prompt.set_action(self.download_offer, self.download_field_model.emit)
+        else:
+            self.calibrate_prompt.setText("Want shots on the top-down field? Mark the 4 field corners. It takes a "
+                                          "few seconds, and we try to find them for you.")
+            self.calibrate_prompt.set_tone("info")
+            self.calibrate_prompt.set_action("Mark the corners", self.start_calibration)
 
     # ---- the optional corners
-    def set_calibration(self, corners: list | None) -> None:
-        """The video's saved field corners (four [x, y]), or None."""
+    def set_calibration(self, corners: list | None, source: dict | None = None) -> None:
+        """The video's saved field corners (four [x, y]), or None, and how they were made (None: by hand)."""
         self._corners = [list(point) for point in corners] if corners and len(corners) == 4 else None
+        self.source = source if self._corners else None
+        self._sync_cards()
+
+    def set_auto_state(self, state: str | None, confidence: float | None = None) -> None:
+        """What the field model said: None, "running", "found" or "unsure" (asks for clicks, and says why)."""
+        self.auto_state, self.auto_confidence = state, confidence
         self._sync_cards()
 
     def _show_landings(self) -> None:
@@ -329,6 +401,7 @@ class FieldMapPage(QWidget):
             except ValueError:
                 landings = []
         self.top_map.landings = landings
+        self.top_map.background = self._top_down_frame()
         made = sum(outcome == "made" for *_, outcome in landings)
         total = len((self._result or {}).get("shots", []))
         text = f"{len(landings)} of {total} shot{'' if total == 1 else 's'} placed, {made} made"
@@ -337,15 +410,46 @@ class FieldMapPage(QWidget):
         self.top_card.set_count(text)
         self.top_map.update()
 
+    def _top_down_frame(self):
+        """The shots' frame warped onto the field (QImage, far side at the top), or None."""
+        frame = self.shot_view.image
+        if frame is None or not self._corners:
+            return None
+        try:
+            import cv2
+            import numpy as np
+            from control_vision.pipeline.homography import matrix_from_corners
+            from control_vision.app.pages.analysis import _bgr_to_qimage
+            source = self._frame_bgr
+            if source is None:
+                return None
+            side = 480
+            scale = np.diag([side / FIELD_FEET, side / FIELD_FEET, 1.0])
+            matrix = scale @ matrix_from_corners(self._corners)
+            return _bgr_to_qimage(cv2.warpPerspective(source, matrix, (side, side)))
+        except (ValueError, ImportError):
+            return None
+
     def start_calibration(self) -> bool:
-        """Open the corners panel on a frame of the video; returns whether the corners were found by themselves."""
+        """Open the corners panel on a frame of the video: with the saved corners in place to adjust, with four
+        clicks when the field model was not sure (saying so), else trying the outline finder. Returns whether
+        corners are in place."""
         frame = self.frame_for_calibration() if self.frame_for_calibration is not None else None
         self.calibration.show()
-        found = self.calibration.start(frame)
+        if self._corners:
+            self.calibration.start_adjust(frame, self._corners)
+            found = True
+        elif self.auto_state == "unsure":
+            self.calibration.start_manual(frame, "The field finder wasn't sure on this video.")
+            found = False
+        else:
+            found = self.calibration.start(frame)
         self._sync_cards()
         return found
 
     def _corners_saved(self, corners: list) -> None:
+        self.last_save_mode = ("adjust" if self.calibration.mode == "adjust"
+                               and (self.source or {}).get("source") in ("model", "adjusted") else "manual")
         self.calibration.hide()
         self._corners = corners
         self._sync_cards()

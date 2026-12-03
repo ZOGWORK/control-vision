@@ -12,7 +12,7 @@ from typing import Callable
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtGui import QImage, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QHeaderView, QLineEdit, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem,
                                QVBoxLayout,
@@ -221,6 +221,7 @@ class ShotView(QWidget):
         self.shots: list[dict] = []
         self.selected: int | None = None
         self.only_selected = False
+        self.field_outline: list | None = None   # the field's four corners (video pixels), drawn dashed when known
         self.setMinimumHeight(minimum)
         self.setAccessibleName("Shot paths")
 
@@ -273,6 +274,14 @@ class ShotView(QWidget):
         if self.image is not None:
             painter.drawImage(rect, self.image)
             painter.fillRect(rect, qcolor(t.canvas, 0.25))  # dim the frame so the paths read
+        if self.field_outline and len(self.field_outline) == 4:
+            outline = QPolygonF([self.to_widget(float(x), float(y)) for x, y in self.field_outline])
+            painter.save()
+            painter.setClipRect(rect)
+            painter.setBrush(Qt.BrushStyle.NoBrush)
+            painter.setPen(QPen(qcolor(t.accent, 0.9), 2, Qt.PenStyle.DashLine))
+            painter.drawPolygon(outline)
+            painter.restore()
         for i, shot in enumerate(self.shots):
             chosen = i == self.selected
             if self.only_selected and not chosen:
