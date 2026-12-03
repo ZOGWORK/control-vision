@@ -33,6 +33,23 @@ def _colour(px) -> str | None:
     return None
 
 
+def content_view(frame: np.ndarray, flat: float = 16.0) -> np.ndarray:
+    """The picture inside a frame, without flat borders: a screen recording of a stream in a window (title bar,
+    side panels, letterbox bars) or a landscape stream inside a vertical phone video. Rows and columns whose pixels
+    barely vary are border; what is left is the video. The whole frame when nothing is cut or what is left is too
+    small to be the video."""
+    grey = frame.mean(axis=2)
+    rows = np.flatnonzero(grey.std(axis=1) > flat)
+    cols = np.flatnonzero(grey.std(axis=0) > flat)
+    if rows.size == 0 or cols.size == 0:
+        return frame
+    y0, y1, x0, x1 = int(rows[0]), int(rows[-1]) + 1, int(cols[0]), int(cols[-1]) + 1
+    h, w = frame.shape[:2]
+    if (y1 - y0) * (x1 - x0) >= 0.97 * h * w or x1 - x0 < 320 or (y1 - y0) * (x1 - x0) < 0.2 * h * w:
+        return frame
+    return frame[y0:y1, x0:x1]
+
+
 def locate_overlay(frame: np.ndarray) -> tuple[int, str] | None:
     """(band top in 1080p units, alliance on the left) or None when no CANOPY overlay is visible.
 
@@ -52,7 +69,9 @@ def locate_overlay(frame: np.ndarray) -> tuple[int, str] | None:
             if y - start > run_len:
                 best, run_len = (start, left[start]), y - start
             start = None
-    if best is None or run_len < 120 * s:
+    # The live band is about 180 px tall; the results screen after the match is red and blue edge to edge for ~650 px
+    # and its HIVE row (30 / 20) was read as the final score instead of the live 36 / 28.
+    if best is None or run_len < 120 * s or run_len > 300 * s:
         return None
     top = best[0] / s
     box = frame[int((top + 15) * s):int((top + 165) * s), int(880 * s):int(1040 * s)]

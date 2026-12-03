@@ -16,6 +16,56 @@ SPEEDS = ((1, "Every frame (most accurate)"), (2, "Every 2nd frame (about 2x fas
 VIDEO_FILTER = "Videos (*.mp4 *.mov *.mkv *.avi *.m4v *.webm *.wmv);;All files (*)"
 
 
+def unreadable_video_text(path: str | Path, exc: BaseException) -> str:
+    """Why a chosen file cannot be analysed, in plain words (never a traceback)."""
+    from control_vision.pipeline.ingest import VideoError
+    name = Path(path).name
+    if isinstance(exc, VideoError):
+        return str(exc)
+    if isinstance(exc, FileNotFoundError):
+        return f"{name} was not found. It may have been moved or deleted."
+    if isinstance(exc, PermissionError):
+        return f"{name} can't be read: Windows denied access to it. Copy it to Documents and try again."
+    return (f"{name} can't be opened as a video. It may be damaged, not finished copying or downloading, or not a "
+            "video file.")
+
+
+def _clock(seconds: float) -> str:
+    seconds = max(0, int(seconds))
+    return f"{seconds // 60}:{seconds % 60:02d}"
+
+
+def analysis_error_text(exc: BaseException, video: str | Path, fps: float | None = None) -> str:
+    """Why an analysis stopped, in plain words for the Analyse video page (the run log keeps the details)."""
+    import re
+    name = Path(video).name
+    text = str(exc)
+    stopped = re.search(r"decoding stopped at frame (\d+) of (\d+)", text)
+    if stopped:
+        if fps is None:
+            try:
+                from control_vision.analytics.run import probe
+                fps = probe(video)["fps"]
+            except Exception:
+                fps = None
+        if fps:
+            at, total = int(stopped.group(1)) / fps, int(stopped.group(2)) / fps
+            return (f"{name} is damaged after {_clock(at)} (of {_clock(total)}): the pictures stop decoding there. "
+                    f"Tick \"Only part of it\" and end at {_clock(max(0, at - 1))}, or export the video again.")
+        return f"{name} is damaged part-way through: the pictures stop decoding. Export the video again."
+    if "no frames decoded" in text:
+        return (f"No pictures could be decoded from {name}. It may be damaged or use a format this computer can't "
+                "play. Export it again as MP4 (H.264).")
+    if "cannot open video" in text:
+        return unreadable_video_text(video, exc)
+    if "out of memory" in text.lower():
+        return ("The graphics card ran out of memory. Close other programs that use it, or choose a faster speed "
+                "in Analysis settings, then try again.")
+    if isinstance(exc, ValueError) and text:
+        return text[0].upper() + text[1:]
+    return f"The analysis stopped: {text or type(exc).__name__}"
+
+
 def config_dir() -> Path:
     override = os.environ.get(CONFIG_ENV)
     if override:
@@ -94,7 +144,7 @@ class AnalysisWorker(QObject):
         except InterruptedError:
             self.failed.emit("Analysis was cancelled.")
             return
-        except Exception as exc:  # shown to the user; the run log has the details
-            self.failed.emit(f"{type(exc).__name__}: {exc}" if not str(exc) else str(exc))
+        except Exception as exc:  # shown to the user in plain words
+            self.failed.emit(analysis_error_text(exc, self.video))
             return
         self.done.emit(result)

@@ -456,6 +456,8 @@ class AnalysisResultsView(QWidget):
                        s[alliance]["tips"], estimate)
         start, end = result["window"]
         note = score_caption(result) + f" Analysed {clock(start)} to {clock(end)} of {result['video_name']}."
+        if result.get("damaged_after_s") is not None:
+            note += " The video is damaged after that point, so the rest could not be analysed."
         source = result.get("source")
         if source:
             by = f" by {source['uploader']}" if source.get("uploader") else ""
