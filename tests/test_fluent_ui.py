@@ -168,6 +168,40 @@ class TypeAndFocusTests(unittest.TestCase):
         self.assertNotIn("QPushButton:focus", sheet)
 
 
+class LucideIconTests(unittest.TestCase):
+    def setUp(self):
+        self.app = qt_app()
+
+    def test_every_icon_is_bundled_with_its_licence(self):
+        from control_vision.ui.icons import ICON_DIR, VisionIcon
+        for icon in VisionIcon:
+            self.assertTrue((ICON_DIR / f"{icon.value}.svg").is_file(), icon)
+        licence = (ROOT / "licenses" / "ISC-Lucide.txt").read_text(encoding="utf-8")
+        self.assertIn("ISC License", licence)
+        self.assertIn("Lucide Contributors", licence)
+        self.assertIn("Lucide", (ROOT / "docs" / "THIRD_PARTY_NOTICES.md").read_text(encoding="utf-8"))
+        self.assertIn("assets/icons/lucide/*.svg", (ROOT / "control_vision.spec").read_text(encoding="utf-8"))
+
+    def test_icons_draw_in_the_colour_asked_for_at_a_1_75_stroke(self):
+        from PySide6.QtGui import QColor
+        from qfluentwidgets import FluentIconBase
+        from control_vision.ui import theme, tokens
+        from control_vision.ui.icons import VisionIcon, pixmap
+        self.assertIsInstance(VisionIcon.HOUSE, FluentIconBase)  # Fluent buttons and the sidebar accept it
+        svg = VisionIcon.FLAG.svg(tokens.DARK.review)
+        self.assertNotIn("currentColor", svg)
+        self.assertIn(f'stroke="{tokens.DARK.review}"', svg)
+        self.assertIn('stroke-width="1.75"', svg)
+        theme.apply(tokens.DARK)
+        self.assertIn(f'stroke="{tokens.DARK.text}"', VisionIcon.FLAG.svg())  # default: the palette's text
+        image = pixmap(VisionIcon.HOUSE, 32, tokens.DARK.review).toImage()
+        from collections import Counter
+        drawn = Counter(image.pixelColor(x, y).name() for x in range(image.width()) for y in range(image.height())
+                        if image.pixelColor(x, y).alpha() == 255)
+        self.assertTrue(drawn)
+        self.assertEqual(drawn.most_common(1)[0][0], QColor(tokens.DARK.review).name())
+
+
 class UiSkillTests(unittest.TestCase):
     def test_skill_is_in_the_repo_and_in_docs_with_the_same_text(self):
         skill = (ROOT / ".claude" / "skills" / "control-vision-ui" / "SKILL.md").read_text(encoding="utf-8")

@@ -153,12 +153,11 @@ def build_stylesheet(t: Tokens, scale: float = 1.0) -> str:
     T = tokens.TYPE
     ui, display, mono = tokens.FONT_UI, tokens.FONT_DISPLAY, tokens.FONT_MONO
     hover, press, selected = ink(t, 0.06), ink(t, 0.10), ink(t, 0.08)
-    nav_hover = ink(t, 0.05)
     focus = tokens.rgba(t.accent, 0.6)
     line, line_strong = t.line, t.line_strong
     review_tint, success_tint, danger_tint = tint(t, t.review), tint(t, t.success), tint(t, t.danger)
     return f"""
-QMainWindow, QDialog {{ background: {t.bg}; }}
+QDialog {{ background: {t.bg}; }}
 QScrollBar:vertical {{ background: transparent; width: 10px; margin: 0; }}
 QScrollBar:horizontal {{ background: transparent; height: 10px; margin: 0; }}
 QScrollBar::handle {{ background: {t.scrollbar}; border-radius: 4px; min-height: 24px; min-width: 24px; }}
@@ -170,21 +169,8 @@ QWidget#Page, QScrollArea#PageScroll, QScrollArea#PageScroll > QWidget > QWidget
 QToolTip {{ background: {t.surface_2}; color: {t.text}; border: 1px solid {line_strong}; border-radius: 6px;
     padding: 4px 8px; font-size: {px(T['small'].size)}; }}
 
-/* Global shell: sidebar, top bar, section tabs. The sidebar and top bar sit one step lighter than the page. */
-QFrame#Sidebar {{ background: {t.surface_1}; border: none; border-right: 1px solid {line}; }}
-QLabel#AppName {{ font-family: "{display}"; font-size: {px(T['wordmark'].size)}; font-weight: 700;
-    letter-spacing: {T['wordmark'].tracking}px; padding: 2px 4px; }}
-QLabel#AppTagline {{ color: {t.text_faint}; padding: 0 4px; font-size: {px(T['small'].size)}; }}
-QListWidget#Nav {{ background: transparent; border: none; outline: none; }}
-QListWidget#Nav::item {{ padding: 6px 8px 6px 7px; margin: 1px 0; border-radius: 6px; border-left: 3px solid transparent;
-    color: {t.text_muted}; }}
-QListWidget#Nav::item:hover {{ background: {nav_hover}; color: {t.text}; }}
-QListWidget#Nav::item:selected {{ background: {selected}; color: {t.text}; border-left: 3px solid {t.accent}; font-weight: 500; }}
-QListWidget#Nav::item:disabled {{ color: {t.text_faint}; }}
-QListWidget#Nav[focusVisible="true"] {{ border: 1px solid {focus}; border-radius: 6px; }}
-QFrame#TopBar {{ background: {t.surface_1}; border: none; border-bottom: 1px solid {line}; }}
-QLabel#TopProject {{ font-size: {px(T['title'].size)}; font-weight: 600; }}
-QLabel#TopMatch {{ color: {t.text_muted}; font-size: {px(T['body'].size)}; }}
+/* Section tabs inside a page. The window shell (title bar, sidebar) is the FluentWindow's own, styled in
+   control_vision/ui/shell.py and MainWindow._style_shell. */
 QFrame#SubNav {{ background: transparent; border: none; border-bottom: 1px solid {line}; }}
 QPushButton[subnav="true"] {{ background: transparent; border: none; border-bottom: 2px solid transparent; border-radius: 0;
     padding: 8px 12px; color: {t.text_muted}; font-weight: 500; }}
@@ -309,9 +295,6 @@ QSlider::groove:horizontal {{ height: 4px; background: {selected}; border: none;
 QSlider::sub-page:horizontal {{ background: {t.accent}; border-radius: 2px; }}
 QSlider::handle:horizontal {{ background: {t.surface_1}; border: 2px solid {t.accent}; width: 12px; height: 12px; margin: -6px 0; border-radius: 8px; }}
 
-QStatusBar {{ background: {t.surface_1}; border-top: 1px solid {line}; color: {t.text_muted}; }}
-QStatusBar QLabel {{ color: {t.text_muted}; padding: 0 6px; }}
-QStatusBar QLabel[tone="danger"] {{ padding: 1px 8px; }}
 QScrollArea {{ border: none; }}
 QSplitter::handle {{ background: transparent; }}
 """
@@ -330,10 +313,16 @@ def apply_theme(app: QApplication, mode: str = "system", text_size: str | None =
     scale = tokens.TEXT_SIZES[text_size]
     ui_theme.register_fonts()
     ui_theme.set_text_scale(scale)
-    app.setStyle("Fusion")
+    # Each of these re-polishes every live widget, which is slow once a FluentWindow is open: skip the ones that
+    # would change nothing (a second window, or a text-size change, keeps the style and often the sheet).
+    if app.property("control_vision_style") != "Fusion":
+        app.setStyle("Fusion")
+        app.setProperty("control_vision_style", "Fusion")
     app.setFont(ui_theme.body(scale))
     app.setPalette(build_palette(palette))
-    app.setStyleSheet(build_stylesheet(palette, scale))
+    sheet = build_stylesheet(palette, scale)
+    if app.styleSheet() != sheet:
+        app.setStyleSheet(sheet)
     ui_theme.apply(palette)
     ui_theme.install_focus_filter(app)
     app.setProperty("control_vision_theme", palette.name)

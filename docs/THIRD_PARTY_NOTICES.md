@@ -16,6 +16,8 @@ folder. The only model files shipped are RapidOCR's text-recognition models.
 - `licenses/OFL-1.1-Inter.txt`, `licenses/OFL-1.1-SpaceGrotesk.txt`,
   `licenses/OFL-1.1-JetBrainsMono.txt`: the SIL Open Font License 1.1, with
   each font's copyright line, for the bundled fonts below.
+- `licenses/ISC-Lucide.txt`: the ISC license, with Lucide's and Feather's copyright lines, for the
+  bundled icons below.
 - `licenses/python-packages/INDEX.txt`: every Python distribution PyInstaller
   collected into this build, with its version, declared license and the
   license, notice and third-party files copied from the installed package into
@@ -55,6 +57,10 @@ Versions are pinned in `requirements.txt` at the source commit.
   - **JetBrains Mono** 2.304, Regular, from the official release
     (<https://github.com/JetBrains/JetBrainsMono/releases/tag/v2.304>, `fonts/ttf/`);
     `licenses/OFL-1.1-JetBrainsMono.txt`.
+- **Lucide icons** 0.460.0 (`control_vision/assets/icons/lucide/`, unmodified SVGs from the `lucide-static`
+  package, <https://lucide.dev>, source <https://github.com/lucide-icons/lucide>): ISC
+  (`licenses/ISC-Lucide.txt`). Portions are from Feather (MIT, Cole Bemis), as that license text says. The app
+  recolours them and draws them at a 1.75 stroke when it loads them; the files on disk are as published.
 - **PyTorch and torchvision**: BSD-style licenses. The copied `torch` files
   include PyTorch's `LICENSE` and the licenses of its bundled third-party
   components; the package declares the combined license expression shown in

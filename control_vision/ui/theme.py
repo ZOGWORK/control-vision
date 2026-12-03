@@ -17,7 +17,7 @@ import shiboken6
 from PySide6.QtCore import QEvent, QObject, Qt, QTimer
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication, QWidget
-from qfluentwidgets import Theme, setTheme, setThemeColor
+from qfluentwidgets import Theme, qconfig, setTheme, setThemeColor
 
 from control_vision.ui import tokens
 
@@ -204,5 +204,9 @@ def apply(palette: tokens.Palette | None = None) -> None:
     written to disk: qfluentwidgets would otherwise save config/config.json in the working directory."""
     palette = palette or tokens.DARK
     _set_aliases(palette)
-    setTheme(Theme.LIGHT if palette.name == "light" else Theme.DARK, save=False)
-    setThemeColor(QColor(palette.accent), save=False)
+    # Both setters restyle every Fluent widget alive, so only call them when the value changes.
+    fluent_theme = Theme.LIGHT if palette.name == "light" else Theme.DARK
+    if qconfig.get(qconfig.themeMode) != fluent_theme:
+        setTheme(fluent_theme, save=False)
+    if qconfig.get(qconfig.themeColor).name().lower() != QColor(palette.accent).name().lower():
+        setThemeColor(QColor(palette.accent), save=False)

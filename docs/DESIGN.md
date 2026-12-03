@@ -311,15 +311,21 @@ Text size in Settings → Appearance: S 0.9, M 1.0 (default), L 1.1, XL 1.2, mul
 ```
 
 - **Shell:** `FluentWindow`. Its title bar (48px) carries the breadcrumb and the badges, so there is no second
-  top bar: today's 48px `TopBar` frame merges into it. Insert widgets with `titleBar.hBoxLayout.insertWidget`.
+  top bar: the old 48px `TopBar` frame merged into it. Insert widgets with `titleBar.hBoxLayout.insertWidget`
+  (`VisionTitleBar.add_left` / `add_right` in `ui/shell.py`). FluentWindow starts its title bar 46px in, right of
+  the compact sidebar; ours spans the whole width, with the sidebar below it, so the mark sits over the sidebar.
 - **Sidebar:** `NavigationInterface`, `setExpandWidth(232)`, compact at 48px below a 1100px window width, groups
-  via `addItemHeader`.
+  under `NavigationItemHeader`s. Fluent's menu and back buttons are hidden: the sidebar follows the window width
+  only, and a compact sidebar shows icons with tooltips.
 - **Content:** `page_pad_x` 24, `page_pad_top` 20, bottom 32. Cards 16px padding. 12px between cards, 8px inside
   a card between rows of controls, 4px between a label and its control.
 - **Page header:** title (page_title) + one sentence (body, muted) on the left; the page's own actions on the right,
   bottom-aligned with the sentence. Primary rightmost. No eyebrow above the title, no stat line in the header.
 - **Minimum window:** 1100 × 700. Below 1280 wide, side panels (review list, stages) keep their width and the video
-  or table flexes; below 1100 the sidebar goes compact.
+  or table flexes; below 1100 the sidebar goes compact. Until phase 4 replaces "Set up and process", the window
+  minimum is 1296 × 800 (1280 before phase 2): that page's fixed setup column, video and field map need 1292px
+  beside the 232px expanded sidebar, 20px wider than the old 212px one
+  (`test_minimum_window_width_fits_every_panel`). The compact threshold is wired already.
 - **Density:** 32px rows and controls by default; a "Compact" toggle in Settings drops rows to 28px for laptops.
 
 ### Spacing scale
@@ -420,7 +426,7 @@ video player, field map, scoring timeline, labelling canvas, calibration canvas.
   results, Scoring timeline, Field map, Cycles and stats, Highlights, Score and export), **Training** (Datasets,
   Models), **Reference** (BIOBUZZ rules). "Set up and process" becomes the Processing queue plus a per-match
   setup checklist on Match results; "Current project" moves into the breadcrumb.
-- Group header: label role at 11/500, `text_faint`, sentence case, 14px above, 4px below.
+- Group header: caption role (11/500; the label role is 12/500), `text_faint`, sentence case, 14px above, 4px below.
 - Item: 32px, 6px radius, 18px icon in `text_faint`, label 13 muted. Hover: ink 5%, text. Selected: ink 8% fill,
   text 500, icon in text, and Fluent's own 3 × 16px indicator pill in `accent` (a separate element inside the
   item, moved with `--ease-in-out` 200 ms).
@@ -429,7 +435,9 @@ video player, field map, scoring timeline, labelling canvas, calibration canvas.
   Neutral (ink 8%, muted text) for the processing queue's active count. **Review queue** uses the review tone:
   `review` at 14% fill, `review_text` number. The row's label never changes colour; today's amber
   "Review queue (11)" row becomes a normal row with an amber pill. Accessible name: "Review queue, 11 waiting".
-- `Ctrl+1…9` shortcuts stay, shown in item tooltips.
+- `Ctrl+1…9` shortcuts stay, shown in item tooltips. They go to the first nine rows in order, so they follow
+  the rows: with Current project gone, Review queue is `Ctrl+8`. Fluent's own item tooltip shows only on a
+  compact sidebar; ours (Fluent `ToolTipFilter`, 150 ms) shows on the expanded one too.
 
 ### Buttons
 
@@ -840,7 +848,9 @@ plain rule "no hex outside `tokens.py`".
 ### Phase 2: Shell
 
 - **Files:** `control_vision/app/main_window.py` (`_build_shell`, `_build_top_bar`, `NAV_ENTRIES`, the review
-  count), `control_vision/ui/icons.py` (new, Lucide `VisionIcon`), `control_vision/assets/icons/*`.
+  count), `control_vision/ui/icons.py` (new, Lucide `VisionIcon`), `control_vision/ui/shell.py` (new: title bar,
+  sidebar items, pills), `control_vision/assets/icons/*`, `licenses/ISC-Lucide.txt`,
+  `docs/THIRD_PARTY_NOTICES.md`, `control_vision.spec` (bundle the SVGs).
 - **Does:** move to `FluentWindow` + `NavigationInterface` with the groups above, `addItemHeader`, Lucide icons,
   count pills via `InfoBadge`; the window background moves to `FluentWindow.setCustomBackgroundColor(light, dark)`
   with Light's `bg` and the active dark theme's `bg` (Dark or Dim, re-applied when the theme changes), and the
@@ -848,6 +858,42 @@ plain rule "no hex outside `tokens.py`".
   search); drop the status bar; keep `Ctrl+1…9`.
 - **Done when:** navigation, shortcuts, disabled-until-processed behaviour and tooltips work as today
   (existing tests), and the review count is a pill, not a recoloured row.
+
+#### Phase 2: as built
+
+Where the shell could not follow the text above literally, and why:
+
+- **Pages that don't exist yet.** The sidebar groups name Processing queue, Match results and Field map, which
+  phase 4 builds. Until then the Match workflow group keeps "Set up and process" (with the processing queue's
+  `list-video` icon) and today's pages; "Current project" leaves the sidebar now, as the Shell notes say, and is
+  reached from the breadcrumb's project part (it highlights Projects).
+- **Group headers** are a `NavigationItemHeader` subclass (`ui/shell.py` `NavHeader`) added with
+  `NavigationInterface.addWidget`, not `addItemHeader`: Fluent's header centres its text in a 30px box in its own
+  grey, and the spec wants `text_faint` with 14px above and 4px below. Items are a `NavigationPushButton`
+  subclass (`NavItem`) for the same reason (32px rows, token fills, faint icons); Fluent still owns selection and
+  the indicator pill.
+- **The indicator's slide** is Fluent's (about 500 ms, its own curve), not 200 ms `in_out`; it is off under reduced
+  motion. Phase 5 owns the easing.
+- **No status bar.** Its three jobs moved: messages are `InfoBar` toasts at the bottom right (`MainWindow.notify`;
+  info and success hide at 4 s, errors stay), still in Fluent's InfoBar colours until phase 3 restyles toasts;
+  "No project open" and the project file are the breadcrumb and its tooltip (the event name and the project file
+  name); processing progress is a 140px inline `ProgressBar` in the title bar, left of the pills, shown only while
+  a match processes, plus the neutral count pill on Set up and process.
+- **Breadcrumb.** Fluent's `BreadcrumbBar` draws every part in white or black at an opacity (0.79 / 0.61, the
+  current part at 1.0) rather than `text_muted` / `text`, and clicking a part drops the parts after it. The window
+  rebuilds the parts after a click and uses the click to navigate (project → its page, match → Set up and process).
+  The exact token colours wait for phase 3.
+- **Rules and `?`** left the title bar: Rules is the sidebar's Reference row and `?` is `F1` / the `?` key.
+- **Window background** is `setCustomBackgroundColor(LIGHT.bg, dark.bg)` with `dark` the active palette while Dark
+  or Dim shows and Dark's while Light shows (Fluent only knows one dark colour), re-applied on every theme change.
+  Mica is turned off so Windows 11 doesn't tint it.
+- **Page padding** is 24 / 20 at the sides and top as specified; the bottom stays 16, not 32, because today's
+  pages were laid out for 16 at the 800px minimum height. Phase 4 takes 32 with each rebuilt page.
+- **Re-styling cost.** A FluentWindow has many more styled widgets than the old QMainWindow, and every
+  `app.setStyle`, `app.setStyleSheet`, `setTheme` and `setThemeColor` re-polishes all of them, so `apply_theme`
+  and `ui.theme.apply` now skip the calls that would change nothing.
+- Shots: `docs/design/phase2/` (1440 × 900, Dark, Dim, Light; `counts-*` shows the review and processing pills
+  and the inline progress with illustrative values).
 
 ### Phase 3: Components
 

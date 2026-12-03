@@ -1,4 +1,4 @@
-"""The themed shell: sidebar navigation, workflow steps and the pending-review look."""
+"""The themed shell: the Fluent window, sidebar navigation, title bar, workflow steps and the pending-review look."""
 import os
 import tempfile
 import unittest
@@ -8,6 +8,15 @@ from unittest.mock import patch
 from control_vision.storage.database import ProjectDatabase
 
 META = {"duration_s": 150.0, "fps": 30.0, "width": 1280, "height": 720}
+
+
+def close_window(window):
+    """Close and delete a test window now. Every live window is restyled on each theme change, so windows left
+    over from earlier tests would make later ones slower and slower."""
+    from PySide6.QtCore import QCoreApplication, QEvent
+    window.close()
+    window.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 class ThemeTokenTests(unittest.TestCase):
@@ -68,7 +77,10 @@ class ThemeTokenTests(unittest.TestCase):
             self.assertEqual(self.app.property("control_vision_reduce_motion"), motion == "reduce")
             self.assertEqual(self.app.font().pixelSize(), round(13 * scale))
             self.assertEqual(self.app.palette().window().color().name(), tokens.bg)
-            self.assertIn(f"QMainWindow, QDialog {{ background: {tokens.bg}; }}", self.app.styleSheet())
+            # The main window is a FluentWindow that paints bg itself (setCustomBackgroundColor); only dialogs
+            # still take it from the stylesheet.
+            self.assertIn(f"QDialog {{ background: {tokens.bg}; }}", self.app.styleSheet())
+            self.assertNotIn("QMainWindow", self.app.styleSheet())
             self.assertIn(f"font-size: {round(20 * scale)}px", self.app.styleSheet())
             self.assertEqual(ui_theme.ACCENT, tokens.accent)
         self.assertIsInstance(self.theme.reduces_motion("system"), bool)
@@ -141,28 +153,32 @@ class ShellWindowTests(unittest.TestCase):
 
     def tearDown(self):
         self.window.db = None
-        self.window.close()
+        close_window(self.window)
         self.db.close()
 
     def attach(self):
         self.window.db, self.window.project_id, self.window.video_id = self.db, self.project, self.video
 
     def test_sidebar_replaces_the_tab_bar_and_mirrors_disabled_tabs(self):
-        from PySide6.QtCore import Qt
+        from control_vision.app import main_window as mw
         window = self.window
         self.assertTrue(window.tabs.tabBar().isHidden())
         self.assertEqual(window.tabs.tabText(2), "Cycles && Stats")
-        enabled = Qt.ItemFlag.ItemIsEnabled
         window._set_results_enabled(False)
-        self.assertFalse(window.nav.item(window._nav_rows[3]).flags() & enabled)
-        self.assertTrue(window.nav.item(window._nav_rows[0]).flags() & enabled)
+        self.assertFalse(window.nav_items[3].isEnabled())
+        self.assertTrue(window.nav_items[1].isEnabled())
         window._set_results_enabled(True)
-        self.assertTrue(window.nav.item(window._nav_rows[3]).flags() & enabled)
-        window.nav.setCurrentRow(window._nav_rows[6])
+        self.assertTrue(window.nav_items[3].isEnabled())
+        window.nav_items[6].click()
         self.assertEqual(window.tabs.currentIndex(), 6)
+        self.assertEqual(window.current_nav_key(), 6)
         self.assertEqual(window.page_title.text(), "Score and export")
+        window.tabs.setCurrentIndex(1)
+        self.assertEqual(window.current_nav_key(), 1)
+        # The current project's page has no row of its own: it is under Projects, and the breadcrumb names it.
         window.tabs.setCurrentIndex(0)
-        self.assertEqual(window.nav.currentRow(), window._nav_rows[0])
+        self.assertEqual(window.current_nav_key(), mw.PROJECTS_TAB)
+        self.assertEqual(window.page_title.text(), "Current project")
 
     def test_results_screens_are_unavailable_before_any_video_is_processed(self):
         window = self.window
@@ -173,23 +189,28 @@ class ShellWindowTests(unittest.TestCase):
 
     def test_sidebar_tooltips_follow_availability(self):
         window = self.window
-        self.assertIn("process the video", window.nav.item(window._nav_rows[4]).toolTip())
+        self.assertIn("process the video", window.nav_items[4].toolTip())
         window._set_results_enabled(True)
-        self.assertEqual(window.nav.item(window._nav_rows[4]).toolTip(), "Scoring timeline")
+        self.assertEqual(window.nav_items[4].toolTip(), "Scoring timeline (Ctrl+9)")
+        self.assertEqual(window.nav_items[2].toolTip(), "Cycles and stats")
         window._set_review_badge(2)
         window._sync_nav()
-        self.assertIn("2 event(s) need review", window.nav.item(window._nav_rows[3]).toolTip())
+        self.assertIn("2 event(s) need review", window.nav_items[3].toolTip())
         window._set_review_badge(0)
-        self.assertEqual(window.nav.item(window._nav_rows[3]).toolTip(), "Review queue (Ctrl+9)")
+        self.assertEqual(window.nav_items[3].toolTip(), "Review queue (Ctrl+8)")
 
     def test_minimum_window_width_fits_every_panel(self):
         # Fixed and minimum widths only, so the check does not depend on installed fonts.
-        from PySide6.QtWidgets import QFrame, QScrollArea, QSplitter
+        from PySide6.QtWidgets import QScrollArea, QSplitter
+        from control_vision.app import main_window as mw
         window = self.window
-        sidebar = window.findChild(QFrame, "Sidebar")
-        steps = next(area for area in window.findChildren(QScrollArea) if area.maximumWidth() == area.minimumWidth())
+        # The window's minimum is wide enough for the expanded sidebar, which goes compact only below 1100px.
+        self.assertGreaterEqual(window.minimumWidth(), mw.SIDEBAR_COMPACT_BELOW)
+        sidebar = window.navigationInterface.panel.expandWidth
+        steps = next(area for area in window.tabs.findChildren(QScrollArea)
+                     if area.maximumWidth() == area.minimumWidth())
         splitter = next(s for s in window.findChildren(QSplitter) if s.indexOf(window.canvas) >= 0)
-        needed = (sidebar.minimumWidth() + 2 * 24 + steps.minimumWidth() + 16 + window.canvas.minimumWidth()
+        needed = (sidebar + 2 * 24 + steps.minimumWidth() + 16 + window.canvas.minimumWidth()
                   + splitter.handleWidth() + window.field_map.minimumWidth())
         self.assertLessEqual(needed, window.minimumWidth())
         self.assertLessEqual(window.minimumWidth(), window.width())
@@ -200,9 +221,11 @@ class ShellWindowTests(unittest.TestCase):
         window._set_results_enabled(False)
         window._go_to_tab(3)
         self.assertEqual(window.tabs.currentIndex(), 1)
-        window.nav.setCurrentRow(window._nav_rows[3])
+        # A disabled row takes no clicks; even a programmatic click is refused and the selection stays put.
+        self.assertFalse(window.nav_items[3].isEnabled())
+        window.nav_items[3].click()
         self.assertEqual(window.tabs.currentIndex(), 1)
-        self.assertEqual(window.nav.currentRow(), window._nav_rows[1])
+        self.assertEqual(window.current_nav_key(), 1)
 
     def test_flagged_events_are_counted_and_tinted_as_pending(self):
         from control_vision.app import theme
@@ -213,7 +236,9 @@ class ShellWindowTests(unittest.TestCase):
         self.window.refresh_result_tables()
         self.assertEqual(self.window.review_table.rowCount(), 1)
         self.assertEqual(self.window.review_table.item(0, 0).data(0x0100), event)
-        self.assertIn("(1)", self.window.nav.item(self.window._nav_rows[3]).text())
+        # The count is an amber pill on a normal row; the row's label stays "Review queue".
+        self.assertEqual(self.window.nav_badge_text(3), "1")
+        self.assertEqual(self.window.nav_items[3].text(), "Review queue")
         status = self.window.review_table.item(0, 7)
         self.assertIn("Needs review", status.text())
         tokens = self.window._tokens
@@ -248,7 +273,7 @@ class ShellWindowTests(unittest.TestCase):
         self.assertEqual(number.property("state"), "current")
         self.assertIn("2/4", state.text())
         self.assertIn("Q1.mp4", window.page_context.text())
-        self.assertIn("event", window.context_label.text())
+        self.assertEqual(window.breadcrumb_parts()[:2], ["event", "Q1"])
 
     def test_pending_referee_ruling_and_ocr_proposal_use_the_pending_tone(self):
         self.db.set_match_type(self.video, "playoff")
@@ -311,7 +336,8 @@ class ShellWindowTests(unittest.TestCase):
         self.assertIsNone(window.project_id)
         self.assertIsNone(window.video_path)
         self.assertEqual(window.page_context.text(), "No project open")
-        self.assertEqual(window.context_label.text(), "No project open")
+        self.assertEqual(window.breadcrumb_parts()[0], "No project open")
+        self.assertEqual(len(window.breadcrumb_parts()), 2)  # no match part either
         self.assertEqual(window._step_widgets["video"][0].property("state"), "current")
         self.assertIn("Could not open project", window.progress_label.text())
         self.assertEqual(window.progress_label.property("tone"), "danger")
@@ -337,6 +363,7 @@ class ShellWindowTests(unittest.TestCase):
         from control_vision.app import main_window as mw
         window = self.window
         self.assertTrue(window.status_progress.isHidden())
+        self.assertIsNone(window.nav_badge_text(1))
         self.attach()
         window.video_path = Path("Q1.mp4")
         window.corners = [[0, 0], [100, 0], [100, 100], [0, 100]]
@@ -348,14 +375,194 @@ class ShellWindowTests(unittest.TestCase):
         self.addCleanup(lambda: [handler.close() for handler in window.logger.handlers])
         thread.return_value.start.assert_called_once()
         self.assertFalse(window.status_progress.isHidden())
+        self.assertIs(window.status_progress.parent(), window.titleBar)  # no status bar: it is in the title bar
         self.assertEqual(window.status_progress.value(), 0)
+        self.assertEqual(window.nav_badge_text(1), "1")  # the neutral count pill on Set up and process
         self.assertEqual(window._step_widgets["process"][0].property("state"), "running")
         window.show_progress("Tracking", 42.4, "frame 10")
         self.assertEqual(window.status_progress.value(), 42)
         self.assertIn("42%", window._step_widgets["process"][1].text())
         window.processing_failed("Processing was cancelled.")
         self.assertTrue(window.status_progress.isHidden())
+        self.assertIsNone(window.nav_badge_text(1))
         self.assertEqual(window.progress_label.property("tone"), "danger")
+
+
+class FluentShellTests(unittest.TestCase):
+    """Phase 2 of docs/DESIGN.md: FluentWindow, NavigationInterface with groups and Lucide icons, the title bar."""
+
+    def setUp(self):
+        os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+        from PySide6.QtWidgets import QApplication
+        self.app = QApplication.instance() or QApplication([])
+        from control_vision.app import main_window as mw
+        self.mw = mw
+        self.window = mw.MainWindow()
+
+    def tearDown(self):
+        self.window.db = None
+        close_window(self.window)
+
+    def test_the_window_is_a_fluent_window_with_no_status_bar(self):
+        from qfluentwidgets import FluentWindow
+        from control_vision.ui import tokens
+        from control_vision.ui.shell import VisionTitleBar
+        window = self.window
+        self.assertIsInstance(window, FluentWindow)
+        self.assertFalse(hasattr(window, "statusBar"))
+        self.assertIsInstance(window.titleBar, VisionTitleBar)
+        self.assertEqual(window.titleBar.height(), tokens.SIZE["title_bar"])
+        self.assertFalse(window.isMicaEffectEnabled())
+        # The window paints bg itself: Light's bg, and the active dark palette's bg (Dark or Dim).
+        self.assertEqual(window._lightBackgroundColor.name(), tokens.LIGHT.bg)
+        self.assertIn(window._darkBackgroundColor.name(), (tokens.DARK.bg, tokens.DIM.bg))
+
+    def test_sidebar_groups_items_and_icons_follow_the_spec(self):
+        from control_vision.ui import tokens
+        from control_vision.ui.icons import VisionIcon
+        window, mw = self.window, self.mw
+        self.assertEqual([header.text() for header in window.nav_headers],
+                         ["Projects", "Match setup", "Match workflow", "Training", "Reference"])
+        labels = [text for key, text, _ in mw.NAV_ENTRIES if key != "section"]
+        self.assertEqual([item.text() for item in window.nav_items.values()], labels)
+        self.assertNotIn("Current project", labels)  # it moved into the breadcrumb
+        expected_icons = {mw.HOME_TAB: VisionIcon.HOUSE, mw.PROJECTS_TAB: VisionIcon.FOLDER_OPEN,
+                          mw.IMPORT_TAB: VisionIcon.FILE_VIDEO, mw.SPLITTER_TAB: VisionIcon.SCISSORS,
+                          mw.CALIBRATE_TAB: VisionIcon.SCAN, mw.IDENTITY_TAB: VisionIcon.BOT,
+                          3: VisionIcon.FLAG, 4: VisionIcon.CHART_GANTT, 2: VisionIcon.REPEAT,
+                          5: VisionIcon.CLAPPERBOARD, 6: VisionIcon.FILE_OUTPUT, mw.DATASETS_TAB: VisionIcon.DATABASE,
+                          mw.MODELS_TAB: VisionIcon.BOX, mw.RULES_TAB: VisionIcon.BOOK_OPEN}
+        for key, icon in expected_icons.items():
+            self.assertIs(window.nav_items[key]._icon, icon, key)
+        panel = window.navigationInterface.panel
+        self.assertEqual(panel.expandWidth, tokens.SIZE["sidebar"])
+        self.assertEqual(panel.minimumExpandWidth, mw.SIDEBAR_COMPACT_BELOW)
+        self.assertFalse(panel.isCollapsed())  # expanded at the default window size
+        self.assertFalse(panel.menuButton.isVisible() or panel.returnButton.isVisible())
+        for item in window.nav_items.values():
+            self.assertEqual(item.height(), tokens.SIZE["nav_item"])
+
+    def test_ctrl_number_shortcuts_follow_the_sidebar_order(self):
+        from PySide6.QtGui import QKeySequence, QShortcut
+        window, mw = self.window, self.mw
+        window._set_results_enabled(True)
+        shortcuts = {shortcut.key().toString(QKeySequence.SequenceFormat.PortableText): shortcut
+                     for shortcut in window.findChildren(QShortcut)}
+        first_nine = [key for key, _, _ in mw.NAV_ENTRIES if key != "section"][:9]
+        for number, key in enumerate(first_nine, start=1):
+            shortcuts[f"Ctrl+{number}"].activated.emit()
+            self.assertEqual(window.tabs.currentIndex(), key, number)
+            self.assertEqual(window.current_nav_key(), key)
+            self.assertIn(f"(Ctrl+{number})", window.nav_items[key].toolTip())
+        for keys in ("Ctrl+K", "Ctrl+N", "Ctrl+O", "Ctrl+,", "F1"):
+            self.assertIn(keys, shortcuts)
+
+    def test_review_count_is_a_review_pill_not_a_recoloured_row(self):
+        window = self.window
+        window.events = [{"status": "flagged"} for _ in range(11)]  # a theme change recounts from the events
+        window._set_review_badge(11)
+        badge = window._nav_badges[3]
+        self.assertEqual(badge.text(), "11")
+        self.assertEqual(badge.property("tone"), "review")
+        self.assertEqual(window.nav_items[3].text(), "Review queue")
+        self.assertEqual(window.nav_items[3].accessibleName(), "Review queue, 11 waiting")
+        # Re-styled from the palette on a theme change, still a review pill.
+        window._theme_mode = "light"
+        window._apply_theme()
+        self.assertEqual(window._nav_badges[3].property("tone"), "review")
+        self.assertIn(window._tokens.review_text, window._nav_badges[3].property("lightCustomQss"))
+        window._set_review_badge(0)
+        self.assertIsNone(window.nav_badge_text(3))
+        self.assertEqual(window.nav_items[3].accessibleName(), "Review queue")
+
+    def test_breadcrumb_names_project_match_and_page(self):
+        window, mw = self.window, self.mw
+        self.assertEqual(window.breadcrumb_parts(), ["No project open", "Home"])
+        window._go_to_tab(mw.PROJECTS_TAB)
+        self.assertEqual(window.breadcrumb_parts(), ["No project open", "Projects"])
+        # With no project open, the project part goes Home; the parts after it come back.
+        window.breadcrumb.setCurrentItem("project")
+        self.assertEqual(window.tabs.currentIndex(), mw.HOME_TAB)
+        self.assertEqual(window.breadcrumb_parts(), ["No project open", "Home"])
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        db = ProjectDatabase(Path(folder.name) / "project.sqlite")
+        self.addCleanup(db.close)
+        window.db, window.project_id = db, db.add_project("Salk Meet")
+        window._project_name = "Salk Meet"
+        window.video_path = Path("Q-12.mp4")
+        window._refresh_workflow()
+        self.assertEqual(window.breadcrumb_parts(), ["Salk Meet", "Q-12", "Home"])
+        window.breadcrumb.setCurrentItem("project")
+        self.assertEqual(window.tabs.currentIndex(), 0)
+        self.assertEqual(window.breadcrumb_parts(), ["Salk Meet", "Q-12", "Current project"])
+        window.breadcrumb.setCurrentItem("match")
+        self.assertEqual(window.tabs.currentIndex(), 1)
+
+    def test_title_bar_pills_search_and_settings(self):
+        from qfluentwidgets import SearchLineEdit, TransparentToolButton
+        window, mw = self.window, self.mw
+        self.assertEqual((window.top_model.label(), window.top_model.dot()), ("No model", "review"))
+        window._refresh_top_bar()
+        with patch.object(window, "db", create=True), patch.object(window, "project_id", 1):
+            window.db.project_details.return_value = {"model_name": "cells-v6"}
+            window.db.path = "x/control_vision.sqlite"
+            window._refresh_top_bar()
+        self.assertEqual((window.top_model.label(), window.top_model.value(), window.top_model.dot()),
+                         ("Model", "cells-v6", "success"))
+        window.top_model.clicked.emit()
+        self.assertEqual(window.tabs.currentIndex(), mw.MODELS_TAB)
+        self.assertEqual(window.top_scout.toolTip(), "Nothing leaves this computer")
+        self.assertIsInstance(window.top_search, SearchLineEdit)
+        self.assertEqual(window.top_search.width(), 240)
+        self.assertEqual(window.top_search_hint.text(), "Ctrl K")
+        window.top_search.setText("salk")
+        self.assertTrue(window.top_search_hint.isHidden())
+        window._search_projects()
+        self.assertEqual(window.tabs.currentIndex(), mw.PROJECTS_TAB)
+        self.assertEqual(window.projects_page.search.text(), "salk")
+        self.assertIsInstance(window.settings_btn, TransparentToolButton)
+        window.settings_btn.click()
+        self.assertTrue(window.settings_dialog.isVisible())
+        window.settings_dialog.reject()
+        # Every title-bar widget lives in the title bar; Rules moved to the sidebar's Reference group.
+        for widget in (window.breadcrumb, window.top_model, window.top_scout, window.top_search,
+                       window.settings_btn, window.status_progress):
+            self.assertIs(widget.window(), window)
+            self.assertTrue(window.titleBar.isAncestorOf(widget))
+        self.assertIn(mw.RULES_TAB, window.nav_items)
+
+    def test_messages_go_to_a_toast_not_a_status_bar(self):
+        from qfluentwidgets import InfoBar
+        window = self.window
+        window.notify("Saved zone 'pickup'.")
+        self.assertEqual(window.last_message, "Saved zone 'pickup'.")
+        self.assertIsNone(window._toast)  # nothing is shown on a hidden window
+        window.show()
+        window.notify("Click corner 1 of 4", "info")
+        self.assertIsInstance(window._toast, InfoBar)
+        self.assertEqual(window._toast.duration, 4000)
+        window.notify("Could not save.", "danger")
+        self.assertEqual(window._toast.duration, -1)  # errors stay until dismissed
+
+    def test_sidebar_goes_compact_below_1100px(self):
+        # Today's pages keep the window at least 1296px wide (DESIGN.md "Minimum window"), so the window itself
+        # can't get below 1100 yet: hand the sidebar the resize it would see.
+        from PySide6.QtCore import QSize
+        from PySide6.QtGui import QResizeEvent
+        from PySide6.QtTest import QTest
+        window, mw = self.window, self.mw
+        window.show()
+        QTest.qWait(50)
+        panel = window.navigationInterface.panel
+        self.assertFalse(panel.isCollapsed())
+        panel.eventFilter(window, QResizeEvent(QSize(mw.SIDEBAR_COMPACT_BELOW - 1, 800), window.size()))
+        QTest.qWait(400)
+        self.assertTrue(panel.isCollapsed())
+        self.assertTrue(all(item.width() == 40 for item in window.nav_items.values()))
+        panel.eventFilter(window, QResizeEvent(QSize(mw.SIDEBAR_COMPACT_BELOW, 800), window.size()))
+        QTest.qWait(400)
+        self.assertFalse(panel.isCollapsed())
 
 
 if __name__ == "__main__":

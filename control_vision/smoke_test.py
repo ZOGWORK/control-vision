@@ -154,6 +154,14 @@ def check_fluent_ui() -> dict[str, Any]:
         drawn = sum(image.pixelColor(x, y).alpha() > 0 for x in range(image.width()) for y in range(image.height()))
         if drawn == 0:
             raise SmokeFailure("Fluent navigation icons are blank: qfluentwidgets resources are missing")
+        # The sidebar's own icons are Lucide SVG files bundled as data, not Qt resources.
+        from control_vision.ui.icons import VisionIcon, pixmap
+        try:
+            lucide = pixmap(VisionIcon.HOUSE, 32).toImage()
+        except OSError as exc:
+            raise SmokeFailure(f"Lucide sidebar icons are missing: {exc}") from exc
+        if not any(lucide.pixelColor(x, y).alpha() > 0 for x in range(lucide.width()) for y in range(lucide.height())):
+            raise SmokeFailure("Lucide sidebar icons are blank: control_vision/assets/icons/lucide is missing")
         accent = qconfig.get(qconfig.themeColor).name().upper()
         if accent != theme.ACCENT.upper():
             raise SmokeFailure(f"Fluent accent is {accent}, not the Control slate accent {theme.ACCENT}")
