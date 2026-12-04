@@ -217,11 +217,13 @@ def _shot_dict(s) -> dict:
 
 
 def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, detector=None, cell_model=None,
-                  ocr=None, progress: Progress | None = None, cancelled: Callable[[], bool] | None = None) -> dict:
+                  ocr=None, progress: Progress | None = None, cancelled: Callable[[], bool] | None = None,
+                  preview: Callable | None = None) -> dict:
     """Analyse one video file. `detector` / `cell_model` are loaded models (anything with an ultralytics-style
     `predict`); when None they are loaded from the paths in `options`. `ocr` is an overlay reader (tests pass a
     stub); `progress(stage, fraction, detail)` is called as work goes on, and `cancelled()` returning True stops the
-    run with InterruptedError. Returns the result dict (see `save_result`)."""
+    run with InterruptedError. `preview(frame, detections, taken, analyzer)` is called after each analysed frame (the
+    live tracking picture; `live_view.LivePreview` throttles and draws). Returns the result dict (see `save_result`)."""
     from .decode import iter_frames_ffmpeg, pipe_decoder
     from .detect import detect_batch, iter_frames, shrink_for_model
     from .engine import MatchAnalyzer
@@ -277,6 +279,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         for (_, _, frame), d in zip(buf, detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device,
                                                        half=half, small=shrunk)):
             taken = an.step(d, frame)   # the frame: appearance signatures for the identity repair
+            if preview is not None:
+                preview(frame, d, taken, an)
             # every robot box is a photo candidate, filed under the slot that took it; which robot it really was is
             # decided after the video (identity repair), when the photos are exported
             snaps.offer(d.t, frame, [Seen(taken.get(int(k), LOOSE), d.boxes[k], d.t, (d.index, int(k)))

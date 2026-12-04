@@ -207,6 +207,43 @@ class ScoreTimeline(QWidget):
             painter.drawLine(QPointF(x, plot.top()), QPointF(x, rug + 14))
 
 
+class LiveTrackingView(QWidget):
+    """The live tracking picture while an analysis runs (analytics/live_view.py draws it), letterboxed 16:9."""
+
+    def __init__(self, minimum: int = 200):
+        super().__init__()
+        self.image: QImage | None = None
+        self.setMinimumHeight(minimum)
+        self.setAccessibleName("Live tracking")
+        policy = self.sizePolicy()
+        policy.setHeightForWidth(True)
+        self.setSizePolicy(policy)
+
+    def hasHeightForWidth(self) -> bool:
+        return True
+
+    def heightForWidth(self, width: int) -> int:
+        return max(self.minimumHeight(), min(540, round(width * 9 / 16)))
+
+    def set_image(self, image: QImage | None) -> None:
+        self.image = image
+        self.update()
+
+    def paintEvent(self, event):
+        t = theme.TOKENS
+        painter = QPainter(self)
+        painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform)
+        painter.setPen(Qt.PenStyle.NoPen)
+        painter.setBrush(qcolor(t.canvas))
+        painter.drawRoundedRect(QRectF(self.rect()), 8, 8)
+        if self.image is None or self.image.isNull():
+            return
+        iw, ih = self.image.width(), self.image.height()
+        k = min(self.width() / iw, self.height() / ih)
+        w, h = iw * k, ih * k
+        painter.drawImage(QRectF((self.width() - w) / 2, (self.height() - h) / 2, w, h), self.image)
+
+
 class ShotView(QWidget):
     """A video frame (letterboxed on the black canvas) with shot flights over it: each path in its alliance colour,
     landing spot a filled dot for a made shot and a cross for a miss. With a shot selected, only that one is drawn
@@ -793,6 +830,15 @@ class AnalyzeVideoPage(QWidget):
         self.models_card.hide()
         layout.addWidget(self.models_card)
 
+        self.live_card = VisionCard(title="Live tracking")
+        self.live_view = LiveTrackingView()
+        self.live_card.body.addWidget(self.live_view)
+        self.live_note = TokenLabel("What the model sees as it goes: robots boxed in their alliance colour, each ball it "
+                                    "is following with its trail. Robot names are settled after the video, when the "
+                                    "robots are matched up across the whole match.", "caption", "text_faint", wrap=True)
+        self.live_card.body.addWidget(self.live_note)
+        self.live_card.hide()
+
         self.progress_card = VisionCard(title="Progress")
         self.progress_bar = ProgressBar()
         self.progress_bar.setRange(0, 100)
@@ -803,7 +849,10 @@ class AnalyzeVideoPage(QWidget):
         self.stage_list = StageList()
         self.progress_card.body.addWidget(self.stage_list)
         self.progress_card.hide()
-        layout.addWidget(self.progress_card)
+        # While a run goes, its progress and the live picture come first, above the ways in.
+        at = layout.indexOf(self.inputs)
+        layout.insertWidget(at, self.progress_card)
+        layout.insertWidget(at, self.live_card)
         layout.addStretch(1)
         self._running = False
         self.setAcceptDrops(True)
@@ -1041,6 +1090,8 @@ class AnalyzeVideoPage(QWidget):
             self.show_error(None)
             self.last.hide()
             self.progress_card.show()
+            self.live_view.set_image(None)
+            self.live_card.hide()   # shown with the first picture
             self.progress_bar.setValue(0)
             self.progress_detail.setText("Starting")
             self.stage_list.set_stages([(name, "current" if i == 0 else "pending", "")
@@ -1064,6 +1115,14 @@ class AnalyzeVideoPage(QWidget):
                        STAGE_SAVE: 0.99}.get(stage, 0.0)
         self.progress_bar.setValue(round(100 * overall))
         self.progress_detail.setText(f"{stage}: {detail}" if detail else stage)
+
+    def set_live_frame(self, image: QImage) -> None:
+        """A new live tracking picture from the running analysis."""
+        if not self._running:
+            return
+        self.live_view.set_image(image)
+        if self.live_card.isHidden():
+            self.live_card.show()
 
     def finish(self, failed: str | None = None) -> None:
         if failed:

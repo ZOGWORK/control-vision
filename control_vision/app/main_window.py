@@ -2388,6 +2388,7 @@ class MainWindow(FluentWindow):
         self._analysis_worker.moveToThread(self._analysis_thread)
         self._analysis_thread.started.connect(self._analysis_worker.run)
         self._analysis_worker.progress.connect(self._analysis_progress)
+        self._analysis_worker.frame.connect(page.set_live_frame)
         self._analysis_worker.done.connect(self._analysis_done)
         self._analysis_worker.failed.connect(self._analysis_failed)
         self._analysis_worker.done.connect(self._analysis_thread.quit)

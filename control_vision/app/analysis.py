@@ -7,6 +7,7 @@ from dataclasses import asdict, dataclass
 from pathlib import Path
 
 from PySide6.QtCore import QObject, QStandardPaths, Signal
+from PySide6.QtGui import QImage
 
 from control_vision.analytics.run import AnalysisOptions, analyze_video
 
@@ -136,10 +137,19 @@ class AnalysisSettings:
                                start_s=start_s, end_s=end_s)
 
 
+def bgr_to_qimage(img) -> QImage:
+    """An OpenCV BGR picture as a QImage that owns its pixels (safe to send to the UI thread)."""
+    import numpy as np
+    rgb = np.ascontiguousarray(img[..., ::-1])
+    h, w = rgb.shape[:2]
+    return QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
+
+
 class AnalysisWorker(QObject):
     """Runs one analysis off the UI thread. `models` (detector, cell_model, ocr) are for tests: stubs instead of the
     YOLO weights named in the options."""
     progress = Signal(str, float, str)
+    frame = Signal(QImage)   # the live tracking picture, a few times a second
     done = Signal(object)
     failed = Signal(str)
 
@@ -155,8 +165,10 @@ class AnalysisWorker(QObject):
 
     def run(self):
         try:
+            from control_vision.analytics.live_view import LivePreview
+            live = LivePreview(lambda img: self.frame.emit(bgr_to_qimage(img)))
             result = analyze_video(self.video, self.options, progress=lambda *a: self.progress.emit(*a),
-                                   cancelled=lambda: self.cancelled, **self.models)
+                                   cancelled=lambda: self.cancelled, preview=live, **self.models)
         except InterruptedError:
             self.failed.emit("Analysis was cancelled.")
             return
