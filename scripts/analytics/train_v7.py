@@ -45,6 +45,7 @@ def main() -> None:
     ap.add_argument("--resume", action="store_true")
     ap.add_argument("--hours", type=float, default=None, help="stop after this many hours (Ultralytics `time`)")
     ap.add_argument("--lr0", type=float, default=0.01)
+    ap.add_argument("--device", default=None, help="cpu, 0 (CUDA) or mps (Apple); default: Ultralytics picks")
     a = ap.parse_args()
 
     from ultralytics import YOLO
@@ -57,6 +58,8 @@ def main() -> None:
                amp=True, plots=True, val=True)
     if a.hours:
         cfg["time"] = a.hours
+    if a.device:
+        cfg["device"] = a.device
     record = {"model": a.model, "config": cfg, "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),
               "data_yaml_sha256": file_sha256(Path(a.data))}
     manifest = Path(a.data).parent / "split_manifest.csv"
