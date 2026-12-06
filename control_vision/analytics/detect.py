@@ -16,6 +16,7 @@ from typing import Iterator
 import numpy as np
 
 CLASS_NAMES = ("robot", "yellow_pollen", "red_nectar", "blue_nectar")
+DISPLAY_NAMES = ("robot", "pollen", "red nectar", "blue nectar")   # short names drawn on screen
 ROBOT, POLLEN, RED_NECTAR, BLUE_NECTAR = range(4)
 BALL_CLASSES = (POLLEN, RED_NECTAR, BLUE_NECTAR)
 
@@ -226,10 +227,16 @@ def save_detections(dets: list[FrameDetections], path: str | Path, fps: float, s
                         "wb")
 
 
-def load_detections(path: str | Path) -> tuple[list[FrameDetections], float, tuple[int, int]]:
+def load_detections(path: str | Path, window: tuple[float, float] | None = None
+                    ) -> tuple[list[FrameDetections], float, tuple[int, int]]:
+    """Detections saved by `save_detections`; with `window` (t0, t1) only the frames in that time span."""
     z = np.load(path)
     arr, frames, fps = z["boxes"], z["frames"], float(z["fps"])
     frames = frames[np.argsort(frames[:, 0], kind="stable")] if len(frames) else frames  # in time order, as saved or not
+    if window is not None and len(frames):
+        frames = frames[(frames[:, 1] >= window[0]) & (frames[:, 1] <= window[1])]
+        keep = np.isin(arr[:, 0], frames[:, 0])
+        arr = arr[keep]
     out = []
     order = np.argsort(arr[:, 0], kind="stable")
     arr = arr[order]

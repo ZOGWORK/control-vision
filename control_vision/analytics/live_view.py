@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from .detect import BLUE_NECTAR, POLLEN, RED_NECTAR, ROBOT, FrameDetections
+from .detect import BLUE_NECTAR, DISPLAY_NAMES, POLLEN, RED_NECTAR, ROBOT, FrameDetections
 
 # BGR
 RED = (70, 70, 235)
@@ -67,9 +67,11 @@ def draw_live(frame: np.ndarray, d: FrameDetections, taken: dict, ball_tracks=()
         xy = np.array([[p[1] * s, p[2] * s] for p in pts], dtype=np.int32)
         if len(xy) > 1:
             cv2.polylines(img, [xy.reshape(-1, 1, 2)], False, colour, 2, cv2.LINE_AA)
-        if d.t - pts[-1][0] < 0.1:   # seen on this frame (or just before): the ball itself
+        if d.t - pts[-1][0] < 0.1:   # seen on this frame (or just before): the ball itself, with its short name
             r = max(4, int(pts[-1][3] * s / 2))
             cv2.circle(img, tuple(xy[-1]), r, colour, 2, cv2.LINE_AA)
+            name = DISPLAY_NAMES[tr.cls] if 0 <= tr.cls < len(DISPLAY_NAMES) else "ball"
+            cv2.putText(img, name, (int(xy[-1][0]) + r + 2, int(xy[-1][1]) + 4), font, 0.35, colour, 1, cv2.LINE_AA)
 
     hud = f"{_clock(d.t)}   {shots} shot{'s' if shots != 1 else ''} so far"
     (tw, th), _ = cv2.getTextSize(hud, font, 0.6, 1)

@@ -147,6 +147,63 @@ def fetch(r, force=False):
     return clip
 
 
+# Training frames (data ingest): CV_KEEP_FRAMES=N keeps N evenly spaced JPEG frames of each clip in frames/EV/Q/
+# before the clip is deleted; CV_FRAMES_EXCLUDE=EV1,EV2 names holdout competitions that must never give frames.
+import os
+KEEP_FRAMES = int(os.environ.get("CV_KEEP_FRAMES", "0") or 0)
+FRAMES_EXCLUDE = {e for e in os.environ.get("CV_FRAMES_EXCLUDE", "").split(",") if e}
+
+
+def keep_frames(clip: Path, out: Path, n: int) -> int:
+    """Save n evenly spaced frames (JPEG quality 95) of the clip, skipping its first and last 5 s."""
+    import cv2
+    cap = cv2.VideoCapture(str(clip))
+    total, fps = int(cap.get(cv2.CAP_PROP_FRAME_COUNT)), cap.get(cv2.CAP_PROP_FPS) or 30.0
+    lo, hi = int(5 * fps), total - int(5 * fps)
+    saved = 0
+    if hi > lo:
+        out.mkdir(parents=True, exist_ok=True)
+        for k in range(n):
+            idx = lo + (hi - lo) * k // max(1, n - 1)
+            cap.set(cv2.CAP_PROP_POS_FRAMES, idx)
+            ok, frame = cap.read()
+            if ok:
+                cv2.imwrite(str(out / f"f{idx:06d}.jpg"), frame, [cv2.IMWRITE_JPEG_QUALITY, 95])
+                saved += 1
+    cap.release()
+    return saved
+
+
+def keep_cell_crops(clip: Path, cells, out: Path, pad: float = 0.15) -> int:
+    """Save every detected CELL (about once a second) as a small JPEG crop padded by `pad`, named
+    `<t>_<colour>_<x0>_<y0>_<x1>_<y1>.jpg` (box in full-frame pixels): the pixels the CELL ball counter reads, kept
+    after the clip is deleted so the counter can be tuned and checked against official end-of-match counts."""
+    import cv2
+    cap = cv2.VideoCapture(str(clip))
+    fps = cap.get(cv2.CAP_PROP_FPS) or 30.0
+    out.mkdir(parents=True, exist_ok=True)
+    saved = 0
+    for t, row in cells or []:
+        if not row:
+            continue
+        cap.set(cv2.CAP_PROP_POS_FRAMES, int(round(t * fps)))
+        ok, frame = cap.read()
+        if not ok:
+            continue
+        H, W = frame.shape[:2]
+        for colour, (x0, y0, x1, y1), _ in row:
+            w, h = x1 - x0, y1 - y0
+            X0, Y0 = int(max(0, x0 - pad * w)), int(max(0, y0 - pad * h))
+            X1, Y1 = int(min(W, x1 + pad * w)), int(min(H, y1 + pad * h))
+            if X1 - X0 < 8 or Y1 - Y0 < 8:
+                continue
+            name = f"{t:07.2f}_{colour}_{int(x0)}_{int(y0)}_{int(x1)}_{int(y1)}.jpg"
+            cv2.imwrite(str(out / name), frame[Y0:Y1, X0:X1], [cv2.IMWRITE_JPEG_QUALITY, 92])
+            saved += 1
+    cap.release()
+    return saved
+
+
 MIN_FREE_GB = 2.0  # a clip is up to ~1 GB and three download at once; below this, stop before the disk fills
 done_ok = 0
 pool = ThreadPoolExecutor(3)
@@ -225,6 +282,10 @@ for n, r in enumerate(mine):
         rep_path.parent.mkdir(parents=True, exist_ok=True)
         _st = write_atomic(rep_path, lambda f: json.dump(rep, f, indent=1, default=float))
         tag_cache(rep_path, report_tag(r), _st)
+        if KEEP_FRAMES and ev not in FRAMES_EXCLUDE and clip.exists():
+            keep_frames(clip, HERE / "frames" / ev / lab, KEEP_FRAMES)
+        if KEEP_FRAMES and clip.exists() and cells:  # CELL crops for every match, holdout included (testing only)
+            keep_cell_crops(clip, cells, HERE / "cellcrops" / ev / lab)
         print(ev, lab, f"dl {t1-t0:.0f}s det {t2-t1:.0f}s cells {t3-t2:.0f}s total {time.time()-t0:.0f}s", flush=True)
         done_ok += 1
     except Exception:
