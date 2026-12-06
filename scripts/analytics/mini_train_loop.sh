@@ -1,7 +1,7 @@
 #!/bin/bash
 # Detector training on a Mac mini (Apple MPS), with no one watching.
 #
-#   setsid nohup bash mini_train_loop.sh NAME > loop.out 2>&1 &
+#   perl -MPOSIX -e 'setsid(); exec @ARGV' /bin/bash mini_train_loop.sh NAME > loop.out 2>&1 < /dev/null &
 #
 # WORK (default ~/cvtrain) holds:
 #   code/            scripts/analytics + control_vision (git archive of the repo)
@@ -44,6 +44,8 @@ while true; do
   if [ "$restarts" -ge 5 ]; then log "$NAME died 5 times in a row; waiting 30 min"; restarts=0; sleep 1800; fi
   restarts=$((restarts + 1))
   log "$NAME not running and not finished: starting/resuming (try $restarts)"
-  nohup "$PY" -u "$S/train_v7.py" "${ARGS[@]}" --resume >> "$WORK/$NAME.log" 2>&1 < /dev/null &
+  # No nohup: the loop already runs in its own session (setsid), and on macOS nohup without a console ("can't
+  # detach from console") left the run dead before its first line of output.
+  "$PY" -u "$S/train_v7.py" "${ARGS[@]}" --resume >> "$WORK/$NAME.log" 2>&1 < /dev/null &
   sleep 300
 done
