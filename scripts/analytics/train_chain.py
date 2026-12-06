@@ -109,6 +109,14 @@ def next_round(st: dict) -> None:
     data_dir.mkdir(exist_ok=True)
     log(f"round {n}: syncing frames from the minis")
     sync_frames(data_dir)
+    # Round 1 on 2,666 frames ended at its epoch-1 weights (holdout mAP50 0.858, level with its teacher), so a
+    # round on the same frames is wasted GPU time: wait for new frames instead.
+    frames = sum(1 for p in (data_dir / "frames").rglob("*") if p.is_file())
+    if frames == st.get("frames_labelled"):
+        log(f"round {n}: no new frames since the last round ({frames}); checking again in 1 h")
+        time.sleep(3600)
+        return
+    st["frames_labelled"] = frames
     pseudo = WORK / f"pseudo-r{n}"
     log(f"round {n}: labelling frames with {best}")
     r = subprocess.run([CFG["python"], str(Path(CFG["scripts"]) / "pseudo_dataset.py"), str(data_dir / "frames"),

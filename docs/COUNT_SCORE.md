@@ -170,11 +170,19 @@ choosing a model), `scripts/analytics/holdout_eval.py`, Ultralytics validator at
 | YOLO11n (class project model, same split) | 0.852 | 0.652 | 0.929 | 0.840 | 0.884 | 0.756 |
 | **v0.7 YOLO11m** | **0.857** | **0.652** | 0.940 | 0.846 | 0.878 | 0.765 |
 | v0.5 YOLO11s (current app model) | 0.870 | 0.663 | 0.945 | 0.846 | 0.896 | 0.791 |
+| v0.8.1 (v0.7 + 2,666 machine-labelled Australian frames) | 0.858 | 0.654 | 0.942 | 0.843 | 0.876 | 0.769 |
 
 The larger model alone did not help: v0.7 is level with YOLO11n trained on the same images and a little below v0.5.
-The amount and kind of training data matter more than model size here. v0.5 stays the app model. The watcher
-(`train_chain.py`) started round 1 on its own at 06:19: machine labels from v0.7 on the new Australian frames
-(including AUCMP), then a 7 h fine-tune. It is checked on the same holdout when it ends.
+The amount and kind of training data matter more than model size here. v0.5 stays the app model.
+
+Round 1 (`train_chain.py`, started on its own at 06:27): v0.7 labelled 2,666 frames from 81 Australian matches
+(AUCMP included; 59 matches skipped, 50 with the HIVE cut off), then fine-tuned from v0.7 on the human split plus
+those frames (lr0 0.002). Early stopping ended it after 16 epochs (2.7 h): validation mAP50 was 0.908 after epoch 1
+and drifted to about 0.89 while training loss kept falling, so the run kept its epoch-1 weights. On the holdout it is
+level with v0.7 (0.858 against 0.857). Machine labels from a teacher that is no better than v0.5 did not add anything.
+Round 2 started at 09:21 on the same frames; from its next start the watcher skips a round when no new frames have
+arrived. Better candidates for the next try: v0.5 as the teacher, and only frames from matches the human split does
+not cover well (AUCMP, far cameras).
 
 ## Next steps
 
