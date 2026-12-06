@@ -1,6 +1,6 @@
 """Training images from the new competitions, labelled by a teacher detector (machine labels, not hand-checked).
 
-python pseudo_dataset.py FRAMES_ROOT CELLS_ROOT TEACHER.pt OUT_DIR [--exclude AUCMP,USAZFLQ,USWASAM1]
+python pseudo_dataset.py FRAMES_ROOT CELLS_ROOT TEACHER.pt OUT_DIR [--exclude USAZFLQ,USWASAM1] [--cell-model C.pt]
                          [--conf 0.4] [--robot-conf 0.5] [--imgsz 960]
 
 FRAMES_ROOT/EV/Q/*.jpg are the frames mac_worker kept (CV_KEEP_FRAMES); CELLS_ROOT/cells/EV/Q.json is the match's
@@ -39,16 +39,35 @@ def hive_ok(cells_json: Path, top_px: float = 3.0) -> tuple[bool, str]:
     return True, ""
 
 
+def hive_ok_frames(cell_model, frames, top_px: float = 3.0) -> tuple[bool, str]:
+    """hive_ok from the match's kept frames instead of its CELL track."""
+    import cv2
+    from control_vision.analytics.hive import cells_in_frame
+    seen = []
+    for f in frames:
+        img = cv2.imread(str(f))
+        if img is not None:
+            seen.append(upward_cells(cells_in_frame(cell_model, img)))
+    with_cells = [u for u in seen if u]
+    if len(with_cells) < 0.5 * max(1, len(seen)):
+        return False, f"CELLs seen in {len(with_cells)} of {len(seen)} frames"
+    cropped = sum(1 for u in with_cells if any(b[1] <= top_px for b in u.values()))
+    if cropped > 0.5 * len(with_cells):
+        return False, f"HIVE cropped at the top in {cropped} of {len(with_cells)} frames"
+    return True, ""
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("frames")
     ap.add_argument("cells_root")
     ap.add_argument("teacher")
     ap.add_argument("out")
-    ap.add_argument("--exclude", default="AUCMP,USAZFLQ,USWASAM1")
+    ap.add_argument("--exclude", default="USAZFLQ,USWASAM1")
     ap.add_argument("--conf", type=float, default=0.4)
     ap.add_argument("--robot-conf", type=float, default=0.5)
     ap.add_argument("--imgsz", type=int, default=960)
+    ap.add_argument("--cell-model", default="", help="CELL detector, for matches kept as frames only (no CELL track)")
     a = ap.parse_args()
     import cv2
     from ultralytics import YOLO
@@ -57,6 +76,7 @@ def main() -> None:
     (out / "images").mkdir(parents=True, exist_ok=True)
     (out / "labels").mkdir(parents=True, exist_ok=True)
     teacher = YOLO(a.teacher)
+    cell_model = YOLO(a.cell_model) if a.cell_model else None
     sha = hashlib.sha256(Path(a.teacher).read_bytes()).hexdigest()
     rows, skipped = [], []
     for mdir in sorted(p for p in Path(a.frames).glob("*/*") if p.is_dir()):
@@ -64,7 +84,11 @@ def main() -> None:
         if ev in exclude:
             skipped.append((ev, q, "excluded competition"))
             continue
-        ok, why = hive_ok(Path(a.cells_root) / "cells" / ev / f"{q}.json")
+        cj = Path(a.cells_root) / "cells" / ev / f"{q}.json"
+        if not cj.exists() and cell_model is not None:   # frames-only matches: look for the CELLs on the frames
+            ok, why = hive_ok_frames(cell_model, sorted(mdir.glob("*.jpg")))
+        else:
+            ok, why = hive_ok(cj)
         if not ok:
             skipped.append((ev, q, why))
             continue
