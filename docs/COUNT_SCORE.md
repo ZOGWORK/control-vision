@@ -91,6 +91,7 @@ went in by a shot. The line from made shots to HIVE points was fitted on the dev
 | Cached matches, dev (41 competitions) | 1,944 | 18.8 / 11.5 | 0.72 | 15.2 | 23.8 | 6.4 |
 | **Cached matches, test (94 competitions)** | **3,746** | 18.3 / 11.0 | **0.72** | **15.2** | 23.3 | 6.5 |
 | Australian late season + AUCMP, 77 matches (6 competitions, fit on their own dev half) | 154 | 22.3 / 14.6 | 0.67 | 19.7 | 30.5 | 6.5 |
+| **Australian, 144 matches: test half (3 competitions, fit on the other 3)** | **162** | 31.3 / 20.3 | **0.66** | **23.3** | 36.7 | 7.5 |
 
 - Made shots carry most of the HIVE signal: correlation 0.72 against 0.69 for all shots, and the error drops a
   third compared with guessing the average.
@@ -123,17 +124,20 @@ launch speed and angle).
 ### Whole score, Australian matches (all quals processed so far)
 
 Five late-season competitions (AUMPQ1/2, AUBRQ2/3, AUWAQ) and the Australia Championship (AUCMP). Vision points
-(LEAVE + TIPs + CELL balls) against the official points for the same parts. Re-run at 02:00 Dec 6 with 78 matches
-(the first run had 35):
+(LEAVE + TIPs + CELL balls) against the official points for the same parts. Re-run at 12:40 Dec 6 with every
+match the minis finished, 144 of 171 (the earlier runs had 35, then 78; the other 27 are AUCMP matches whose
+stream YouTube was still processing, so they could not be cut yet):
 
-| Set | Matches | Tip count exact (AUTO / TELEOP) | Vision points within 10 of official | Winner agrees with official |
-|---|---:|---|---:|---:|
-| Late-season qualifiers | 62 (was 27) | 85% / 80% (was 83% / 85%) | 58% (was 54%) | 81% (was 89%) |
-| AUCMP (championship) | 16 (was 8) | 47% / 28% (was 44% / 31%) | 12% (was 19%) | 31% (was 25%) |
+| Set | Matches | Tip count exact (AUTO / TELEOP) | Vision points within 10 of official | Vision points MAE | Winner agrees with official |
+|---|---:|---|---:|---:|---:|
+| Late-season qualifiers | 107 (was 62) | 80% / 73% (was 85% / 80%) | 53% (was 58%) | 17.2 (was 13.9) | 72% (was 81%) |
+| AUCMP (championship) | 37 (was 16) | 51% / 35% (was 47% / 28%) | 19% (was 12%) | 48.3 (was 51.8) | 51% (was 31%) |
+| All | 144 (was 78) | 73% / 63% | 44% | 25.1 | 67% |
 
-These counts use v0.5 detections, which never saw AUCMP, so AUCMP stays a fair test of counting even though its
-frames now go into detector training. At the championship alliances made many more tips (3.6 TELEOP tips on
-average against 1.2), and vision misses
+The larger sample pulls the late-season numbers down (the first 62 matches were the easier cameras) and the
+championship numbers up; these are the better estimates. These counts use v0.5 detections, which never saw AUCMP, so
+AUCMP stays a fair test of counting even though its frames now go into detector training. At the championship
+alliances made many more tips (3.4 TELEOP tips on average against 1.35), and vision sees 2.2 of them: it misses
 tips that follow each other quickly. Per-match rows are in the evaluation output (`matches.jsonl`).
 
 ### US matches, whole score
