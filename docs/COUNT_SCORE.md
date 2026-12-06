@@ -79,7 +79,7 @@ Ball-coloured pixels in saved CELL crops (Australian matches, area per ball fitt
 competitions) were not better either: MAE 2.19 on the fitting matches. A ball-in-CELL counter needs its own labels
 (next steps).
 
-### Ball trajectories (shots), 2,845 cached matches from 135 competitions + 77 Australian matches
+### Ball trajectories (shots), 2,845 cached matches from 135 competitions + 171 Australian matches
 
 Each tracked flight has a path, a release point, the launching robot, launch speed and angle, and made or missed
 (it ends in a CELL zone). There is no per-shot truth, so `scripts/analytics/shot_eval.py` checks the shots against
