@@ -193,6 +193,7 @@ choosing a model), `scripts/analytics/holdout_eval.py`, Ultralytics validator at
 | **v0.7 YOLO11m** | **0.857** | **0.652** | 0.940 | 0.846 | 0.878 | 0.765 |
 | v0.5 YOLO11s (current app model) | 0.870 | 0.663 | 0.945 | 0.846 | 0.896 | 0.791 |
 | v0.8.1 (v0.7 + 2,666 machine-labelled Australian frames) | 0.858 | 0.654 | 0.942 | 0.843 | 0.876 | 0.769 |
+| v0.8.2 (stock yolo11m + the same frames, best epoch 15 of 33 run) | 0.847 | 0.641 | 0.952 | 0.829 | 0.876 | 0.729 |
 
 The larger model alone did not help: v0.7 is level with YOLO11n trained on the same images and a little below v0.5.
 The amount and kind of training data matter more than model size here. v0.5 stays the app model.
@@ -210,6 +211,14 @@ were made by v0.8.1. Its validation mAP50 peaked at 0.901 at epoch 15. The resum
 model, epochs, hours and lr0. The chain config can also fix the teacher and student; both now point at v0.5. From
 its next start, the watcher skips a round when the frames, teacher and student are all unchanged. A model replaces
 v0.5 only if it beats v0.5's 0.870 holdout mAP50.
+
+On the holdout, v0.8.2's best weights (epoch 15, saved before the run stopped) score 0.847 mAP50: below v0.5
+(0.870), v0.7 (0.857) and v0.8.1 (0.858). v0.5 stays the app model. Round 2 never reached epoch 40. It died four
+times with "forrtl: error (200): program aborting due to window-CLOSE event": the Intel Fortran runtime that
+numpy and torch load with MKL ends the process when a console it is attached to closes. The launcher now sets
+`FOR_DISABLE_CONSOLE_CTRL_HANDLER=1` to turn that off. The laptop then shut down unexpectedly twice under training
+load (17:30 and 17:39, Kernel-Power 41), with the last checkpoint at epoch 33. GPU training on the laptop is paused
+until that is understood.
 
 ## Next steps
 
