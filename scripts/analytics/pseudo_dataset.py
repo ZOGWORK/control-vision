@@ -67,6 +67,7 @@ def main() -> None:
     ap.add_argument("--conf", type=float, default=0.4)
     ap.add_argument("--robot-conf", type=float, default=0.5)
     ap.add_argument("--imgsz", type=int, default=960)
+    ap.add_argument("--tta", action="store_true", help="test-time augmentation (flips and scales) for steadier labels")
     ap.add_argument("--cell-model", default="", help="CELL detector, for matches kept as frames only (no CELL track)")
     a = ap.parse_args()
     import cv2
@@ -97,7 +98,7 @@ def main() -> None:
             if frame is None:
                 continue
             h, w = frame.shape[:2]
-            r = teacher.predict(frame, imgsz=a.imgsz, conf=min(a.conf, a.robot_conf), verbose=False)[0]
+            r = teacher.predict(frame, imgsz=a.imgsz, conf=min(a.conf, a.robot_conf), verbose=False, augment=a.tta)[0]
             lines = []
             for (x0, y0, x1, y1), c, s in zip(r.boxes.xyxy.tolist(), r.boxes.cls.tolist(), r.boxes.conf.tolist()):
                 if s < (a.robot_conf if int(c) == 0 else a.conf):
