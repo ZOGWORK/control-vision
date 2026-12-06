@@ -1,0 +1,138 @@
+# Count and score: what works and what does not (Dec 6, 2026)
+
+Plan: [COUNT_SCORE_PLAN.md](COUNT_SCORE_PLAN.md). Code: `control_vision/analytics/count.py` (counts),
+`control_vision/analytics/score.py` (points, running score, comparison), tests in `tests/test_count_score.py`.
+Every number below comes from real match video run through the detector, checked against the official FTCScout
+breakdown of the same match. Nothing was hand-entered.
+
+## How to run it
+
+One video, end to end (the same analysis the app runs, then count and score):
+
+```powershell
+python scripts/analytics/score_video.py MATCH.mp4 v050.pt cells-v1.pt out.json --official USWASAM1.json --match 3
+```
+
+Many matches from the batch caches (detections, CELL boxes and overlay readings the Mac minis keep):
+
+```powershell
+python scripts/analytics/tip_eval.py FTCSCOUT_DIR OUT ROOT1 ROOT2 ...
+python scripts/analytics/count_eval.py ROOT FTCSCOUT_DIR OUT --roots ROOT2,ROOT3
+```
+
+`FTCSCOUT_DIR` holds `https://api.ftcscout.org/rest/v1/events/2026/<code>/matches` for each competition.
+
+## What it counts
+
+| Count | How | Result |
+|---|---|---|
+| HIVE TIPs | each tip turns the HIVE over, so the upward CELL's box changes shape and stays changed (5 s); a change both HIVEs make together is the camera | works on most cameras, see below |
+| AUTO vs TELEOP tips | the match clock from the overlay timer | 80% exact for AUTO tips |
+| Balls in the upward CELL | ball boxes inside the upward CELL box (or ball-coloured pixels in it) | does not work yet: the detector misses most balls sitting in a CELL |
+| Balls to tip | the CELL's level before this match's tips, minus the level now | shown; limited by the CELL count |
+| LEAVE | robots that left their start position during AUTO | does not work yet: robots at the wall are often not detected at the start |
+| PARK | needs the loading zones (a calibrated field) | not counted |
+| Shots, intakes, balls held, tips per robot | existing engine and report (`MATCH_ANALYTICS.md`) | passed through unchanged |
+| FLOWER, GARDEN, fouls | not seen | not counted; shown as the official remainder |
+
+## Points
+
+Checked against real breakdowns (USMIMIQ1 Q1 red: HIVE 56 = 2 TELEOP tips x 20 + 8 CELL balls x 2; the parts add
+up to the official total including the 20-point foul credit). LEAVE 3, PARK 5, TIP 20, CELL ball 2, FLOWER 2 per
+ball + 5 bottom NECTAR bonus, GARDEN 1, MINOR / MAJOR foul 5 / 20 to the opponent. The brief's list was right;
+FLOWER, GARDEN and fouls were the missing rows.
+
+Vision points = LEAVE + TIPs + CELL balls. They are compared with the official points for the same parts, and the
+official total and the overlay's last live score are shown beside them.
+
+## Results
+
+### HIVE TIPs, 2,603 matches from 126 competitions (US and Australia)
+
+Competitions are split by a fixed hash of the event code. Settings were chosen on the "dev" third only.
+
+| Split | Alliance-matches | Exact | Within 1 | MAE | Guess-the-average MAE | Mean tips (vision / official) |
+|---|---:|---:|---:|---:|---:|---|
+| dev (41 competitions) | 1,830 | 59.2% | 84.5% | 0.71 | 1.22 | 1.57 / 1.75 |
+| **test (85 competitions)** | **3,376** | **58.5%** | **83.5%** | **0.72** | 1.14 | 1.28 / 1.56 |
+
+Against the overlay's tip times (within 4 s): recall 0.55, precision 0.64 on test. Reading the overlay's tip
+counter is still far more accurate: 97.5% exact on the same test matches (3,185 with an overlay).
+
+What changed to get here (all on dev):
+- First version, a change in the number of CELL boxes: MAE 1.9, precision 0.34. On far cameras the lower CELL's
+  box flickers in and out of detection, which looked like a tip.
+- Upward CELL shape only (centre height and height, in CELL widths): MAE 1.04.
+- Finer scale (0.15 CELL widths) and a 5 s hold: MAE 0.71.
+
+### Balls left in the upward CELL, 2,831 US matches (detector boxes)
+
+| Split | Alliance-matches | Exact | Within 1 | MAE | Guess-the-average MAE | Mean (vision / official) |
+|---|---:|---:|---:|---:|---:|---|
+| dev | 1,920 | 39.4% | 52.2% | 1.81 | 1.77 | 0.80 / 2.53 |
+| test | 3,698 | 37.2% | 47.9% | 1.97 | 1.76 | 0.70 / 2.61 |
+
+This is no better than guessing the average. The v0.5 detector was trained on labels that rarely box balls inside a
+CELL (behind clear plastic, often at the top edge of the frame), so it sees about a quarter of them. Changing the
+end-of-match window (1 s before to 6 s after, up to 20 s before) moved test MAE only between 1.89 and 2.09.
+Ball-coloured pixels in saved CELL crops (Australian matches, area per ball fitted on the non-holdout
+competitions) were not better either: MAE 2.19 on the fitting matches. A ball-in-CELL counter needs its own labels
+(next steps).
+
+### Whole score, Australian matches (all quals processed so far)
+
+Five late-season competitions (AUMPQ1/2, AUBRQ2/3, AUWAQ, 27 matches) and the Australia Championship
+(AUCMP, holdout, 8 matches so far). Vision points (LEAVE + TIPs + CELL balls) against the official points for the
+same parts:
+
+| Set | Matches | Tip count exact (AUTO / TELEOP) | Vision points within 10 of official | Winner agrees with official |
+|---|---:|---|---:|---:|
+| Late-season qualifiers | 27 | 83% / 85% | 54% | 89% |
+| AUCMP (championship holdout) | 8 | 44% / 31% | 19% | 25% |
+
+At the championship alliances made many more tips (3.7 TELEOP tips on average against 1.1), and vision misses
+tips that follow each other quickly. Per-match rows are in the evaluation output (`matches.jsonl`).
+
+### US matches, whole score
+
+On the test competitions (1,865 matches) vision points are within 10 of the official points for the same parts for
+45% of alliances (MAE 20.7, mostly the CELL undercount), and the higher vision score is the official winner in
+62% of matches. The parts vision cannot see (PARK, FLOWER, GARDEN, fouls) average 16.6 points per alliance.
+
+### One full match through the app path: Salk Q3
+
+`score_video.py` on the Salk Q3 video (a camera that crops the top of the HIVE, the hardest case), 15 frames a
+second, 697 s on the laptop GPU while training ran:
+
+| | Red vision / official | Blue vision / official |
+|---|---|---|
+| AUTO tips | 2 / 2 | 0 / 0 |
+| TELEOP tips | 2 / 5 | 5 / 4 |
+| CELL balls at end | 1 / 6 | 0 / 0 |
+| LEAVE | 0 / 2 | 1 / 1 |
+| Vision points / official same parts | 82 / 158 | 103 / 83 |
+| Official total / overlay last live score | 180 / 156 | 103 / 93 |
+
+Vision gets the winner wrong here.
+
+## What works, what does not
+
+Works:
+- The full chain runs on real full matches: video -> detections -> CELL boxes -> counts -> points -> running score
+  -> comparison with the official breakdown, in the app's analysis (`run.analyze_video` now returns `counts`,
+  `vision_score` and `running_score`) and in batch.
+- HIVE TIPs from vision alone on most qualifier cameras (85% exact on late-season Australian qualifiers, 58.5% on
+  85 US/AU test competitions), with AUTO/TELEOP split by the match clock.
+- The point table, checked against official breakdowns.
+
+Does not work yet:
+- Balls left in the CELL (the detector misses them), LEAVE (robots at the wall missed at the start), PARK (needs
+  a calibrated field), FLOWER and GARDEN (not looked at).
+- Fast tip sequences at the championship.
+
+## Next steps
+
+1. Ball-in-CELL counter: label balls on CELL crops (the Mac worker now saves them for every match, about once a
+   second) and train a small detector on the crops; check against `dcHivePollenNectar`.
+2. LEAVE and PARK from tracked robot positions on a calibrated field (field keypoint model) rather than raw boxes.
+3. Until then, the overlay's tip counter (97% exact) is the better tip source where a stream shows it.

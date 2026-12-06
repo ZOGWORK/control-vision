@@ -179,13 +179,13 @@ def main() -> None:
             if not m["track"]:
                 for colour in ("red", "blue"):
                     counts["alliances"][colour].update(auto_tips=None, teleop_tips=None)
-            cmp = compare(counts, m["off"], m["overlay_final"])
             if END_WINDOW and m["clock"]:
                 for colour in ("red", "blue"):
                     if counts["alliances"][colour]["cell_end"] is not None:
                         s_ = C.CellSeries({colour: [(t, n) for t, c, n in m["readings"] if c == colour]})
                         counts["alliances"][colour]["cell_end"] = C.end_count(s_, colour, m["clock"], before=END_WINDOW[0],
                                                                              after=END_WINDOW[1])
+            cmp = compare(counts, m["off"], m["overlay_final"])
             split = ("fit" if m["ev"] in fit else "test") if fit else split_of(m["ev"])
             row = {"event": m["ev"], "match": m["q"], "split": split,
                    "has_cells": bool(m["readings"]), "clock": counts["clock"], "leave": counts.get("leave"),
