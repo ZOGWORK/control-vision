@@ -105,16 +105,18 @@ launch speed and angle).
 
 ### Whole score, Australian matches (all quals processed so far)
 
-Five late-season competitions (AUMPQ1/2, AUBRQ2/3, AUWAQ, 27 matches) and the Australia Championship
-(AUCMP, holdout, 8 matches so far). Vision points (LEAVE + TIPs + CELL balls) against the official points for the
-same parts:
+Five late-season competitions (AUMPQ1/2, AUBRQ2/3, AUWAQ) and the Australia Championship (AUCMP). Vision points
+(LEAVE + TIPs + CELL balls) against the official points for the same parts. Re-run at 02:00 Dec 6 with 78 matches
+(the first run had 35):
 
 | Set | Matches | Tip count exact (AUTO / TELEOP) | Vision points within 10 of official | Winner agrees with official |
 |---|---:|---|---:|---:|
-| Late-season qualifiers | 27 | 83% / 85% | 54% | 89% |
-| AUCMP (championship holdout) | 8 | 44% / 31% | 19% | 25% |
+| Late-season qualifiers | 62 (was 27) | 85% / 80% (was 83% / 85%) | 58% (was 54%) | 81% (was 89%) |
+| AUCMP (championship) | 16 (was 8) | 47% / 28% (was 44% / 31%) | 12% (was 19%) | 31% (was 25%) |
 
-At the championship alliances made many more tips (3.7 TELEOP tips on average against 1.1), and vision misses
+These counts use v0.5 detections, which never saw AUCMP, so AUCMP stays a fair test of counting even though its
+frames now go into detector training. At the championship alliances made many more tips (3.6 TELEOP tips on
+average against 1.2), and vision misses
 tips that follow each other quickly. Per-match rows are in the evaluation output (`matches.jsonl`).
 
 ### US matches, whole score
