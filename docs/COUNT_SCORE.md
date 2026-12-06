@@ -156,6 +156,26 @@ Does not work yet:
   a calibrated field), FLOWER and GARDEN (not looked at).
 - Fast tip sequences at the championship.
 
+## Detector v0.7 (YOLO11m, 960 px)
+
+Trained on the laptop RTX 4050 on the human-checked biobuzz-v4 event split (train 5,576 / val 873 images), 23:14
+Dec 5 to 06:17 Dec 6 (7.0 h wall clock, including a one-hour pause). Early stopping ended it after 39 of 40 epochs; the best
+epoch was 24, val mAP50 0.910, mAP50-95 0.683.
+
+On the human-checked holdout competitions (USAZFLQ, USWASAM1: 660 images, 9,918 boxes, never used for training or
+choosing a model), `scripts/analytics/holdout_eval.py`, Ultralytics validator at confidence 0.001:
+
+| Model | mAP50 | mAP50-95 | robot | pollen | red nectar | blue nectar |
+|---|---:|---:|---:|---:|---:|---:|
+| YOLO11n (class project model, same split) | 0.852 | 0.652 | 0.929 | 0.840 | 0.884 | 0.756 |
+| **v0.7 YOLO11m** | **0.857** | **0.652** | 0.940 | 0.846 | 0.878 | 0.765 |
+| v0.5 YOLO11s (current app model) | 0.870 | 0.663 | 0.945 | 0.846 | 0.896 | 0.791 |
+
+The larger model alone did not help: v0.7 is level with YOLO11n trained on the same images and a little below v0.5.
+The amount and kind of training data matter more than model size here. v0.5 stays the app model. The watcher
+(`train_chain.py`) started round 1 on its own at 06:19: machine labels from v0.7 on the new Australian frames
+(including AUCMP), then a 7 h fine-tune. It is checked on the same holdout when it ends.
+
 ## Next steps
 
 1. Ball-in-CELL counter: label balls on CELL crops (the Mac worker now saves them for every match, about once a
