@@ -79,6 +79,30 @@ Ball-coloured pixels in saved CELL crops (Australian matches, area per ball fitt
 competitions) were not better either: MAE 2.19 on the fitting matches. A ball-in-CELL counter needs its own labels
 (next steps).
 
+### Ball trajectories (shots), 2,845 cached matches from 135 competitions + 77 Australian matches
+
+Each tracked flight has a path, a release point, the launching robot, launch speed and angle, and made or missed
+(it ends in a CELL zone). There is no per-shot truth, so `scripts/analytics/shot_eval.py` checks the shots against
+what the official breakdown has per alliance: HIVE points (TIPs x 20 + CELL balls x 2). Every one of those balls
+went in by a shot. The line from made shots to HIVE points was fitted on the dev competitions only.
+
+| Set | Alliance-matches | Shots / made per alliance | Correlation, made shots vs HIVE points | HIVE points MAE from made shots | Guess-the-average MAE | Made shots per official tip (median) |
+|---|---:|---|---:|---:|---:|---:|
+| Cached matches, dev (41 competitions) | 1,944 | 18.8 / 11.5 | 0.72 | 15.2 | 23.8 | 6.4 |
+| **Cached matches, test (94 competitions)** | **3,746** | 18.3 / 11.0 | **0.72** | **15.2** | 23.3 | 6.5 |
+| Australian late season + AUCMP, 77 matches (6 competitions, fit on their own dev half) | 154 | 22.3 / 14.6 | 0.67 | 19.7 | 30.5 | 6.5 |
+
+- Made shots carry most of the HIVE signal: correlation 0.72 against 0.69 for all shots, and the error drops a
+  third compared with guessing the average.
+- 84% of test shots have a launching robot (release point credited to a robot); 60% are made.
+- In 7% of alliance-matches with at least one official tip (208 of 2,876 on test) no made shot was seen: flights
+  hidden behind robots or the HIVE, or a camera too far away for the ball tracker.
+- About 6.5 made shots per official tip fits a CELL that tips after about six balls, so the tracker is not wildly
+  over- or under-counting made shots on average. This is an average check, not a per-shot check.
+
+The app's `counts` now has a `shots` block per alliance (shots, made, missed per period, release points, median
+launch speed and angle).
+
 ### Whole score, Australian matches (all quals processed so far)
 
 Five late-season competitions (AUMPQ1/2, AUBRQ2/3, AUWAQ, 27 matches) and the Australia Championship

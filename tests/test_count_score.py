@@ -224,3 +224,22 @@ class PoseTipTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ShotCountTest(unittest.TestCase):
+    def test_per_alliance_and_period(self):
+        from control_vision.analytics.count import shot_counts
+        clock = MatchClock(0.0, 158.0)
+        shots = [{"t": 5.0, "alliance": "red", "robot": "R1", "outcome": "made", "launch": [100, 400],
+                  "speed_fps": 10.0, "angle_deg": 60.0},
+                 {"t": 80.0, "alliance": "red", "robot": None, "outcome": "missed", "launch": [120, 410],
+                  "speed_fps": 12.0, "angle_deg": 50.0},
+                 {"t": 90.0, "alliance": "blue", "robot": "B1", "outcome": "unknown", "launch": [700, 400],
+                  "speed_fps": 8.0, "angle_deg": 70.0}]
+        c = shot_counts(shots, clock)
+        self.assertEqual((c["red"]["shots"], c["red"]["made"], c["red"]["missed"], c["red"]["with_robot"]), (2, 1, 1, 1))
+        self.assertEqual(c["red"]["by_period"]["auto"], {"shots": 1, "made": 1, "missed": 0})
+        self.assertEqual(c["red"]["by_period"]["teleop"], {"shots": 1, "made": 0, "missed": 1})
+        self.assertEqual(c["red"]["median_speed_fps"], 11.0)
+        self.assertEqual(c["blue"]["made"], 0)
+        self.assertEqual(c["blue"]["release_points"], [[700, 400]])

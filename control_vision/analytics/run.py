@@ -421,6 +421,9 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     clock = MatchClock.from_overlay(overlay if overlay.present else None)
     counts = count_match(cell_counts, clock, seen_dets, rep, last_t=t, cell_track=cells)         if cells is not None else None
     shots = [_shot_dict(s) for s in an.shots]
+    if counts is not None:
+        from .count import shot_counts
+        counts["shots"] = shot_counts(shots, clock)
     tips = rep["tips"]
     score, timeline = {}, {}
     for a in ("red", "blue"):
