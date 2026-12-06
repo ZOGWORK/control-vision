@@ -100,6 +100,23 @@ went in by a shot. The line from made shots to HIVE points was fitted on the dev
 - About 6.5 made shots per official tip fits a CELL that tips after about six balls, so the tracker is not wildly
   over- or under-counting made shots on average. This is an average check, not a per-shot check.
 
+Per shot, against the hand labels (`docs/shot_labels/`: 366 shots in 91 windows of 20 matches; launch times
+matched one-to-one within 0.8 s by `score_labels.py`). Re-run Dec 6 on the current engine (tracker v7, after the
+Dec 2 robot-identity repair and the Dec 3 flight-end change), tracks rebuilt from the minis' cv5 detections, tuned
+thresholds, made or missed judged against the labelled CELL boxes:
+
+| Engine | Shot recall | Shot precision | Made recall | Made precision | Alliance correct |
+|---|---:|---:|---:|---:|---:|
+| Nov 30 (tracker v6, `MATCH_ANALYTICS.md`) | 0.66 | 0.66 | 0.56 | 0.57 | 0.84 |
+| **Dec 6 (tracker v7)** | **0.653** | **0.642** | **0.544** | **0.546** | **0.854** |
+
+- Two thirds of real shots are found, at launch time within 0.8 s, and two thirds of found shots are real. The
+  release point is the launch position at that time.
+- Made or missed is right for about half: most missed made shots are seen only as a ball falling inside the CELL,
+  because the rising arc is cut off at the top of the frame (`MATCH_ANALYTICS.md`).
+- Without CELL boxes (outcome from learned end-point zones, no colour), made recall is 0.569 but made precision drops
+  to 0.48 and the alliance is right for only 27% of shots, so the CELL detector is what makes shot alliances usable.
+
 The app's `counts` now has a `shots` block per alliance (shots, made, missed per period, release points, median
 launch speed and angle).
 
