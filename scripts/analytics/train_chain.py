@@ -14,7 +14,10 @@ CONFIG.json (paths on this machine):
   "minis": [["amelia", "100.102.119.75"], ...], "ssh_key": ".../dormlab_windows_ed25519",
   "frame_dirs": ["cv7", "cvframes"],           # folders on each mini holding frames/EV/Q/*.jpg (+ cells/)
   "exclude": "USAZFLQ,USWASAM1",               # human-checked holdout competitions: never trained on
-  "round_hours": 7
+  "round_hours": 7,
+  "teacher": ".../v050.pt",                    # optional: label with this model instead of the last round's best
+  "student": ".../v050.pt",                    # optional: start each round from this model instead of the last best
+  "tag": "s960"                                # optional: run name suffix (biobuzz-0.8.N-TAG), default m960
 }
 
 Every action is appended to WORK/train_chain.log. State (round number, current run) is in WORK/train_chain.json, so
@@ -86,8 +89,18 @@ def launch(args: list, logname: str) -> None:
                      stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags)
 
 
+def train_args(cur: dict) -> list:
+    args = [cur["data"], cur["out"], "--name", cur["name"]]
+    for key in ("model", "epochs", "hours", "lr0"):
+        if cur.get(key) is not None:
+            args += [f"--{key}", str(cur[key])]
+    return args
+
+
 def resume(cur: dict) -> None:
-    launch([cur["data"], cur["out"], "--name", cur["name"], "--resume"], f"{cur['name']}.log")
+    # Pass the round's own settings too: a run that died before its first checkpoint starts over with them, not with
+    # train_v7's defaults (round 2 restarted from stock yolo11m.pt at lr 0.01 because only --resume was passed).
+    launch(train_args(cur) + ["--resume"], f"{cur['name']}.log")
 
 
 def sync_frames(dest: Path) -> None:
@@ -111,16 +124,19 @@ def next_round(st: dict) -> None:
     sync_frames(data_dir)
     # Round 1 on 2,666 frames ended at its epoch-1 weights (holdout mAP50 0.858, level with its teacher), so a
     # round on the same frames is wasted GPU time: wait for new frames instead.
+    teacher = Path(CFG.get("teacher") or best)
+    student = Path(CFG.get("student") or best)
     frames = sum(1 for p in (data_dir / "frames").rglob("*") if p.is_file())
-    if frames == st.get("frames_labelled"):
-        log(f"round {n}: no new frames since the last round ({frames}); checking again in 1 h")
+    key = f"{frames} {teacher} {student}"
+    if key == st.get("labelled_key"):
+        log(f"round {n}: no new frames and no new teacher since the last round ({frames}); checking again in 1 h")
         time.sleep(3600)
         return
-    st["frames_labelled"] = frames
+    st["labelled_key"] = key
     pseudo = WORK / f"pseudo-r{n}"
-    log(f"round {n}: labelling frames with {best}")
+    log(f"round {n}: labelling {frames} frames with {teacher}")
     r = subprocess.run([CFG["python"], str(Path(CFG["scripts"]) / "pseudo_dataset.py"), str(data_dir / "frames"),
-                        str(data_dir), str(best), str(pseudo), "--exclude", CFG["exclude"], "--tta",
+                        str(data_dir), str(teacher), str(pseudo), "--exclude", CFG["exclude"], "--tta",
                         "--cell-model", CFG["cell_model"]], capture_output=True, text=True)
     log(f"round {n}: labels: {r.stdout.strip()[-300:]} {r.stderr.strip()[-300:] if r.returncode else ''}")
     human = Path(CFG["human_data"])
@@ -129,13 +145,13 @@ def next_round(st: dict) -> None:
     yaml = WORK / f"round{n}.data.yaml"
     yaml.write_text(f"path: {root}\ntrain:\n  - images/train\n  - {(pseudo / 'images').as_posix()}\n"
                     "val: images/val\nnames:\n  0: robot\n  1: yellow_pollen\n  2: red_nectar\n  3: blue_nectar\n")
-    name = f"biobuzz-0.8.{n}-m960"
-    st.update(round=n, restarts=0, current={"name": name, "data": str(yaml), "out": "runs", "epochs": 100,
-                                             "init": str(best)})
+    name = f"biobuzz-0.8.{n}-{CFG.get('tag', 'm960')}"
+    cur = {"name": name, "data": str(yaml), "out": "runs", "epochs": 100, "model": str(student),
+           "hours": CFG["round_hours"], "lr0": 0.002, "teacher": str(teacher)}
+    st.update(round=n, restarts=0, current=cur)
     save_state(st)
-    log(f"round {n}: training {name} from {best} for {CFG['round_hours']} h on human split + machine labels")
-    launch([str(yaml), "runs", "--name", name, "--model", str(best), "--epochs", "100", "--hours",
-            str(CFG["round_hours"]), "--lr0", "0.002"], f"{name}.log")
+    log(f"round {n}: training {name} from {student} for {CFG['round_hours']} h on human split + machine labels")
+    launch(train_args(cur), f"{name}.log")
 
 
 def main() -> None:

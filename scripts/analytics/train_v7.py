@@ -62,14 +62,18 @@ def main() -> None:
     manifest = Path(a.data).parent / "split_manifest.csv"
     if manifest.exists():
         record["split_manifest_sha256"] = file_sha256(manifest)
-    (out / f"{a.name}.record.json").write_text(json.dumps(record, indent=1))
     last = run_dir(out, a.name) / "weights" / "last.pt"
+    rec_path = out / f"{a.name}.record.json"
+    if a.resume and last.exists() and rec_path.exists():   # keep the settings the run started with
+        record = json.loads(rec_path.read_text())
+        record.setdefault("resumed", []).append(time.strftime("%Y-%m-%dT%H:%M:%S%z"))
+    rec_path.write_text(json.dumps(record, indent=1))
     if a.resume and last.exists():
         YOLO(str(last)).train(resume=True)
     else:
         YOLO(a.model).train(**cfg)
     record["finished"] = time.strftime("%Y-%m-%dT%H:%M:%S%z")
-    (out / f"{a.name}.record.json").write_text(json.dumps(record, indent=1))
+    rec_path.write_text(json.dumps(record, indent=1))
 
 
 if __name__ == "__main__":
