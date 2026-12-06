@@ -49,11 +49,17 @@ def match_times(pred: list[float], truth: list[float], tol: float = 4.0) -> int:
 def evaluate(matches, params) -> tuple[list, dict]:
     rows = []
     for m in matches:
-        kw = dict(window=params["window"], threshold=params["threshold"])
-        other = {c: C.pose_changes(m["cells"], c, **kw) for c in ("red", "blue")}
+        if params.get("method") == "stable":
+            tips_by = {c: C.detect_tips_stable(m["cells"], c, m["clock"], threshold=params["threshold"],
+                                               same_time=params["same_time"], hold=params["hold"], tol=params["tol"])
+                       for c in ("red", "blue")}
+        else:
+            kw = dict(window=params["window"], threshold=params["threshold"])
+            other = {c: C.pose_changes(m["cells"], c, **kw) for c in ("red", "blue")}
+            tips_by = {c: C.detect_tips_pose(m["cells"], c, m["clock"], other["blue" if c == "red" else "red"],
+                                             same_time=params["same_time"], **kw) for c in ("red", "blue")}
         for colour in ("red", "blue"):
-            tips = C.detect_tips_pose(m["cells"], colour, m["clock"], other["blue" if colour == "red" else "red"],
-                                      same_time=params["same_time"], **kw)
+            tips = tips_by[colour]
             off = m["off"][colour]
             ov_times = [t for t, _ in m["ov"].live_steps(f"{colour}_tips")] if m["ov"] else []
             rows.append({"event": m["ev"], "match": m["q"], "alliance": colour, "split": split_of(m["ev"]),
@@ -90,6 +96,7 @@ def main() -> None:
     ap.add_argument("out")
     ap.add_argument("roots", nargs="+")
     ap.add_argument("--grid", action="store_true")
+    ap.add_argument("--method", choices=("stable", "pose"), default="stable")
     a = ap.parse_args()
     ftc, out = Path(a.ftcscout), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
@@ -114,13 +121,19 @@ def main() -> None:
             matches.append({"ev": ev, "q": q, "cells": cells, "ov": ov, "clock": clock, "off": off})
     print("matches", len(matches), flush=True)
 
-    params = {"window": 3, "threshold": 1.0, "same_time": 1.5}
+    if a.method == "stable":
+        params = {"method": "stable", **C.TIP_PARAMS}
+        combos = [{"method": "stable", "hold": h, "tol": tl, "threshold": th, "same_time": 2.0}
+                  for h, tl, th in itertools.product((2.0, 3.0, 5.0), (0.4, 0.6, 0.9), (0.6, 1.0, 1.5))]
+    else:
+        params = {"method": "pose", "window": 3, "threshold": 1.0, "same_time": 1.5}
+        combos = [{"method": "pose", "window": w, "threshold": th, "same_time": 1.5}
+                  for w, th in itertools.product((3, 4, 5, 6), (1.0, 1.5, 2.0))]
     grid_log = []
     if a.grid:
         dev = [m for m in matches if split_of(m["ev"]) == "dev"]
         best = None
-        for w, th, st in itertools.product((3, 4, 5, 6), (1.0, 1.5, 2.0), (1.5,)):
-            p = {"window": w, "threshold": th, "same_time": st}
+        for p in combos:
             _, s = evaluate(dev, p)
             grid_log.append({**p, **s["dev"]})
             print(p, s["dev"]["mae"], s["dev"]["exact"], flush=True)

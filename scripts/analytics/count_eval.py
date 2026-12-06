@@ -23,13 +23,15 @@ from pathlib import Path
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+sys.path.insert(0, str(Path(__file__).resolve().parent))
 from control_vision.analytics import count as C  # noqa: E402
 from control_vision.analytics.detect import load_detections  # noqa: E402
 from control_vision.analytics.hive import parse_cell_track  # noqa: E402
 from control_vision.analytics.io import load_overlay  # noqa: E402
 
-READER, CONF = "det", 0.25
+READER, CONF, LEAVE, END_WINDOW = "det", 0.25, True, None
 from control_vision.analytics.score import SEEN, compare, vision_score  # noqa: E402
+from tip_eval import split_of  # noqa: E402  (same dev/test split of competitions as the tip evaluation)
 
 PAD = 0.15  # mac_worker.keep_cell_crops
 
@@ -76,25 +78,29 @@ def load_match(root: Path, ev: str, q: str):
     rep_p = root / "reports" / ev / f"{q}.json"
     rep = json.loads(rep_p.read_text()) if rep_p.exists() else None
     clock = C.MatchClock.from_overlay(ov)
-    dets = load_detections(det, (clock.start - 1, clock.auto_end + 1))[0] if det.exists() and clock else None
+    dets = load_detections(det, (clock.start - 1, clock.auto_end + 1))[0] if det.exists() and clock and LEAVE else None
     crops = root / "cellcrops" / ev / q
+    cj = root / "cells" / ev / f"{q}.json"
+    track = parse_cell_track(json.loads(cj.read_text())) if cj.exists() else None
+    readings = None
     if READER == "pixel":
         readings = crop_readings(crops) if crops.is_dir() else None
     else:
-        cj = root / "cells" / ev / f"{q}.json"
-        readings = None
-        if det.exists() and cj.exists():
-            track = parse_cell_track(json.loads(cj.read_text()))
+        cc = root / "cellcounts" / ev / f"{q}.json"     # dump_cell_counts.py output (made where the dets are)
+        if cc.exists():
+            pts = json.loads(cc.read_text())["points"]
+            readings = [(t, c, n) for c, p in pts.items() for t, n in p]
+        elif det.exists() and track:
             series = C.det_cell_series(det, track, conf=CONF)
-            readings = [(t, c, n) for c, pts in series.points.items() for t, n in pts]
-    return dets, ov, rep, readings
+            readings = [(t, c, n) for c, p in series.points.items() for t, n in p]
+    return dets, ov, rep, readings, track
 
 
-def counts_for(readings, ball_area, clock, dets, rep, last_t):
+def counts_for(readings, ball_area, clock, dets, rep, last_t, track):
     s = C.CellSeries()
     for t, colour, r in readings or []:
         s.add(colour, t, C.balls_from_reading(r, ball_area) if READER == "pixel" else r)
-    return C.count_match(s, clock, dets, rep, last_t=last_t)
+    return C.count_match(s, clock, dets, rep, last_t=last_t, cell_track=track)
 
 
 def main() -> None:
@@ -107,29 +113,37 @@ def main() -> None:
     ap.add_argument("--events", default="")
     ap.add_argument("--reader", choices=("det", "pixel"), default="det")
     ap.add_argument("--conf", type=float, default=0.25)
+    ap.add_argument("--end-window", default="", help="seconds before,after the match end for the CELL count")
+    ap.add_argument("--roots", default="", help="more ROOT folders, comma-separated (one match counted once)")
+    ap.add_argument("--no-leave", action="store_true", help="skip LEAVE (reads the detections; slow without them)")
     a = ap.parse_args()
-    global READER, CONF
-    READER, CONF = a.reader, a.conf
+    global READER, CONF, LEAVE, END_WINDOW
+    READER, CONF, LEAVE = a.reader, a.conf, not a.no_leave
+    END_WINDOW = tuple(float(v) for v in a.end_window.split(",")) if a.end_window else None
     root, ftc, out = Path(a.root), Path(a.ftcscout), Path(a.out)
     out.mkdir(parents=True, exist_ok=True)
     want = {e for e in a.events.split(",") if e}
     fit = {e for e in a.fit_events.split(",") if e}
 
-    matches = []
-    for det in sorted((root / "dets").glob("*/*.npz")):
-        ev, q = det.parent.name, det.stem
+    matches, seen = [], set()
+    for root, cj in [(r, c) for r in [root] + [Path(x) for x in a.roots.split(",") if x]
+                     for c in sorted((r / "cells").glob("*/*.json"))]:
+        ev, q = cj.parent.name, cj.stem
+        if (ev, q) in seen:
+            continue
+        seen.add((ev, q))
         if want and ev not in want:
             continue
         off = official_match(ftc, ev, q)
         if off is None:
             continue
-        dets, ov, rep, readings = load_match(root, ev, q)
+        dets, ov, rep, readings, track = load_match(root, ev, q)
         clock = C.MatchClock.from_overlay(ov)
         last_t = None
         overlay_final = None
         if ov is not None and ov.present is not False and ov.samples:
             overlay_final = {x: ov.final(f"{x}_score") for x in ("red", "blue")}
-        matches.append(dict(ev=ev, q=q, dets=dets, clock=clock, rep=rep, readings=readings, off=off,
+        matches.append(dict(ev=ev, q=q, dets=dets, clock=clock, rep=rep, readings=readings, off=off, track=track,
                             last_t=last_t, overlay_final=overlay_final))
         print("loaded", ev, q, "crops" if readings else "no crops", "clock" if clock else "no clock", flush=True)
 
@@ -158,14 +172,23 @@ def main() -> None:
     rows = []
     with open(out / "matches.jsonl", "w") as f:
         for m in matches:
-            counts = counts_for(m["readings"], ball_area, m["clock"], m["dets"], m["rep"], m["last_t"])
-            if not m["readings"]:   # no pixels kept for this match: CELL counts and tips are unknown, not zero
+            counts = counts_for(m["readings"], ball_area, m["clock"], m["dets"], m["rep"], m["last_t"], m["track"])
+            if not m["readings"]:   # no CELL readings for this match: CELL counts are unknown, not zero
                 for colour in ("red", "blue"):
-                    al = counts["alliances"][colour]
-                    al.update(cell_end=None, auto_tips=None, teleop_tips=None)
+                    counts["alliances"][colour].update(cell_end=None)
+            if not m["track"]:
+                for colour in ("red", "blue"):
+                    counts["alliances"][colour].update(auto_tips=None, teleop_tips=None)
             cmp = compare(counts, m["off"], m["overlay_final"])
-            row = {"event": m["ev"], "match": m["q"], "split": "fit" if m["ev"] in fit else "test",
-                   "has_crops": bool(m["readings"]), "clock": counts["clock"], "leave": counts.get("leave"),
+            if END_WINDOW and m["clock"]:
+                for colour in ("red", "blue"):
+                    if counts["alliances"][colour]["cell_end"] is not None:
+                        s_ = C.CellSeries({colour: [(t, n) for t, c, n in m["readings"] if c == colour]})
+                        counts["alliances"][colour]["cell_end"] = C.end_count(s_, colour, m["clock"], before=END_WINDOW[0],
+                                                                             after=END_WINDOW[1])
+            split = ("fit" if m["ev"] in fit else "test") if fit else split_of(m["ev"])
+            row = {"event": m["ev"], "match": m["q"], "split": split,
+                   "has_cells": bool(m["readings"]), "clock": counts["clock"], "leave": counts.get("leave"),
                    "vision_score": vision_score(counts), "compare": cmp,
                    "tips": {c: counts["alliances"][c]["tips"] for c in ("red", "blue")},
                    "balls_to_tip": {c: counts["alliances"][c]["balls_to_tip"] for c in ("red", "blue")},
@@ -175,9 +198,11 @@ def main() -> None:
             rows.append(row)
 
     summary = {"reader": READER, "conf": CONF, "ball_area": ball_area if READER == "pixel" else None, "fit_events": sorted(fit), "fit_log": fit_log}
-    for split in ("fit", "test"):
+    for split in ("fit", "dev", "test"):
         rs = [r for r in rows if r["split"] == split]
-        s = {"matches": len(rs), "with_crops": sum(r["has_crops"] for r in rs)}
+        if not rs:
+            continue
+        s = {"matches": len(rs), "with_cell_counts": sum(r["has_cells"] for r in rs)}
         for part in SEEN:
             pairs = [(r["compare"][c]["counts"][part]["vision"], r["compare"][c]["counts"][part]["official"])
                      for r in rs for c in ("red", "blue")
@@ -190,7 +215,7 @@ def main() -> None:
                            "mae": round(float(np.mean(abs(v - o))), 2),
                            "official_mean": round(float(o.mean()), 2), "vision_mean": round(float(v.mean()), 2),
                            "baseline_mae_official_mean": round(float(np.mean(abs(o - o.mean()))), 2)}
-        full = [r for r in rs if r["has_crops"]]
+        full = [r for r in rs if r["has_cells"]]
         if full:
             err = np.array([r["compare"][c]["seen_error"] for r in full for c in ("red", "blue")], float)
             s["seen_points"] = {"n": len(err), "mae": round(float(np.mean(abs(err))), 1),
@@ -203,7 +228,7 @@ def main() -> None:
                                                              for r in full for c in ("red", "blue")])), 1)
         summary[split] = s
     (out / "summary.json").write_text(json.dumps(summary, indent=1))
-    print(json.dumps({k: summary[k] for k in ("fit", "test", "ball_area")}, indent=1))
+    print(json.dumps({k: summary.get(k) for k in ("fit", "dev", "test", "ball_area")}, indent=1))
 
 
 if __name__ == "__main__":

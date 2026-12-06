@@ -175,5 +175,52 @@ class ScoreTest(unittest.TestCase):
         self.assertEqual(run[-1][1], 20 + 6)                 # tip + LEAVE after AUTO, empty CELL
 
 
+
+def track_with_states(states, other=None):
+    """A CELL track at 1 sample/s: `states` is a list of (seconds, red layout), a layout being 'two' (two stacked red
+    CELLs) or 'one' (one merged red box). The blue CELL stays still unless `other` gives its layout the same way."""
+    two = [("red", (850, 365, 985, 485), 0.9), ("red", (865, 498, 1013, 630), 0.9)]
+    one = [("red", (855, 392, 1011, 552), 0.9)]
+    blue_a = [("blue", (1000, 360, 1133, 476), 0.9)]
+    blue_b = [("blue", (1000, 300, 1133, 416), 0.9)]
+    track, t = [], 0.0
+    other = other or [(sum(s for s, _ in states), "a")]
+    blue_at = []
+    for secs, lay in other:
+        blue_at += [lay] * secs
+    for secs, lay in states:
+        for _ in range(secs):
+            b = blue_a if blue_at[int(t)] == "a" else blue_b
+            track.append((t, (two if lay == "two" else one) + b))
+            t += 1.0
+    return track
+
+
+class PoseTipTest(unittest.TestCase):
+    def test_each_flip_between_two_poses_is_a_tip(self):
+        from control_vision.analytics.count import detect_tips_stable
+        track = track_with_states([(40, "two"), (30, "one"), (40, "two"), (60, "one")])
+        tips = detect_tips_stable(track, "red", MatchClock(0.0, 158.0))
+        self.assertEqual([round(x["t"]) for x in tips], [40, 70, 110])
+        self.assertEqual(tips[0]["period"], "teleop")
+
+    def test_a_robot_passing_for_a_second_is_not_a_tip(self):
+        from control_vision.analytics.count import detect_tips_stable
+        track = track_with_states([(40, "two"), (1, "one"), (60, "two")])
+        self.assertEqual(detect_tips_stable(track, "red", MatchClock(0.0, 158.0)), [])
+
+    def test_both_hives_moving_together_is_the_camera(self):
+        from control_vision.analytics.count import detect_tips_stable
+        track = track_with_states([(50, "two"), (50, "one")], other=[(50, "a"), (50, "b")])
+        self.assertEqual(detect_tips_stable(track, "red", MatchClock(0.0, 158.0)), [])
+
+    def test_count_match_uses_the_cell_track_for_tips(self):
+        track = track_with_states([(40, "two"), (30, "one"), (90, "two")])
+        counts = count_match(CellSeries(), MatchClock(0.0, 158.0), cell_track=track)
+        self.assertEqual(counts["tip_source"], "hive pose")
+        self.assertEqual(counts["alliances"]["red"]["teleop_tips"], 2)
+        self.assertEqual(counts["alliances"]["blue"]["teleop_tips"], 0)
+
+
 if __name__ == "__main__":
     unittest.main()

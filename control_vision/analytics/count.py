@@ -244,7 +244,10 @@ def pose(row, colour: str) -> tuple[float, float, float] | None:
     return (float(min(2, len(boxes))), (up[1] + up[3]) / 2 / w, (up[3] - up[1]) / w)
 
 
-POSE_SCALE = (1.0, 0.25, 0.25)   # a change of one box, or of a quarter of the CELL width, counts as one unit
+# One unit of pose change: 0.15 CELL widths in the upward box's centre height or in its height. The box count is
+# left out (infinite scale): on far cameras the lower CELL's box flickers in and out of detection, which faked tips.
+# Chosen on the "dev" third of 126 competitions (tip_eval.py; see docs/COUNT_SCORE.md).
+POSE_SCALE = (float("inf"), 0.15, 0.15)
 
 
 def pose_changes(cell_track, colour: str, window: int = 3, threshold: float = 1.0, gap: float = 4.0) -> list[dict]:
@@ -278,6 +281,52 @@ def detect_tips_pose(cell_track, colour: str, clock: MatchClock | None = None, o
     Each tip: {'t', 'score', 'period'}."""
     mine = pose_changes(cell_track, colour, **kw)
     theirs = other if other is not None else pose_changes(cell_track, "blue" if colour == "red" else "red", **kw)
+    tips = []
+    for c in mine:
+        if any(abs(c["t"] - o["t"]) <= same_time for o in theirs):
+            continue
+        period = clock.period(c["t"]) if clock else "unknown"
+        if clock and period in ("pre", "post"):
+            continue
+        tips.append({**c, "period": period})
+    return tips
+
+
+def stable_poses(cell_track, colour: str, hold: float = 5.0, tol: float = 0.6, smooth: int = 5) -> list[dict]:
+    """The alliance's HIVE pose as a list of stable stretches: samples are smoothed (running median of `smooth`),
+    grouped while they stay within `tol` (POSE_SCALE units) of the stretch's first sample, and stretches shorter than
+    `hold` seconds (robots passing in front, the CELL moving mid-tip, a camera cut) are dropped.
+    -> [{'t0', 't1', 'pose'}] in time order."""
+    pts = [(t, pose(row, colour)) for t, row in cell_track or []]
+    pts = [(t, p) for t, p in pts if p is not None]
+    if not pts:
+        return []
+    t = np.array([p[0] for p in pts])
+    v = np.array([p[1] for p in pts]) / np.array(POSE_SCALE)
+    h = smooth // 2
+    sm = np.array([np.median(v[max(0, i - h):i + h + 1], axis=0) for i in range(len(v))])
+    runs, start = [], 0
+    for i in range(1, len(sm) + 1):
+        if i == len(sm) or np.abs(sm[i] - sm[start]).sum() > tol:
+            runs.append((start, i))
+            start = i
+    out = []
+    for a, b in runs:
+        if t[b - 1] - t[a] >= hold:
+            out.append({"t0": float(t[a]), "t1": float(t[b - 1]), "pose": np.median(sm[a:b], axis=0)})
+    return out
+
+
+def detect_tips_stable(cell_track, colour: str, clock: MatchClock | None = None, threshold: float = 0.8,
+                       same_time: float = 2.0, **kw) -> list[dict]:
+    """HIVE TIPs as changes between consecutive stable poses (`stable_poses`) of at least `threshold`, timed between
+    the end of the old pose and the start of the new one. A change the other alliance's HIVE makes at the same time (within `same_time` s) is the
+    camera, not a tip. Each tip: {'t', 'score', 'period'}."""
+    def changes(c):
+        st = stable_poses(cell_track, c, **kw)
+        return [{"t": round((st[k - 1]["t1"] + st[k]["t0"]) / 2, 2), "score": round(float(np.abs(st[k]["pose"] - st[k - 1]["pose"]).sum()), 2)}
+                for k in range(1, len(st)) if np.abs(st[k]["pose"] - st[k - 1]["pose"]).sum() >= threshold]
+    mine, theirs = changes(colour), changes("blue" if colour == "red" else "red")
     tips = []
     for c in mine:
         if any(abs(c["t"] - o["t"]) <= same_time for o in theirs):
@@ -330,14 +379,26 @@ def leave_counts(dets, clock: MatchClock, conf: float = 0.4, near: float = 1.0) 
 
 
 # ------------------------------------------------------------------------------------------------ whole match
+TIP_PARAMS = {"hold": 5.0, "tol": 0.6, "threshold": 0.8, "same_time": 2.0}
+
+
 def count_match(cell_series: CellSeries, clock: MatchClock | None, dets=None, report: dict | None = None,
-                last_t: float | None = None) -> dict:
-    """Every count for one match. `report` is `report.build_report` output (or a saved report): its per-robot shots,
-    intakes, balls held and tips are passed through."""
+                last_t: float | None = None, cell_track=None, tip_params: dict | None = None) -> dict:
+    """Every count for one match. With the CELL track, TIPs come from HIVE pose changes (`detect_tips_stable`),
+    else from the upward CELL emptying (`detect_tips`). `report` is `report.build_report` output (or a saved
+    report): its per-robot shots, intakes, balls held and tips are passed through."""
     out = {"clock": None if clock is None else {"start": round(clock.start, 2), "end": round(clock.end, 2)},
-           "alliances": {}, "robots": {}}
+           "alliances": {}, "robots": {}, "tip_source": "hive pose" if cell_track else "cell emptying"}
+    tp = {**TIP_PARAMS, **(tip_params or {})}
     for colour in ("red", "blue"):
-        tips = detect_tips(cell_series, colour, clock)
+        if cell_track:
+            tips = detect_tips_stable(cell_track, colour, clock, **tp)
+            sm = cell_series.smoothed(colour)
+            for x in tips:   # the CELL's level just before the tip (for balls to tip)
+                before = [b for t, b in sm if x["t"] - 4 <= t < x["t"] - 1]
+                x["level"] = round(max(before), 1) if before else None
+        else:
+            tips = detect_tips(cell_series, colour, clock)
         end_n = end_count(cell_series, colour, clock, last_t)
         sm = cell_series.smoothed(colour)
         now = sm[-1][1] if sm else None
@@ -347,7 +408,7 @@ def count_match(cell_series: CellSeries, clock: MatchClock | None, dets=None, re
             "tips": tips,
             "auto_tips": sum(1 for x in tips if x["period"] == "auto"),
             "teleop_tips": sum(1 for x in tips if x["period"] not in ("auto",)),
-            "balls_to_tip": balls_to_tip([x["level"] for x in tips], now),
+            "balls_to_tip": balls_to_tip([x["level"] for x in tips if x.get("level")], now),
             "park": None,   # needs the loading zones (a calibrated field)
         }
     if dets is not None and clock is not None:
