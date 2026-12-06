@@ -201,9 +201,14 @@ Round 1 (`train_chain.py`, started on its own at 06:27): v0.7 labelled 2,666 fra
 those frames (lr0 0.002). Early stopping ended it after 16 epochs (2.7 h): validation mAP50 was 0.908 after epoch 1
 and drifted to about 0.89 while training loss kept falling, so the run kept its epoch-1 weights. On the holdout it is
 level with v0.7 (0.858 against 0.857). Machine labels from a teacher that is no better than v0.5 did not add anything.
-Round 2 started at 09:21 on the same frames; from its next start the watcher skips a round when no new frames have
-arrived. Better candidates for the next try: v0.5 as the teacher, and only frames from matches the human split does
-not cover well (AUCMP, far cameras).
+Round 2 (v0.8.2) is not a v0.8.1 fine-tune. Its first launch at 09:21 loaded v0.8.1 (649/649 weights
+transferred), but the process died before its first checkpoint. The watcher's resume passed only `--resume`, so
+train_v7.py started over from stock yolo11m.pt with its defaults (40 epochs, lr0 0.01; log: "Transferred 643/649
+items"). v0.8.2 is therefore a COCO-start model trained on the human split plus the round 2 machine labels, which
+were made by v0.8.1. Its validation mAP50 peaked at 0.901 at epoch 15. The resume now passes the round's own
+model, epochs, hours and lr0. The chain config can also fix the teacher and student; both now point at v0.5. From
+its next start, the watcher skips a round when the frames, teacher and student are all unchanged. A model replaces
+v0.5 only if it beats v0.5's 0.870 holdout mAP50.
 
 ## Next steps
 
