@@ -25,6 +25,7 @@ the watcher itself can be stopped and started again at any time. A run that dies
 most 5 times in a row, then it waits 30 minutes). Footage, frames and weights stay on this machine and the minis.
 """
 import json
+import os
 import subprocess
 import sys
 import time
@@ -85,8 +86,12 @@ def run_finished(cur: dict) -> bool:
 def launch(args: list, logname: str) -> None:
     logf = open(WORK / logname, "a", encoding="utf-8")
     flags = 0x00000008 | 0x00000200   # DETACHED_PROCESS | CREATE_NEW_PROCESS_GROUP
+    # Round 2 died four times with "forrtl: error (200): program aborting due to window-CLOSE event": the Intel
+    # Fortran runtime (loaded with numpy/torch MKL) kills the process on a console close event. This turns its
+    # handler off.
+    env = dict(os.environ, FOR_DISABLE_CONSOLE_CTRL_HANDLER="1")
     subprocess.Popen([CFG["python"], "-u", str(Path(CFG["scripts"]) / "train_v7.py"), *args], cwd=str(WORK),
-                     stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags)
+                     stdout=logf, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL, creationflags=flags, env=env)
 
 
 def train_args(cur: dict) -> list:
