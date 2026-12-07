@@ -900,6 +900,7 @@ class MainWindow(FluentWindow):
         self.tabs.addTab(self.field_map_page, "Field map")
         self.analysis_result = None
         self.robot_info: dict = {}   # the user's robot alliances and team numbers for the loaded analysis
+        self.shot_fixes: dict = {}   # the user's fixes to its shots (app/shot_fixes.py)
         self._analysis_active = False
         self._analysis_worker = None
         self._analysis_thread = None
@@ -966,6 +967,7 @@ class MainWindow(FluentWindow):
         self.results_page.open_projects.connect(lambda: self._go_to_tab(PROJECTS_TAB))
         self.results_page.open_analyse.connect(lambda: self._go_to_tab(ANALYZE_TAB))
         self.results_page.analysis.robot_info_changed.connect(self._robot_info_changed)
+        self.results_page.analysis.shot_fix.connect(self._shot_fixed)
         self.results_page.analysis.export_csv.connect(lambda: self.export_analysis_csv())
         self.results_page.open_review.connect(lambda: self._go_to_tab(3))
         self.results_page.open_timeline.connect(lambda: self._go_to_tab(4))
@@ -2035,7 +2037,9 @@ class MainWindow(FluentWindow):
     def shown_analysis(self) -> dict | None:
         """The loaded analysis as shown: robots named by alliance, the user's fixes and team numbers applied."""
         from control_vision.app.robots import apply_robot_info
-        return apply_robot_info(getattr(self, "analysis_result", None), getattr(self, "robot_info", {}))
+        from control_vision.app.shot_fixes import apply_shot_fixes
+        shown = apply_robot_info(getattr(self, "analysis_result", None), getattr(self, "robot_info", {}))
+        return apply_shot_fixes(shown, getattr(self, "shot_fixes", {}))
 
     def _robot_file(self) -> Path | None:
         video_id = getattr(self, "_analysis_video_id", None) if self.video_id is None else self.video_id
@@ -2044,8 +2048,10 @@ class MainWindow(FluentWindow):
 
     def _load_robot_info(self):
         from control_vision.app.robots import load_info
+        from control_vision.app.shot_fixes import load_fixes
         path = self._robot_file()
         self.robot_info = load_info(path) if path is not None else {}
+        self.shot_fixes = load_fixes(path) if path is not None else {}
 
     def _robot_info_changed(self, info: dict):
         """A robot card was edited: keep it with the video (it survives a re-analysis) and show it everywhere."""
@@ -2057,6 +2063,27 @@ class MainWindow(FluentWindow):
                 save_info(path, info)
             except OSError as exc:
                 self.notify(f"Could not save the robot details: {exc}", "danger")
+        self.refresh_results()
+        self._refresh_field_map_page()
+
+    def _shot_fixed(self, index: int, change: dict):
+        """A shot was marked made or missed, or credited to another robot (or undone): keep the fix with the video
+        and show it everywhere (counts, the estimated score, the field map, the CSV export)."""
+        from control_vision.app.shot_fixes import save_fixes, set_fix, shot_key
+        found = (getattr(self, "analysis_result", None) or {}).get("shots") or []
+        if not 0 <= index < len(found):
+            return
+        original = found[index]
+        if change:
+            self.shot_fixes = set_fix(self.shot_fixes, original, original, **change)
+        else:   # Undo: back to what the analysis found
+            self.shot_fixes = {k: v for k, v in self.shot_fixes.items() if k != shot_key(original)}
+        path = self._robot_file()
+        if path is not None:
+            try:
+                save_fixes(path, self.shot_fixes)
+            except OSError as exc:
+                self.notify(f"Could not save your fix: {exc}", "danger")
         self.refresh_results()
         self._refresh_field_map_page()
 
@@ -3091,6 +3118,7 @@ class MainWindow(FluentWindow):
         self.video_id = self.video_path = self.metadata = None
         self.analysis_result = None
         self.robot_info: dict = {}   # the user's robot alliances and team numbers for the loaded analysis
+        self.shot_fixes: dict = {}   # the user's fixes to its shots (app/shot_fixes.py)
         self._shot_frame = None
         self.scoreboard_ocr = None
         self.corners = []

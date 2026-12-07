@@ -12,6 +12,7 @@ from typing import Callable
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
+from PySide6.QtCore import QEvent
 from PySide6.QtGui import QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QHeaderView, QLineEdit, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem,
@@ -388,6 +389,9 @@ class AnalysisResultsView(QWidget):
     seek = Signal(float)
     robot_info_changed = Signal(dict)   # a robot's alliance fixed or team number typed on its card
     export_csv = Signal()
+    # A shot fixed by the user: its index and the change, {"outcome": "made"|"missed"} or {"robot": slot or ""};
+    # {} undoes every fix to it (app/shot_fixes.py).
+    shot_fix = Signal(int, dict)
 
     def __init__(self):
         super().__init__()
@@ -449,7 +453,13 @@ class AnalysisResultsView(QWidget):
         self.preview_caption = TokenLabel("Choose a shot to see its flight on the video.", "caption", "text_faint",
                                           wrap=True)
         self.preview_card.body.addWidget(self.preview_caption)
+        self.fix_row = self._build_fix_row()
+        self.preview_card.body.addWidget(self.fix_row)
         self.preview_card.setMinimumWidth(300)
+        self._selected: int | None = None
+        # Keys on the shots table: M made, X missed, U undo (each also has a button under the preview). An event
+        # filter, so the table's type-to-search doesn't take the letters first.
+        self.shots_table.installEventFilter(self)
         middle.add(self.preview_card, 1)
         layout.addWidget(holder(middle))
 
@@ -481,8 +491,80 @@ class AnalysisResultsView(QWidget):
         lower.add(self.tips_card, 2)
         layout.addWidget(holder(lower))
 
+    def _build_fix_row(self) -> QWidget:
+        """Under the preview: is the shot right? Made / Missed, who shot it, and Undo when it was changed."""
+        row = FlowLayout(spacing=8)
+        self.fix_label = TokenLabel("Wrong?", "label", "text_muted")
+        row.addWidget(self.fix_label)
+        self.fix_made = make_button("Made", "outline", icon=VisionIcon.CHECK, size="sm")
+        self.fix_made.setToolTip("This shot went in (M)")
+        self.fix_made.clicked.connect(lambda *_: self._fix({"outcome": "made"}))
+        row.addWidget(self.fix_made)
+        self.fix_missed = make_button("Missed", "outline", icon=VisionIcon.X, size="sm")
+        self.fix_missed.setToolTip("This shot missed (X)")
+        self.fix_missed.clicked.connect(lambda *_: self._fix({"outcome": "missed"}))
+        row.addWidget(self.fix_missed)
+        self.fix_robot = QComboBox()
+        self.fix_robot.setAccessibleName("Shot by")
+        self.fix_robot.setToolTip("Which robot launched this shot")
+        self.fix_robot.activated.connect(self._robot_chosen)
+        row.addWidget(self.fix_robot)
+        self.fix_undo = make_button("Undo my fix", "link", size="sm")
+        self.fix_undo.setToolTip("Back to what the analysis found (U)")
+        self.fix_undo.clicked.connect(lambda *_: self._fix({}))
+        row.addWidget(self.fix_undo)
+        box = holder(row)
+        box.hide()
+        return box
+
+    FIX_KEYS = {Qt.Key.Key_M: {"outcome": "made"}, Qt.Key.Key_X: {"outcome": "missed"}, Qt.Key.Key_U: {}}
+
+    def eventFilter(self, watched, event):
+        if (watched is self.shots_table and event.type() == QEvent.Type.KeyPress
+                and event.modifiers() in (Qt.KeyboardModifier.NoModifier, Qt.KeyboardModifier.KeypadModifier)
+                and event.key() in self.FIX_KEYS):
+            self._fix(self.FIX_KEYS[event.key()])
+            return True
+        return super().eventFilter(watched, event)
+
+    def _fix(self, change: dict) -> None:
+        if self.result is None or self._selected is None or not 0 <= self._selected < len(self.result["shots"]):
+            return
+        shot = self.result["shots"][self._selected]
+        if change.get("outcome") and change["outcome"] == shot["outcome"]:
+            return   # already that
+        if not change and not shot.get("fixed"):
+            return   # nothing to undo
+        self.shot_fix.emit(self._selected, change)
+
+    def _robot_chosen(self, index: int) -> None:
+        name = self.fix_robot.itemData(index)
+        if self.result is None or self._selected is None or name is None:
+            return
+        if (self.result["shots"][self._selected].get("robot") or "") != name:
+            self._fix({"robot": name})
+
+    def _sync_fix_row(self, shot: dict | None) -> None:
+        self.fix_row.setVisible(shot is not None)
+        if shot is None:
+            return
+        self.fix_made.setEnabled(shot["outcome"] != "made")
+        self.fix_missed.setEnabled(shot["outcome"] != "missed")
+        from control_vision.app.robots import seen_robots
+        self.fix_robot.blockSignals(True)
+        self.fix_robot.clear()
+        self.fix_robot.addItem("Robot not seen", "")
+        for name in seen_robots(self.result or {}):
+            self.fix_robot.addItem(f"Shot by {self._label(name)}", name)
+        current = self.fix_robot.findData(shot.get("robot") or "")
+        self.fix_robot.setCurrentIndex(max(0, current))
+        self.fix_robot.blockSignals(False)
+        self.fix_undo.setVisible(bool(shot.get("fixed")))
+        self.fix_label.setText("Fixed by you." if shot.get("fixed") else "Wrong?")
+
     # ---- data
     def show_result(self, result: dict | None) -> None:
+        keep = self._selected if result and self.result and result.get("video") == self.result.get("video") else None
         self.result = result
         if not result:
             return
@@ -499,6 +581,9 @@ class AnalysisResultsView(QWidget):
         if source:
             by = f" by {source['uploader']}" if source.get("uploader") else ""
             note += f" Downloaded from “{source.get('title') or source['url']}”{by}: {source['url']}"
+        fixed = result.get("shots_fixed") or 0
+        if fixed:
+            note += f" You fixed {fixed} shot{'' if fixed == 1 else 's'}; the counts{'' if not estimate else ' and score'} include your fixes."
         self.source_note.setText(note)
         total = s["total"]
         unknown = s["unknown"]["shots"]
@@ -516,8 +601,16 @@ class AnalysisResultsView(QWidget):
         self._fill_robots(result)
         self._fill_tips(result)
         self.preview.set_shots(result["shots"], result["size"], None, only_selected=True)
+        self._selected = None
+        if keep is not None and 0 <= keep < len(result["shots"]):
+            self.shots_table.blockSignals(True)
+            self.shots_table.selectRow(keep)
+            self.shots_table.blockSignals(False)
+            self.select_shot(keep, seek=False)
+            return
         self.preview.set_frame(None)
         self.preview_caption.setText("Choose a shot to see its flight on the video.")
+        self._sync_fix_row(None)
 
     def _fill_shots(self, result):
         shots = result["shots"]
@@ -530,8 +623,15 @@ class AnalysisResultsView(QWidget):
             table.setItem(row, 2, _item(alliance_name(shot["alliance"])))
             table.setItem(row, 3, _item(BALL_NAMES.get(shot["ball"], shot["ball"])))
             outcome = shot["outcome"]
-            table.setItem(row, 4, _item({"made": "Made", "missed": "Missed"}.get(outcome, "Unsure"),
-                                        outcome if outcome in ("made", "missed") else None))
+            text = {"made": "Made", "missed": "Missed"}.get(outcome, "Unsure")
+            item = _item(text + (" · fixed" if shot.get("fixed") else ""),
+                         outcome if outcome in ("made", "missed") else None)
+            if shot.get("fixed"):
+                found = shot.get("found") or {}
+                item.setToolTip("You fixed this shot. The analysis found: "
+                                f"{ {'made': 'made', 'missed': 'missed'}.get(found.get('outcome'), 'outcome unsure') }, "
+                                f"{self._label(found.get('robot')) or 'robot not seen'}.")
+            table.setItem(row, 4, item)
         table.blockSignals(False)
         self.shots_card.set_count(len(shots))
 
@@ -583,16 +683,20 @@ class AnalysisResultsView(QWidget):
     def _seek(self, t: float):
         """Show the video at t (a click on the timeline or a tip): no shot is drawn."""
         self.preview.select(None)
+        self._selected = None
+        self._sync_fix_row(None)
         self.preview.set_frame(self.frame_at(t) if self.frame_at else None)
         self.preview_caption.setText(f"The video at {clock(t)}.")
         self.timeline.set_cursor(t)
         self.seek.emit(t)
 
-    def select_shot(self, index: int) -> None:
-        """Show one shot: the frame where it lands, with its flight drawn over it."""
+    def select_shot(self, index: int, seek: bool = True) -> None:
+        """Show one shot: the frame where it lands, with its flight drawn over it, and the row to fix it."""
         if self.result is None or not 0 <= index < len(self.result["shots"]):
             return
         shot = self.result["shots"][index]
+        self._selected = index
+        self._sync_fix_row(shot)
         self.preview.select(index)
         self.preview.set_frame(self.frame_at(shot["t_end"]) if self.frame_at else None)
         speed = f" · launched at {shot['speed_fps']:.0f} ft/s on screen" if shot.get("speed_fps") else ""
@@ -602,7 +706,8 @@ class AnalysisResultsView(QWidget):
             f"{alliance_name(shot['alliance'])} · "
             f"{BALL_NAMES.get(shot['ball'], shot['ball'])} · {outcome}{speed}")
         self.timeline.set_cursor(float(shot["t"]))
-        self.seek.emit(float(shot["t"]))
+        if seek:
+            self.seek.emit(float(shot["t"]))
 
     def _shot_selected(self):
         rows = self.shots_table.selectionModel().selectedRows()
