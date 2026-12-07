@@ -1232,6 +1232,25 @@ robot 1, 2, 3, and 4… take a picture of that and show them, and then the user 
 - Above the cards: what was found ("2 red robots, 2 blue robots", "1 red robot, 1 blue robot"). When it is not two
   of each, the note says that is fine for a practice video and to use Red or Blue on a card if a colour is wrong.
 
+### Shot fixes
+
+Everything is automatic and the user only adjusts (the owner, 2026-12-02). The shot finder is right most of the time
+but not always (USALATQ Q12: a made shot credited to the CELL's alliance, not the red robot that shot it), so a
+wrong shot is fixed where it is seen, on Match results, in one click.
+
+- **Under "Shot on video"**, once a shot is chosen: "Wrong?", then **Made** and **Missed** (the current one is
+  disabled), a **Shot by** list (every seen robot by its label, and **Robot not seen**), and **Undo my fix** once
+  it was changed (the label then reads "Fixed by you."). Keys on the shots table: **M**, **X**, **U**.
+- **Shown everywhere.** The Result cell reads "Made · fixed", with a tooltip of what the analysis found. Counts,
+  the by-robot table (shots, made, missed, accuracy recounted from the shots), an estimated score and its timeline,
+  Field map and the CSV export use the fixed shots; a score read from the overlay stays as read. The score card's
+  note says how many shots were fixed. The chosen shot stays chosen after a fix.
+- **Saved** beside the result, `analysis/video-<id>-shots.json` (`app/shot_fixes.py`), keyed by the shot's start
+  time to 0.01 s, so a re-analysis that finds the same shot keeps the fix; one that finds it at another time drops
+  it. Fixes are applied after the robot cards' alliance fixes (`MainWindow.shown_analysis`). The saved result
+  never changes. A fixed robot that the result doesn't have is ignored.
+- Not built: adding a shot the analysis missed, deleting a false one, and fixing a tip.
+
 ### Responsive
 
 The owner ran the brand-pass build in a small window (about 520 × 560, compact sidebar) and everything clipped or
