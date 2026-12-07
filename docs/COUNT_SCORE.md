@@ -194,6 +194,7 @@ choosing a model), `scripts/analytics/holdout_eval.py`, Ultralytics validator at
 | v0.5 YOLO11s (current app model) | 0.870 | 0.663 | 0.945 | 0.846 | 0.896 | 0.791 |
 | v0.8.1 (v0.7 + 2,666 machine-labelled Australian frames) | 0.858 | 0.654 | 0.942 | 0.843 | 0.876 | 0.769 |
 | v0.8.2 (stock yolo11m + the same frames, best epoch 15 of 33 run) | 0.847 | 0.641 | 0.952 | 0.829 | 0.876 | 0.729 |
+| **v0.9.0 YOLO11s (v0.5 + 2,666 v0.5-labelled Australian frames, Mac mini)** | **0.874** | **0.671** | 0.953 | 0.842 | 0.900 | 0.802 |
 
 The larger model alone did not help: v0.7 is level with YOLO11n trained on the same images and a little below v0.5.
 The amount and kind of training data matter more than model size here. v0.5 stays the app model.
@@ -219,6 +220,17 @@ numpy and torch load with MKL ends the process when a console it is attached to 
 `FOR_DISABLE_CONSOLE_CTRL_HANDLER=1` to turn that off. The laptop then shut down unexpectedly twice under training
 load (17:30 and 17:39, Kernel-Power 41), with the last checkpoint at epoch 33. GPU training on the laptop is paused
 until that is understood.
+
+Round 3 (v0.9.0) ran on lexie's Apple M4 GPU (MPS) with `scripts/analytics/mini_train_loop.sh`. v0.5 labelled
+2,666 Australian frames (60 matches skipped, the same filter as before) and was also the starting weights, trained on
+the human split plus those frames at lr0 0.002. It ran from 18:55 to 03:32 at about 22 minutes per epoch. Early
+stopping ended it after epoch 23. Its best validation mAP50 was 0.906 at epoch 17. On the holdout, scored on the
+laptop CPU in the same run as v0.5 (which scored 0.8695 again), v0.9.0 scores 0.8742 mAP50 and 0.6705 mAP50-95.
+That passes the 0.870 bar. The gain is small, 0.005 mAP50. Robot, red nectar and blue nectar went up (blue nectar
+the most, 0.791 to 0.802) and pollen went down a little (0.846 to 0.842). Precision fell from 0.833 to 0.827 and
+recall rose from 0.807 to 0.822. The shot and tip numbers above were all measured with v0.5 detections and have not
+been rerun with v0.9.0. The published app model is still v0.5 until v0.9.0 is attached to a release and
+`control_vision/config/model_download.json` points at it.
 
 ## Next steps
 
