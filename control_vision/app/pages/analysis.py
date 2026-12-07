@@ -12,7 +12,7 @@ from typing import Callable
 
 import numpy as np
 from PySide6.QtCore import QPointF, QRectF, Qt, Signal
-from PySide6.QtCore import QEvent
+from PySide6.QtCore import QEvent, QObject
 from PySide6.QtGui import QImage, QPainter, QPainterPath, QPen, QPolygonF
 from PySide6.QtWidgets import (QAbstractItemView, QCheckBox, QComboBox, QFileDialog, QGridLayout, QHBoxLayout,
                                QHeaderView, QLineEdit, QScrollArea, QSizePolicy, QTableWidget, QTableWidgetItem,
@@ -92,6 +92,60 @@ def _table(columns, numeric=()) -> QTableWidget:
     table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
     style_table(table, numeric_columns=numeric)
     return table
+
+
+MAX_CARD_MIN = 640
+
+
+class _ColumnFitter(QObject):
+    """Keeps a table's columns at their measured needs, sharing any spare width in proportion, instead of the
+    header's Stretch mode, which gives a four-letter column as much as "Shots since last tip"."""
+
+    def __init__(self, table: QTableWidget):
+        super().__init__(table)
+        self.table = table
+        self.needs: list[int] = []
+        table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Fixed)
+        table.horizontalHeader().setStretchLastSection(False)
+        table.viewport().installEventFilter(self)
+
+    def eventFilter(self, watched, event):
+        if event.type() == QEvent.Type.Resize:
+            self.apply()
+        return False
+
+    def apply(self) -> None:
+        shown = [c for c in range(len(self.needs)) if not self.table.isColumnHidden(c)]
+        total = sum(self.needs[c] for c in shown)
+        if not total:
+            return
+        extra = max(0, self.table.viewport().width() - total)   # spare width, shared in proportion to need
+        given = 0
+        for i, c in enumerate(shown):
+            share = extra - given if i == len(shown) - 1 else extra * self.needs[c] // total
+            given += share
+            self.table.setColumnWidth(c, self.needs[c] + share)
+
+
+def fit_card_to_table(card: QWidget, table: QTableWidget, floor: int) -> int:
+    """Size ``table``'s columns to their contents and give ``card`` the minimum width that shows every header and
+    cell whole (at least ``floor``), so a ReflowLayout stacks the cards on a narrow window instead of squeezing
+    columns down to "…". Returns that width."""
+    fitter = table.findChild(_ColumnFitter) or _ColumnFitter(table)
+    metrics = table.horizontalHeader().fontMetrics()   # the body font: a little wider than the header's label size
+    needs = []
+    for c in range(table.columnCount()):
+        label = table.horizontalHeaderItem(c).text() if table.horizontalHeaderItem(c) else ""
+        # Header cells pad 12 px a side (app/theme.py QHeaderView::section); a cell's hint includes its padding.
+        needs.append(max(metrics.horizontalAdvance(label) + 24, table.sizeHintForColumn(c)))
+    fitter.needs = needs
+    fitter.apply()
+    need = sum(n for c, n in enumerate(needs) if not table.isColumnHidden(c))
+    # At most MAX_CARD_MIN, which fits the page column of the smallest window (800 x 600): a table that needs more
+    # (the largest text size) scrolls sideways inside its card rather than pushing the page off the window.
+    width = min(MAX_CARD_MIN, max(floor, need + 2 * table.frameWidth() + 4))
+    card.setMinimumWidth(width)
+    return width
 
 
 def _item(text, status: str | None = None) -> QTableWidgetItem:
@@ -467,8 +521,7 @@ class AnalysisResultsView(QWidget):
         self.robots_card = VisionCard(title="By robot")
         self.robots_table = _table(ROBOT_COLUMNS, numeric=range(2, len(ROBOT_COLUMNS)))
         self.robots_table.setAccessibleName("By robot")
-        # The label ("Red 1 · 27305") keeps its full width; the numbers share the rest.
-        self.robots_table.horizontalHeader().setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        # Columns are sized to their contents by fit_card_to_table when the table fills.
         self.robots_table.setSelectionMode(QAbstractItemView.SelectionMode.NoSelection)
         self.robots_card.body.setContentsMargins(0, 0, 0, 0)
         self.robots_card.body.addWidget(self.robots_table)
@@ -634,6 +687,7 @@ class AnalysisResultsView(QWidget):
             table.setItem(row, 4, item)
         table.blockSignals(False)
         self.shots_card.set_count(len(shots))
+        fit_card_to_table(self.shots_card, table, 340)
 
     def _label(self, name: str | None) -> str:
         """A robot slot's label as shown (Red 1 · 27305), or "" for none."""
@@ -656,6 +710,7 @@ class AnalysisResultsView(QWidget):
                 table.setItem(row, col, _item(value))
         table.setFixedHeight(32 + 40 * max(1, len(robots)) + 4)
         self.robots_card.set_count(len(robots))
+        fit_card_to_table(self.robots_card, table, 380)
 
     def _fill_tips(self, result):
         tips = result["tips"]
@@ -669,6 +724,7 @@ class AnalysisResultsView(QWidget):
                 table.setItem(row, col, _item(value))
         table.blockSignals(False)
         self.tips_card.set_count(len(tips))
+        fit_card_to_table(self.tips_card, table, 280)
         untimed = summary(result)["total"]["tips"] - len(tips)
         if result.get("overlay_present"):
             self.tips_note.setText("Tip times come from the score overlay; each is credited to the robot with the "
