@@ -1298,6 +1298,15 @@ scroll. What changed:
 - **Not changed:** tables keep their own sideways scroll and elide cells (Qt's own "…") when a column is narrow;
   the Livestream splitter, Calibrate and Robots video panes have a 320 × 180 / 400 × 225 minimum.
 
+
+**Match results' tables** (2026-12-07). Header cells used Stretch, so every column got the same width and, on a
+narrow window, short ones and long ones alike were cut to "…" ("Allia…", "Accu…", "Shots since la…", "Mi…").
+`fit_card_to_table` (`app/pages/analysis.py`) now measures each column (header text + 24 px of padding, or its
+widest cell) and gives the card that minimum width, so the cards stack instead of squeezing; `_ColumnFitter` keeps
+each column at its need and shares spare width in proportion. A card asks for at most 640 px (`MAX_CARD_MIN`), the
+page column of an 800 × 600 window, so even the largest text size never pushes the page sideways (the table
+scrolls inside its card instead). Shots in `docs/design/results-tables/`; `tests/test_results_tables.py`.
+
 ### Not in scope
 
 Packaging, Tauri, any change to analysis, scoring or exports. The UI never invents data; this spec doesn't
