@@ -268,6 +268,9 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     batch = int(o.batch) if o.batch else (16 if half else 8)
     sample = max(1, int(round(o.every_s * fps)))
     cells: list | None = [] if cell_model is not None else None
+    from .count import CellSeries, MatchClock, balls_from_reading, cell_reading, count_match, upward_cells
+    cell_counts = CellSeries()
+    seen_dets: list = []
     overlay = OverlayTimeline(False)
     ov = {"look": bool(o.read_overlay), "seen": 0, "hits": 0, "reader": ocr}
     buf: list = []
@@ -278,6 +281,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     def flush():
         for (_, _, frame), d in zip(buf, detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device,
                                                        half=half, small=shrunk)):
+            seen_dets.append(d)         # kept for the LEAVE count (small: boxes only)
             taken = an.step(d, frame)   # the frame: appearance signatures for the identity repair
             if preview is not None:
                 preview(frame, d, taken, an)
@@ -373,7 +377,10 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             shrunk.append(small)
             if idx % sample < stride:  # about once per `every_s`, whatever the stride
                 if cell_model is not None:
-                    cells.append((t, cells_in_frame(cell_model, frame, imgsz=o.imgsz, device=device)))
+                    row = cells_in_frame(cell_model, frame, imgsz=o.imgsz, device=device)
+                    cells.append((t, row))
+                    for colour, box in upward_cells(row).items():   # balls in each upward CELL (COUNT)
+                        cell_counts.add(colour, t, balls_from_reading(cell_reading(frame, box, colour)))
                 if ov["look"] and ocr_pool is not None:
                     pending.append(ocr_pool.submit(read_overlay_at, frame, t))
                 take_overlay()
@@ -409,7 +416,14 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     ov_seen, ov_hits = ov["seen"], ov["hits"]
     overlay.present = ov_hits >= max(5, 0.3 * ov_seen) if ov_seen else False
     rep = build_report(an, w, overlay if overlay.present else None, cell_track=cells)
+    # COUNT and SCORE from what the video shows; the overlay is used only for the match clock
+    from .score import running_score, vision_score
+    clock = MatchClock.from_overlay(overlay if overlay.present else None)
+    counts = count_match(cell_counts, clock, seen_dets, rep, last_t=t, cell_track=cells)         if cells is not None else None
     shots = [_shot_dict(s) for s in an.shots]
+    if counts is not None:
+        from .count import shot_counts
+        counts["shots"] = shot_counts(shots, clock)
     tips = rep["tips"]
     score, timeline = {}, {}
     for a in ("red", "blue"):
@@ -449,6 +463,9 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "alliances": rep["alliances"], "target_zones": rep["target_zones"],
         "intakes": len(rep["intakes"]),
         "cells_sampled": len(cells) if cells is not None else None,
+        "counts": counts,
+        "vision_score": vision_score(counts) if counts else None,
+        "running_score": {a: running_score(counts, a) for a in ("red", "blue")} if counts else None,
         "elapsed_s": round(time.monotonic() - started, 1),
         "created": datetime.now().isoformat(timespec="seconds"),
     }
