@@ -106,13 +106,7 @@ def apply_shot_fixes(result: dict | None, fixes: dict | None) -> dict | None:
         robot["missed"] = sum(s["outcome"] == "missed" for s in mine)
         known = robot["made"] + robot["missed"]
         robot["accuracy"] = round(robot["made"] / known, 3) if known else None   # as report.py
-    if out.get("score_source") != "overlay":
-        from control_vision.analytics.run import estimate_points
-        for a in ("red", "blue"):
-            out.setdefault("timeline", {})[a] = estimate_points(out["shots"], out.get("tips", []), a)
-            out.setdefault("score", {})[a] = out["timeline"][a][-1][1] if out["timeline"][a] else 0
-    else:   # the overlay score stays as read; only the CELL balls added at the buzzer follow the shots
-        from control_vision.analytics.run import rescore_overlay
-        rescore_overlay(out)
+    from control_vision.analytics.run import rescore   # as analyze_video scored it
+    rescore(out)
     out["shots_fixed"] = sum(1 for s in out["shots"] if s.get("fixed"))
     return out

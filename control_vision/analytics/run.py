@@ -229,17 +229,28 @@ def add_end_cell(overlay_timeline: list, base: int, shots: list[dict], tips: lis
     """The overlay's score plus the balls left in the alliance's CELL at the buzzer. Returns (score, timeline, balls).
     The balls go on top of the last live reading at or before the buzzer (+3 s, as overlay.live_steps), not the
     clip's last reading: referee entry after the whistle may already hold them. With no balls the overlay's final
-    reading `base` and its timeline are kept as they are."""
-    n = cell_balls_at_end(shots, tips, alliance, end)
+    reading `base` and its timeline are kept as they are, and so they are when `end` is None (no buzzer in the
+    analysed video)."""
     timeline = [tuple(p) for p in overlay_timeline]
+    # only with a buzzer seen in the analysed video and a live reading before it: without them the last reading
+    # may be referee entry that already holds the balls, or the clip stops before the end
+    live = [p for p in timeline if end is not None and p[0] <= end + 3.0]
+    n = cell_balls_at_end(shots, tips, alliance, end) if live else 0
     if not n:
         return base, timeline, 0
-    live = [p for p in timeline if end is None or p[0] <= end + 3.0]
-    score = (live[-1][1] if live else base) + MADE_POINTS * n
-    t_add = end if end is not None else (live[-1][0] if live else 0.0)
-    if live:
-        t_add = max(t_add, live[-1][0])
-    return score, live + [(round(float(t_add), 2), score)], n
+    score = live[-1][1] + MADE_POINTS * n
+    return score, live + [(round(float(max(end, live[-1][0])), 2), score)], n
+
+
+def rescore(result: dict) -> None:
+    """After shots were fixed or moved between alliances: the score again from the shots, as analyze_video made it
+    (overlay: only the CELL balls added at the buzzer; HIVE-pose tips: video_points; otherwise estimate_points)."""
+    if result.get("score_source") == "overlay":
+        return rescore_overlay(result)
+    points = video_points if result.get("counts") else estimate_points
+    for a in ("red", "blue"):
+        result.setdefault("timeline", {})[a] = points(result.get("shots", []), result.get("tips", []), a)
+        result.setdefault("score", {})[a] = result["timeline"][a][-1][1] if result["timeline"][a] else 0
 
 
 def rescore_overlay(result: dict) -> None:
@@ -504,7 +515,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             final = overlay.final(f"{a}_score")
             score[a] = int(final) if final is not None else (timeline[a][-1][1] if timeline[a] else 0)
             # the balls left in the CELL count only after the match: add them to the last live score
-            end_t = clock.end if clock is not None else None
+            end_t = clock.end if clock is not None and t >= clock.end else None   # the buzzer is in the analysed video
             cell_end[a] = {"base": score[a], "end": end_t, "timeline": timeline[a]}
             score[a], timeline[a], cell_end[a]["balls"] = add_end_cell(timeline[a], score[a], shots, tips, a, end_t)
         elif video_score:
