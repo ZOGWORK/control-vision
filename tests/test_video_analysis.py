@@ -250,6 +250,25 @@ class PipelineTests(TempDir):
         self.assertEqual(cell_balls_at_end(shots, tips, "blue"), 1)          # no blue tip: all its made shots
         self.assertEqual(cell_balls_at_end([made(float(t)) for t in range(10, 30)], tips, "red"), CELL_FULL)
 
+    def test_end_cell_balls_go_on_the_last_live_reading_and_follow_shot_fixes(self):
+        from control_vision.analytics.run import add_end_cell
+        from control_vision.app.shot_fixes import apply_shot_fixes
+        made = lambda t, a="red": {"t": t - 1.0, "t_end": t, "alliance": a, "outcome": "made", "robot": None}
+        shots = [made(150.0), made(155.0)]
+        tips = [{"t": 140.0, "alliance": "red"}]
+        # a referee-entry rise after the buzzer (160 s) is not the base, and the timeline stays in time order
+        ov = [(100.0, 156), (140.0, 176), (170.0, 180)]
+        score, timeline, balls = add_end_cell(ov, 180, shots, tips, "red", 160.0)
+        self.assertEqual((score, balls), (180, 2))
+        self.assertEqual(timeline, [(100.0, 156), (140.0, 176), (160.0, 180)])
+        self.assertEqual(add_end_cell(ov, 180, [], tips, "red", 160.0), (180, ov, 0))   # no balls: as read
+        result = {"score_source": "overlay", "score": {"red": score, "blue": 0}, "timeline": {"red": timeline},
+                  "shots": shots, "tips": tips, "robots": {},
+                  "cell_end": {"red": {"base": 180, "end": 160.0, "timeline": ov, "balls": balls}}}
+        shown = apply_shot_fixes(result, {"154.00": {"outcome": "missed"}})
+        self.assertEqual(shown["score"]["red"], 178)
+        self.assertEqual(result["score"]["red"], 180)   # the saved result is not changed
+
     def test_video_tips_come_from_the_hive_pose_counts_and_go_to_the_shooting_robot(self):
         from control_vision.analytics.engine import Shot
         from control_vision.analytics.run import video_tips
