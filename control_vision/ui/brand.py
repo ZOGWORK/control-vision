@@ -2,9 +2,10 @@
 
 Scout's mark is a bold white C whose opening, upper right, holds a triangular pointer. Vision's sibling keeps the
 same ring and the same opening, and puts a solid lens (a pupil) inside the ring, looking out through the opening:
-an eye, or a camera, in the Control family. It is one solid colour with no tile: white on Dark and Dim, Light's
-near-black text on Light (``tokens.MARK_INK``). The app and window icon is the white mark on Dark's page colour,
-as Scout's favicon is.
+an eye, or a camera, in the Control family. In the app it is one solid colour with no tile: white on Dark and Dim,
+Light's near-black text on Light (``tokens.MARK_INK``). The app and window icon is the family's app tile (Control
+Scout's v8 icon, as Control Point and Control Scope draw theirs): near-black, the wash's three glows along the top
+edge (slate, dusk violet, mauve), and the mark in soft white over a soft shadow.
 
 Everything is a vector ``QPainterPath`` drawn on a 1 x 1 box, so it is crisp at 16 px and at 256 px.
 """
@@ -13,7 +14,7 @@ from __future__ import annotations
 import math
 
 from PySide6.QtCore import QPointF, QRectF, QSize, Qt
-from PySide6.QtGui import QColor, QIcon, QImage, QPainter, QPainterPath, QPixmap
+from PySide6.QtGui import QColor, QIcon, QImage, QLinearGradient, QPainter, QPainterPath, QPixmap, QRadialGradient
 
 from control_vision.ui import tokens
 
@@ -88,8 +89,33 @@ def mark_pixmap(size: int, ratio: float = 1.0, colour: str | QColor | None = Non
     return pixmap
 
 
+def _tile_wash(size: int) -> QImage:
+    """The app tile's wash: three glows centred just above the top edge, faded out down the tile."""
+    layer = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
+    layer.fill(Qt.GlobalColor.transparent)
+    painter = QPainter(layer)
+    painter.setRenderHint(QPainter.RenderHint.Antialiasing)
+    painter.setPen(Qt.PenStyle.NoPen)
+    for cx, colour, radius in tokens.APP_ICON_WASH:
+        gradient = QRadialGradient(QPointF(cx * size, -0.05 * size), radius * size)
+        for position, alpha in tokens.wash_falloff():
+            stop = QColor(colour)
+            stop.setAlphaF(alpha)
+            gradient.setColorAt(position, stop)
+        painter.setBrush(gradient)
+        painter.drawRect(QRectF(0, 0, size, size))
+    painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_DestinationIn)
+    fade = QLinearGradient(0, 0, 0, size)
+    for position, alpha in tokens.WASH_FADE:
+        fade.setColorAt(position * tokens.APP_ICON_WASH_DEPTH, QColor(0, 0, 0, round(255 * alpha)))
+    fade.setColorAt(1.0, QColor(0, 0, 0, 0))
+    painter.fillRect(QRectF(0, 0, size, size), fade)
+    painter.end()
+    return layer
+
+
 def icon_image(size: int) -> QImage:
-    """The app icon at ``size`` px: the white mark on a rounded tile in Dark's page colour."""
+    """The app icon at ``size`` px: the family's app tile (dark, the wash along the top) with the mark in soft white."""
     image = QImage(size, size, QImage.Format.Format_ARGB32_Premultiplied)
     image.fill(Qt.GlobalColor.transparent)
     painter = QPainter(image)
@@ -97,10 +123,30 @@ def icon_image(size: int) -> QImage:
     tile = QPainterPath()
     radius = TILE_RADIUS * size
     tile.addRoundedRect(QRectF(0, 0, size, size), radius, radius)
-    painter.fillPath(tile, QColor(tokens.APP_ICON_TILE))
+    painter.setClipPath(tile)
+    painter.fillRect(QRectF(0, 0, size, size), QColor(tokens.APP_ICON_TILE))
+    wash = _tile_wash(size)
+    painter.drawImage(0, 0, wash)
+    painter.setOpacity(0.6)              # laid on twice, as the family icons are, so the colour reads at 16 px
+    painter.drawImage(0, 0, wash)
+    painter.setOpacity(1.0)
     # Small icons get less padding, so the ring keeps a readable thickness at 16 px.
     pad = TILE_PAD * size if size >= 32 else max(1.0, 0.08 * size)
-    paint_mark(painter, QRectF(pad, pad, size - 2 * pad, size - 2 * pad), tokens.APP_ICON_MARK)
+    rect = QRectF(pad, pad, size - 2 * pad, size - 2 * pad)
+    side = rect.width()
+    path = mark_path(side, glint=side >= GLINT_MIN_PX)
+    painter.translate(rect.topLeft())
+    if size >= 32:                       # a soft shadow under the mark; below 32 px it only muddies the edge
+        drop = 0.008 * size
+        for spread, alpha in ((0.0, 0.16), (0.006, 0.09), (0.012, 0.05)):
+            painter.save()
+            painter.translate(0, drop + spread * size)
+            painter.fillPath(path, QColor(0, 0, 0, round(255 * alpha)))
+            painter.restore()
+    ink = QLinearGradient(0, -pad + 0.18 * size, 0, -pad + 0.82 * size)
+    ink.setColorAt(0.0, QColor(tokens.APP_ICON_MARK))
+    ink.setColorAt(1.0, QColor(tokens.APP_ICON_MARK_BOTTOM))
+    painter.fillPath(path, ink)
     painter.end()
     return image
 

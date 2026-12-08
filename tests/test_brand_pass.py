@@ -99,6 +99,18 @@ class MarkTests(unittest.TestCase):
         self.assertGreaterEqual(count, 4)
         self.assertIn("control-vision.ico", (root / "control_vision.spec").read_text(encoding="utf-8"))
 
+    def test_app_icon_is_the_family_tile_with_the_wash(self):
+        """The family app tile (Scout, Point, Scope): coloured glows along the top edge, Dark's page colour at the
+        bottom, and transparent corners. A flat tile fails here."""
+        from control_vision.ui import brand
+        image = brand.icon_image(256)
+        top_left, top_right = image.pixelColor(70, 6), image.pixelColor(200, 6)
+        bottom = image.pixelColor(128, 248)
+        self.assertGreater(top_left.blue() - top_left.red(), 12)     # slate: bluer than it is red
+        self.assertGreater(top_right.red() - top_right.green(), 12)  # mauve: redder than it is green
+        self.assertLess(max(bottom.red(), bottom.green(), bottom.blue()), 0x16)
+        self.assertEqual(image.pixelColor(1, 1).alpha(), 0)
+
 
 class WashTests(unittest.TestCase):
     @classmethod
