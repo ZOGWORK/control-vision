@@ -240,6 +240,16 @@ class PipelineTests(TempDir):
         self.assertEqual(video_points(shots, tips, "blue"), [(6.5, 2)])
         self.assertEqual(video_points([], [], "red"), [])
 
+    def test_balls_left_in_the_cell_at_the_end_are_made_shots_since_the_last_tip_capped_at_a_full_cell(self):
+        from control_vision.analytics.run import CELL_FULL, cell_balls_at_end
+        made = lambda t, a="red": {"t_end": t, "alliance": a, "outcome": "made"}
+        shots = [made(1.0), made(2.0), made(6.0), made(7.0), made(150.0), made(8.0, "blue")]
+        tips = [{"t": 5.0, "alliance": "red"}]
+        self.assertEqual(cell_balls_at_end(shots, tips, "red"), 3)            # 6, 7 and 150 s
+        self.assertEqual(cell_balls_at_end(shots, tips, "red", end=100.0), 2)  # 150 s is after the match
+        self.assertEqual(cell_balls_at_end(shots, tips, "blue"), 1)          # no blue tip: all its made shots
+        self.assertEqual(cell_balls_at_end([made(float(t)) for t in range(10, 30)], tips, "red"), CELL_FULL)
+
     def test_video_tips_come_from_the_hive_pose_counts_and_go_to_the_shooting_robot(self):
         from control_vision.analytics.engine import Shot
         from control_vision.analytics.run import video_tips

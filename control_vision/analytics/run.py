@@ -192,11 +192,15 @@ def estimate_points(shots: list[dict], tips: list[dict], alliance: str) -> list[
     return out
 
 
+CELL_FULL = 6   # balls in a CELL when it tips (count.balls_to_tip's default): more made shots since a tip than this
+                # cannot all still be in the CELL, so the end count is capped here
+
+
 def video_points(shots: list[dict], tips: list[dict], alliance: str) -> list[tuple[float, int]]:
     """Running points for one alliance with no overlay, by the scoring rules for what the video shows: TIP_POINTS
     per HIVE TIP, and MADE_POINTS per ball in the alliance's CELL, where a made shot puts a ball in and a TIP empties
-    the CELL. So the total is 20 x tips + 2 x made shots since the alliance's last tip. LEAVE, PARK, FLOWER, GARDEN
-    and fouls are not seen."""
+    the CELL (at most CELL_FULL balls). So the total is 20 x tips + 2 x made shots since the alliance's last tip.
+    LEAVE, PARK, FLOWER, GARDEN and fouls are not seen."""
     events = [(s["t_end"], 0) for s in shots if s["alliance"] == alliance and s["outcome"] == "made"]
     events += [(t["t"], 1) for t in tips if t["alliance"] == alliance]
     events.sort()
@@ -205,9 +209,19 @@ def video_points(shots: list[dict], tips: list[dict], alliance: str) -> list[tup
         if is_tip:
             n_tips, in_cell = n_tips + 1, 0
         else:
-            in_cell += 1
+            in_cell = min(CELL_FULL, in_cell + 1)
         out.append((round(float(t), 2), TIP_POINTS * n_tips + MADE_POINTS * in_cell))
     return out
+
+
+def cell_balls_at_end(shots: list[dict], tips: list[dict], alliance: str, end: float | None = None) -> int:
+    """Balls left in the alliance's CELL when the match ends: its made shots since its last TIP (at most CELL_FULL).
+    The live score overlay counts TIPs as they happen but these balls only after the match (an end-state check), so
+    they are added to the overlay's last live score. `end`: the match's end, when known (shots after it are dumps)."""
+    last = max((t["t"] for t in tips if t["alliance"] == alliance), default=-1e9)
+    n = sum(1 for s in shots if s["alliance"] == alliance and s["outcome"] == "made" and s["t_end"] > last
+            and (end is None or s["t_end"] <= end + 3.0))
+    return min(CELL_FULL, n)
 
 
 def video_tips(shots, counts: dict) -> list[dict]:
@@ -462,6 +476,12 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             timeline[a] = overlay_points(overlay, a)
             final = overlay.final(f"{a}_score")
             score[a] = int(final) if final is not None else (timeline[a][-1][1] if timeline[a] else 0)
+            # the balls left in the CELL count only after the match: add them to the last live score
+            in_cell = cell_balls_at_end(shots, tips, a, clock.end if clock is not None else None)
+            if in_cell:
+                score[a] += MADE_POINTS * in_cell
+                t_add = clock.end if clock is not None else (timeline[a][-1][0] if timeline[a] else round(float(t), 2))
+                timeline[a] = timeline[a] + [(round(float(t_add), 2), score[a])]
         elif video_score:
             timeline[a] = video_points(shots, tips, a)
             score[a] = timeline[a][-1][1] if timeline[a] else 0

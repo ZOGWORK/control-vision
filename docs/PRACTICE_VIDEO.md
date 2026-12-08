@@ -55,6 +55,19 @@ Analysis took 15 minutes for the 30 fps videos and 44 minutes for the 60 fps one
 Most shots are found; made shots called missed is the main error (the blue CELL behind the raised red one on
 Calamari's HIVE, the net on 16010's).
 
+**Tried, not kept: a flight lost while still rising is "unknown", not missed.** Many of Calamari's misses end at
+their highest point (tracking lost behind the HIVE frame). On the 366 hand-labelled shots (20 matches, detector
+v0.9.0, labelled CELL boxes), the engine's miss calls on matched shots were:
+
+| Engine miss, and the flight... | Really made | Really missed |
+|---|---:|---:|
+| ended still rising | 18 | 15 |
+| fell before it was lost | 4 | 7 |
+
+Calling the rising ones unknown would make miss calls 64% right instead of 50%, but accuracy over those matched
+shots would read 95% against a true 72% (82% now), because made calls have false positives too. It helps
+high-accuracy solo runs and hurts matches, so the engine is unchanged.
+
 ## Still wrong
 
 - **Four robots in a one-robot video.** The robot table always has R1, R2, B1 and B2; on the solo videos the other
@@ -76,3 +89,26 @@ Calamari's HIVE, the net on 16010's).
   every release point.
 - `scripts/analytics/render_trajectory_video.py VIDEO RESULT.json DETECTOR OUT.mp4 --start S --end S` renders a clip
   of an analysed match with all of it.
+
+## Unseen meet: USWASAM2
+
+Three qualification matches from a meet the detector never trained on went through the app from a pasted link
+(`scripts/e2e_video_pass.py run URL`, v0.5 detector, CPU). The app has no PARK reading, so the target below is the
+official score without penalties and without the 10 endgame points each alliance got.
+
+The overlay's live score shows a tip when it happens but not the balls still sitting in a CELL at the buzzer. Those
+balls are worth 2 points each, so the app now adds 2 points per made shot after the alliance's last tip, up to 6
+(a full CELL tips), counted up to 3 s past the end of the match clock.
+
+| Match | Official | Target (no pen, no endgame) | Official tips | App tips | App before | Balls added | App now |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Q5 red | 55 | 45 | 1 | 1 | 31 | 6 | 43 |
+| Q5 blue | 241 | 206 | 9 | 9 | 193 | 6 | 205 |
+| Q17 red | 49 | 39 | 1 | 1 | 33 | 6 | 45 |
+| Q17 blue | 209 | 199 | 9 | 8 | 176 | 6 | 188 |
+| Q19 red | 194 | 184 | 8 | 8 | 176 | 4 | 184 |
+| Q19 blue | 73 | 63 | 2 | 2 | 51 | 6 | 63 |
+
+Total error against the target: 76 points before, 20 now. Tips are exact in 5 of 6; Q17 blue's overlay missed one
+(the HIVE pose found all 9). Q12 is not in the table: the app's downloader crashed the process twice on it, partway
+into the AV1 video stream.
