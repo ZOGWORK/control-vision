@@ -2444,13 +2444,19 @@ class MainWindow(FluentWindow):
         thread = self._model_thread = QThread(self)
         worker.moveToThread(thread)
         thread.started.connect(worker.run)
-        worker.progress.connect(lambda done, total: page.set_model_download("running", done, total))
+        # A bound method, not a lambda: the receiver lives on the UI thread, so Qt queues the call there. A lambda
+        # runs in the thread of the object that emits (the worker, moved to its thread) and would touch widgets
+        # from that thread: the crash in Qt6Gui.dll.
+        worker.progress.connect(self._model_download_progress)
         worker.done.connect(self._models_downloaded)
         worker.failed.connect(self._model_download_failed)
         worker.done.connect(thread.quit)
         worker.failed.connect(thread.quit)
         page.set_model_download("running", 0, model_finder.plan_size(plan))
         thread.start()
+
+    def _model_download_progress(self, done: int, total: int):
+        self.analyze_page.set_model_download("running", done, total)
 
     def cancel_model_download(self):
         if getattr(self, "_model_worker", None) is not None:
@@ -2565,8 +2571,7 @@ class MainWindow(FluentWindow):
         self._download_thread = QThread(self)
         self._download_worker.moveToThread(self._download_thread)
         self._download_thread.started.connect(self._download_worker.run)
-        self._download_worker.progress.connect(
-            lambda frac, text: page.set_progress(STAGE_DOWNLOAD, frac, text))
+        self._download_worker.progress.connect(self._download_progress)  # bound method: runs on the UI thread
         self._download_worker.done.connect(self._download_done)
         self._download_worker.failed.connect(self._download_failed)
         self._download_worker.done.connect(self._download_thread.quit)
@@ -2577,6 +2582,9 @@ class MainWindow(FluentWindow):
         self.log_view.addItem(f"{datetime.now():%H:%M:%S} Downloading {url}")
         self._show_status(f"Downloading {url}…")
         self._download_thread.start()
+
+    def _download_progress(self, frac: float, text: str):
+        self.analyze_page.set_progress(STAGE_DOWNLOAD, frac, text)
 
     def _download_done(self, info: dict):
         self._download_active = False
