@@ -77,6 +77,54 @@ high-accuracy solo runs and hurts matches, so the engine is unchanged.
   blue one it scores in.
 - **CPU time**: 44 minutes for 2:52 of 60 fps video.
 
+## Tried, not kept: three ideas from Parallax
+
+[Parallax](https://github.com/Paradox2102/frc-vision-scorer) (FRC Team 2102, AGPL-3.0 like this project) tracks shots
+with three ideas our engine lacks. Each was tried in `analytics/engine.py` behind a flag (branch
+`claude/parallax-experiment`, commit 3fcb449, adapted with their copyright line) and measured. None is kept.
+
+**How it was measured.** The app's analysis (detector v0.9.0, cells-v1, 30 frames a second, imgsz 960, CPU) ran on
+Calamari and Dragatrons with the detector and CELL outputs recorded; each config then replayed the engine on those
+recorded outputs. Two independent detector passes were byte-identical, and each config replayed twice gave identical
+results, so run-to-run noise on the CPU is zero. The same flags also ran on the 20 hand-labelled matches (366 shots,
+four robots each, `score_labels.py --label-cells`).
+
+| Config | Calamari shots / made / missed (error) | Dragatrons shots / made / missed (error) |
+|---|---|---|
+| Hand | 82 / 71 / 11 | 84 / 82 / 2 |
+| Engine now | 79 / 56 / 23 (30) | 73 / 68 / 5 (28) |
+| Gravity, full g | 74 / 45 / 29 (52) | 66 / 58 / 8 (48) |
+| Gravity, g / 2 | 77 / 52 / 25 (38) | 68 / 62 / 6 (40) |
+| Gravity, g / 4 | 81 / 54 / 27 (34) | 74 / 69 / 5 (26) |
+| Back-trace | 79 / 56 / 23 (30) | 73 / 68 / 5 (28) |
+
+Error = shots, made and missed off the hand count, added up.
+
+1. **Gravity in the ball tracker.** The next position of an airborne ball follows a parabola
+   (v' = v + vv·dt + g·dt²/2) instead of a straight line, with g in pixels from the ball's own apparent diameter.
+   Single flights do last longer (median points per flight on Calamari: 9 to 11), but in volleys the curved
+   prediction links the wrong balls. On Calamari the three made shots of the 67.7 s volley were lost and short
+   "missed" flights appeared. No fraction of g improves both videos (g / 4 helps Dragatrons by 2 and hurts Calamari
+   by 4). On the labelled matches, full g moves shot recall from 0.667 to 0.672 and made recall from 0.558 to 0.555.
+2. **Interlaced half-frames.** Not built: none of our videos is interlaced. FFmpeg's `idet` found no top- or
+   bottom-field-first frames in Calamari, Dragatrons, 16010 or four unseen-meet matches. Parallax's own comb vote
+   found 0 interlaced frames in about 1,200 frame pairs sampled across six of them; all are progressive YouTube downloads.
+3. **Back-tracing a shot to its launcher.** Each flight is traced back along its parabola to the robot whose top edge
+   it passes closest to; a teammate almost as close makes the shot ambiguous, credited to no robot. On the solo
+   videos it changed one Calamari shot from no robot to a blue one. On the labelled matches, with the alliance taken
+   from the credited robot, the 186 matched shots with a labelled shooter alliance read:
+
+| Launcher | Right alliance | Wrong alliance | No robot | Ambiguous |
+|---|---:|---:|---:|---:|
+| Engine now | 54 | 26 | 106 | 0 |
+| Back-trace when no robot held the ball | 88 | 57 | 37 | 4 |
+| Back-trace always | 87 | 55 | 37 | 7 |
+
+   The 69 shots it newly credits split 34 right, 31 wrong and 4 ambiguous: no better than guessing between two
+   alliances, and wrong-alliance credits more than double. Many of these launches happen out of sight (behind the
+   HIVE or another robot), so the traced line passes whichever robot is in view. The app takes a shot's alliance
+   from the CELL it lands in, which this does not change.
+
 ## Trajectories on the video
 
 - `analytics/annotate.py` draws an analysed match: thin rings sized to each ball (no class labels), robots with
