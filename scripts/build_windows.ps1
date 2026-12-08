@@ -1,4 +1,4 @@
-# Build the Windows one-folder release, run its smoke test and zip it.
+# Build the Windows one-folder release, run its smoke test, zip it and build the installer (Inno Setup 6).
 # Requires a clean tracked tree so SOURCE.txt names the exact source commit.
 param(
     # Seconds the frozen smoke test may take before it is stopped.
@@ -130,6 +130,26 @@ FFmpeg build and its linked libraries is provided with any public binary.
     if ($LASTEXITCODE -ne 0) { throw "Could not create $zip." }
     $zipHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $zip).Hash.ToLowerInvariant()
     "$zipHash  $(Split-Path -Leaf $zip)" | Set-Content -LiteralPath "$zip.sha256" -Encoding ascii
+
+    # The installer (installer\ControlVision.iss): Start menu entry, optional desktop shortcut, uninstall entry.
+    $iscc = @($env:CONTROL_VISION_ISCC,
+              (Get-Command ISCC.exe -ErrorAction SilentlyContinue | Select-Object -First 1 -ExpandProperty Source),
+              (Join-Path ${env:ProgramFiles(x86)} "Inno Setup 6\ISCC.exe"),
+              (Join-Path $env:ProgramFiles "Inno Setup 6\ISCC.exe"),
+              (Join-Path $env:LOCALAPPDATA "Programs\Inno Setup 6\ISCC.exe")) |
+        Where-Object { $_ -and (Test-Path -LiteralPath $_) } | Select-Object -First 1
+    if (-not $iscc) {
+        throw "Inno Setup 6 (ISCC.exe) was not found. Install it (winget install JRSoftware.InnoSetup) or set CONTROL_VISION_ISCC."
+    }
+    $version = (& $python -c "import control_vision; print(control_vision.__version__)").Trim()
+    if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw "Could not read the app version." }
+    $shortCommit = $commit.Substring(0, 12)
+    Invoke-Native { & $iscc /Q "/DAppVersion=$version" "/DSourceCommit=$shortCommit" (Join-Path $repoRoot "installer\ControlVision.iss") }
+    if ($LASTEXITCODE -ne 0) { throw "Inno Setup could not build the installer." }
+    $setup = Join-Path $repoRoot "dist\ControlVision-Setup-$version-$shortCommit.exe"
+    if (-not (Test-Path -LiteralPath $setup)) { throw "Inno Setup did not produce $setup." }
+    $setupHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
+    "$setupHash  $(Split-Path -Leaf $setup)" | Set-Content -LiteralPath "$setup.sha256" -Encoding ascii
     $files = @(Get-ChildItem -LiteralPath $packageDir -Recurse -File)
     $folderBytes = ($files | Measure-Object -Property Length -Sum).Sum
     Write-Output ("Verified build output: {0}" -f $exe)
@@ -138,6 +158,8 @@ FFmpeg build and its linked libraries is provided with any public binary.
     Write-Output ("Folder: {0} files, {1:N1} MiB" -f $files.Count, ($folderBytes / 1MB))
     Write-Output ("Zip: {0} ({1:N1} MiB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
     Write-Output ("Zip SHA-256: {0}" -f $zipHash)
+    Write-Output ("Installer: {0} ({1:N1} MiB)" -f $setup, ((Get-Item -LiteralPath $setup).Length / 1MB))
+    Write-Output ("Installer SHA-256: {0}" -f $setupHash)
 } finally {
     Pop-Location
 }
