@@ -271,11 +271,16 @@ WASH_FADE = ((0.0, 1.0), (0.20, 0.97), (0.40, 0.88), (0.55, 0.70), (0.70, 0.46),
 WASH_FPS = 15            # drift frame rate (spec: at most 30). The glows move about a pixel a frame at 15, and they
                          # are soft, so it looks the same as 30 at half the cost (measured: docs/DESIGN.md as built)
 WASH_RENDER_SCALE = 0.33  # the glows are drawn at a third of the size and scaled up: they are soft, so it cannot be seen
-# The mark (ui/brand.py): solid white on Dark and Dim, Light's near-black text on Light; no coloured tile. The app
-# icon (taskbar, .exe) is the white mark on Dark's page colour, as Control Scout's favicon is.
+# The mark (ui/brand.py): solid white on Dark and Dim, Light's near-black text on Light; no coloured tile in the app.
 MARK_INK = {"dark": "#ffffff", "dim": "#ffffff", "light": LIGHT.text}
+# The app icon (taskbar, window, .exe, installer) is the Control family's app tile, the one Control Scout's v8 icon,
+# Control Point and Control Scope share: Dark's page colour, the wash's three glows along the top edge in the icon's
+# deeper shades, and the mark in soft white (white at the top to a cool grey-lilac at the bottom).
 APP_ICON_TILE = DARK.bg
+APP_ICON_WASH = ((0.12, "#44587f", 0.93), (0.52, "#4a4462", 0.87), (0.90, "#6e5076", 0.93))  # (centre x, colour, radius)
+APP_ICON_WASH_DEPTH = 0.92   # the wash has faded out by this fraction of the tile's height
 APP_ICON_MARK = "#ffffff"
+APP_ICON_MARK_BOTTOM = "#dcd9e8"
 
 
 def wash_falloff(steps: int = 11) -> list[tuple[float, float]]:

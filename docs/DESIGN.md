@@ -1128,8 +1128,11 @@ differs from the spec above:
   read once as its px. Space Grotesk (numbers) and JetBrains Mono (code) do not follow the picker.
 - **The mark** (`ui/brand.py`) replaces the wash-coloured tile: a heavy ring with a gap at 1 o'clock and an
   off-centre pupil (a lens), no tile, white on Dark and Dim, `LIGHT.text` on Light. A glint is drawn from 32 px up.
-  The app icon is the white mark on a rounded Dark tile (`assets/brand/control-vision.ico`, 16-256 px, built by
-  `scripts/make_brand_icons.py`) so it reads on light and dark taskbars.
+  The app icon is the Control family's app tile, the one Control Scout's v8 icon, Control Point and Control Scope
+  share: a rounded Dark tile with the wash's three glows along the top edge (slate `#44587f`, dusk violet
+  `#4a4462`, mauve `#6e5076`, faded out by 92% of its height) and the mark in soft white (`#ffffff` to `#dcd9e8`)
+  over a soft shadow (`assets/brand/control-vision.ico`, 16-256 px, built by `scripts/make_brand_icons.py` from
+  `brand.icon_image`; the window and taskbar draw the same tile). It reads on light and dark taskbars.
 - **The wash** (`ui/wash.py`, `WashLayer`) is Phase 5's, built early for Home, Projects and Models; a page opts in
   with `ui.page.overview(widget)`. Differences from the spec: the glow layer starts at the band's top with a 10%
   side overhang (Scout's -50% top left too little colour in a 760 px band), drift runs at **15 fps** (the spec
