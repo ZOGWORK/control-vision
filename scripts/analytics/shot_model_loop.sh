@@ -1,0 +1,54 @@
+#!/bin/bash
+# Learned shot model on a Mac mini, with no one watching.
+#
+#   perl -MPOSIX -e 'setsid(); exec @ARGV' /bin/bash shot_model_loop.sh > shot_loop.out 2>&1 < /dev/null &
+#
+# WORK (default ~/cvshot) holds:
+#   code/              scripts/analytics + control_vision (git archive of the repo)
+#   shots_hand.npz     shot_model_data.py output for the hand-labelled matches (+ the solo practice videos)
+# DETS (default ~/cv5/dets) holds unlabelled matches' detections (<EV>/<Q>.npz).
+#
+# 1. Pseudo-label every unlabelled match outside the labelled events (one shard per match; done shards are kept).
+# 2. Train and score each config in CONFIGS below (a run with a report.json is done and skipped).
+# A step that dies is started again; every action goes to WORK/shot_loop.log. Detections, shards and models stay here.
+WORK="${WORK:-$HOME/cvshot}"
+DETS="${DETS:-$HOME/cv5/dets}"
+PY="${PY:-$HOME/cv/.venv/bin/python}"
+DEVICE="${DEVICE:-mps}"
+WORKERS="${WORKERS:-6}"
+S="$WORK/code/scripts/analytics"
+cd "$WORK" || exit 1
+log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$WORK/shot_loop.log"; }
+export PYTHONPATH="$WORK/code:$S"
+
+# the labelled events: never pseudo-labelled, so a held-out fold never sees its own event
+EXCLUDE=$("$PY" -c "import json,numpy as np; z=np.load('shots_hand.npz'); print(','.join(sorted({m['match'].split('/')[0] for m in json.loads(str(z['meta']))} - {'solo'})))")
+log "shot loop started (dets $DETS, exclude $EXCLUDE)"
+
+tries=0
+until "$PY" -u "$S/shot_model_data.py" pseudo --pseudo "$DETS" --exclude "$EXCLUDE" --workers "$WORKERS" \
+      >> "$WORK/pseudo.log" 2>&1 < /dev/null; do
+  tries=$((tries + 1)); log "pseudo-labelling stopped (try $tries); starting again in 60 s"; sleep 60
+done
+log "pseudo-labelling done: $(ls pseudo/*.npz 2>/dev/null | grep -vc tmp) shards"
+
+# name|arguments: hand labels only, then pseudo-labels at several weights, then longer training
+CONFIGS=(
+  "hand_e80|--epochs 80 --seeds 5"
+  "pseudo_w03_e40|--epochs 40 --seeds 5 --pseudo pseudo --pseudo-weight 0.3"
+  "pseudo_w01_e40|--epochs 40 --seeds 5 --pseudo pseudo --pseudo-weight 0.1"
+  "pseudo_w1_e40|--epochs 40 --seeds 5 --pseudo pseudo --pseudo-weight 1.0"
+  "pseudo_w03_e80|--epochs 80 --seeds 5 --pseudo pseudo --pseudo-weight 0.3"
+)
+for c in "${CONFIGS[@]}"; do
+  name=${c%%|*}; args=${c#*|}
+  tries=0
+  while [ ! -f "runs/$name/report.json" ]; do
+    if [ "$tries" -ge 3 ]; then log "$name failed 3 times; going on"; break; fi
+    tries=$((tries + 1)); log "$name: training (try $tries)"
+    # shellcheck disable=SC2086
+    "$PY" -u "$S/shot_model_train.py" shots_hand.npz "runs/$name" --device "$DEVICE" $args >> "$WORK/runs_$name.log" 2>&1 < /dev/null
+  done
+  [ -f "runs/$name/report.json" ] && log "$name: $("$PY" -c "import json; r=json.load(open('runs/$name/report.json')); m=r['cv']['model']; print('cv recall', m['recall'], 'precision', m['precision'], 'made recall', m['made_recall'], 'made precision', m['made_precision'])")"
+done
+log "all configs done"
