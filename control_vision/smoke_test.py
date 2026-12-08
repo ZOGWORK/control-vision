@@ -258,7 +258,8 @@ def check_ultralytics() -> dict[str, Any]:
     if kept != [0, 2]:
         raise SmokeFailure(f"torchvision NMS kept {kept}, expected [0, 2]")
     return {"autoinstall": AUTOINSTALL, "torchvision": torchvision.__version__,"ultralytics": ultralytics.__version__, "torch": torch.__version__,
-            "onnxruntime": onnxruntime.__version__, "providers": onnxruntime.get_available_providers()}
+            "onnxruntime": onnxruntime.__version__, "providers": onnxruntime.get_available_providers(),
+            "cuda": torch.version.cuda, "gpu": torch.cuda.get_device_name(0) if torch.cuda.is_available() else None}
 
 
 def check_tracking(root: Path, model: Path, video: Path, start_s: float, frames: int) -> dict[str, Any]:

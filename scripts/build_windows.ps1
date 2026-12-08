@@ -1,8 +1,11 @@
 # Build the Windows one-folder release, run its smoke test, zip it and build the installer (Inno Setup 6).
 # Requires a clean tracked tree so SOURCE.txt names the exact source commit.
+# -Gpu builds the NVIDIA GPU edition: the Python it builds with must have the CUDA PyTorch of requirements-gpu.txt.
+# Its zip and installer are named "-gpu"; it installs over the CPU edition (same app id) and back.
 param(
     # Seconds the frozen smoke test may take before it is stopped.
-    [int]$SmokeTimeoutSeconds = 900
+    [int]$SmokeTimeoutSeconds = 900,
+    [switch]$Gpu
 )
 $ErrorActionPreference = "Stop"
 
@@ -24,6 +27,15 @@ try {
               elseif (Test-Path -LiteralPath (Join-Path $repoRoot ".venv\Scripts\python.exe")) {
                   Join-Path $repoRoot ".venv\Scripts\python.exe"
               } else { "python" }
+    $variant = if ($Gpu) { "-gpu" } else { "" }
+    $cuda = (& $python -c "import torch; print(torch.version.cuda or '')").Trim()
+    if ($LASTEXITCODE -ne 0) { throw "Could not import torch with $python." }
+    if ($Gpu -and -not $cuda) {
+        throw "-Gpu needs CUDA PyTorch in $python (pip install -r requirements-gpu.txt); it has a CPU-only build."
+    }
+    if (-not $Gpu -and $cuda) {
+        throw "$python has CUDA PyTorch ($cuda): build with -Gpu, or use an environment from requirements.txt."
+    }
     $changes = @(git status --porcelain --untracked-files=normal)
     if ($LASTEXITCODE -ne 0 -or $changes.Count -ne 0) {
         throw "Commit tracked changes before packaging so SOURCE.txt identifies the exact source."
@@ -124,7 +136,7 @@ FFmpeg build and its linked libraries is provided with any public binary.
         }
     }
 
-    $zip = Join-Path $repoRoot "dist\ControlVision-windows-x64-$($commit.Substring(0, 12)).zip"
+    $zip = Join-Path $repoRoot "dist\ControlVision-windows-x64$variant-$($commit.Substring(0, 12)).zip"
     if (Test-Path -LiteralPath $zip) { Remove-Item -LiteralPath $zip -Force }
     & (Join-Path $env:SystemRoot "System32\tar.exe") -a -c -f $zip -C (Join-Path $repoRoot "dist") ControlVision
     if ($LASTEXITCODE -ne 0) { throw "Could not create $zip." }
@@ -144,9 +156,9 @@ FFmpeg build and its linked libraries is provided with any public binary.
     $version = (& $python -c "import control_vision; print(control_vision.__version__)").Trim()
     if ($LASTEXITCODE -ne 0 -or $version -notmatch '^\d+\.\d+\.\d+$') { throw "Could not read the app version." }
     $shortCommit = $commit.Substring(0, 12)
-    Invoke-Native { & $iscc /Q "/DAppVersion=$version" "/DSourceCommit=$shortCommit" (Join-Path $repoRoot "installer\ControlVision.iss") }
+    Invoke-Native { & $iscc /Q "/DAppVersion=$version" "/DSourceCommit=$shortCommit" "/DVariant=$variant" (Join-Path $repoRoot "installer\ControlVision.iss") }
     if ($LASTEXITCODE -ne 0) { throw "Inno Setup could not build the installer." }
-    $setup = Join-Path $repoRoot "dist\ControlVision-Setup-$version-$shortCommit.exe"
+    $setup = Join-Path $repoRoot "dist\ControlVision-Setup-$version$variant-$shortCommit.exe"
     if (-not (Test-Path -LiteralPath $setup)) { throw "Inno Setup did not produce $setup." }
     $setupHash = (Get-FileHash -Algorithm SHA256 -LiteralPath $setup).Hash.ToLowerInvariant()
     "$setupHash  $(Split-Path -Leaf $setup)" | Set-Content -LiteralPath "$setup.sha256" -Encoding ascii
@@ -154,6 +166,7 @@ FFmpeg build and its linked libraries is provided with any public binary.
     $folderBytes = ($files | Measure-Object -Property Length -Sum).Sum
     Write-Output ("Verified build output: {0}" -f $exe)
     Write-Output ("Source commit: {0}" -f $commit)
+    Write-Output ("Edition: {0}" -f $(if ($Gpu) { "GPU (CUDA $cuda)" } else { "CPU" }))
     Write-Output ("Build time: {0} s; frozen smoke test: {1} s" -f $buildSeconds, $smokeSeconds)
     Write-Output ("Folder: {0} files, {1:N1} MiB" -f $files.Count, ($folderBytes / 1MB))
     Write-Output ("Zip: {0} ({1:N1} MiB)" -f $zip, ((Get-Item -LiteralPath $zip).Length / 1MB))
