@@ -92,7 +92,7 @@ high-accuracy solo runs and hurts matches, so the engine is unchanged.
 
 ## Unseen meet: USWASAM2
 
-Three qualification matches from a meet the detector never trained on went through the app from a pasted link
+Four qualification matches from a meet the detector never trained on went through the app from a pasted link
 (`scripts/e2e_video_pass.py run URL`, v0.5 detector, CPU). The app has no PARK reading, so the target below is the
 official score without penalties and without the 10 endgame points each alliance got.
 
@@ -104,11 +104,15 @@ balls are worth 2 points each, so the app now adds 2 points per made shot after 
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Q5 red | 55 | 45 | 1 | 1 | 31 | 6 | 43 |
 | Q5 blue | 241 | 206 | 9 | 9 | 193 | 6 | 205 |
+| Q12 red | 212 | 182 | 8 | 8 | 202 | 3 | 208 |
+| Q12 blue | 95 | 85 | 3 | 3 | 88 | 6 | 100 |
 | Q17 red | 49 | 39 | 1 | 1 | 33 | 6 | 45 |
 | Q17 blue | 209 | 199 | 9 | 8 | 176 | 6 | 188 |
 | Q19 red | 194 | 184 | 8 | 8 | 176 | 4 | 184 |
 | Q19 blue | 73 | 63 | 2 | 2 | 51 | 6 | 63 |
 
-Total error against the target: 76 points before, 20 now. Tips are exact in 5 of 6; Q17 blue's overlay missed one
-(the HIVE pose found all 9). Q12 is not in the table: the app's downloader crashed the process twice on it, partway
-into the AV1 video stream.
+Total error against the target: 99 points before, 61 now. It is better on Q5, Q17 and Q19 (76 to 20) and worse on
+Q12 (23 to 41), where the live score was already at or above the target before any CELL balls were added. Tips
+are exact in 7 of 8; Q17 blue's overlay missed one (the HIVE pose found all 9). Q12's download crashed the app
+twice partway into the AV1 stream; the same download ran cleanly outside the app and on the third app run, so the
+crash is intermittent and not yet explained.
