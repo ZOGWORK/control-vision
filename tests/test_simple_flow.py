@@ -6,6 +6,7 @@ The video is a tiny synthetic clip and the models are stubs (tests/analysis_fixt
 import os
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -438,7 +439,9 @@ class ModelDownloadWindowTests(WindowTest):
         self.assertEqual(list((self.folder / "models").glob("*.pt")), [])
         states = []
         original = page.set_model_download
-        page.set_model_download = lambda *a, **k: (states.append(a), original(*a, **k))
+        off_ui = []  # updates made from the download thread (they crashed the app in Qt6Gui.dll)
+        page.set_model_download = lambda *a, **k: (states.append(a), off_ui.append(a) if threading.current_thread()
+                                                   is not threading.main_thread() else None, original(*a, **k))
         window._model_opener = opener
         window._analysis_models = {"detector": StubDetector(), "cell_model": StubCells()}  # stand-ins for the weights
         page.download_model_btn.click()
@@ -449,6 +452,7 @@ class ModelDownloadWindowTests(WindowTest):
             time.sleep(0.02)
         self.assertIsNone(window._model_worker)
         self.assertTrue(any(state[0] == "running" and state[1] > 0 for state in states))  # progress was shown
+        self.assertEqual(off_ui, [])  # every update reached the page on the UI thread
         self.assertTrue((self.folder / "models" / "control-vision-detector.pt").is_file())
         self.assertTrue((self.folder / "models" / "control-vision-cell_model.pt").is_file())
         found = model_finder.find_models()
