@@ -227,6 +227,29 @@ class PipelineTests(TempDir):
         self.assertEqual(totals["red"], {"shots": 3, "made": 2, "missed": 1, "tips": 1})
 
 
+    def test_video_points_without_an_overlay_reset_the_cell_at_each_tip(self):
+        from control_vision.analytics.run import video_points
+        shots = [{"t_end": 2.0, "alliance": "red", "outcome": "made"},
+                 {"t_end": 3.0, "alliance": "red", "outcome": "made"},
+                 {"t_end": 4.0, "alliance": "red", "outcome": "missed"},
+                 {"t_end": 6.0, "alliance": "red", "outcome": "made"},
+                 {"t_end": 6.5, "alliance": "blue", "outcome": "made"}]
+        tips = [{"t": 5.0, "alliance": "red"}]
+        # 2 balls in, a TIP empties the CELL (20), then 1 ball in: 20 + 2, not 20 + 3 x 2
+        self.assertEqual(video_points(shots, tips, "red"), [(2.0, 2), (3.0, 4), (5.0, 20), (6.0, 22)])
+        self.assertEqual(video_points(shots, tips, "blue"), [(6.5, 2)])
+        self.assertEqual(video_points([], [], "red"), [])
+
+    def test_video_tips_come_from_the_hive_pose_counts_and_go_to_the_shooting_robot(self):
+        from control_vision.analytics.engine import Shot
+        from control_vision.analytics.run import video_tips
+        shot = Shot.__new__(Shot)
+        shot.__dict__.update(alliance="blue", t_end=9.0, outcome="hive", robot="B1")
+        counts = {"alliances": {"red": {"tips": []}, "blue": {"tips": [{"t": 10.0, "period": "teleop"}]}}}
+        tips = video_tips([shot], counts)
+        self.assertEqual([(x["t"], x["alliance"], x["robot"]) for x in tips], [(10.0, "blue", "B1")])
+
+
 class DeviceTests(unittest.TestCase):
     """The GPU is used when torch can see one; otherwise the CPU (torch.cuda mocked: CI has no GPU)."""
 

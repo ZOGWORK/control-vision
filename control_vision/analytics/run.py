@@ -192,6 +192,32 @@ def estimate_points(shots: list[dict], tips: list[dict], alliance: str) -> list[
     return out
 
 
+def video_points(shots: list[dict], tips: list[dict], alliance: str) -> list[tuple[float, int]]:
+    """Running points for one alliance with no overlay, by the scoring rules for what the video shows: TIP_POINTS
+    per HIVE TIP, and MADE_POINTS per ball in the alliance's CELL, where a made shot puts a ball in and a TIP empties
+    the CELL. So the total is 20 x tips + 2 x made shots since the alliance's last tip. LEAVE, PARK, FLOWER, GARDEN
+    and fouls are not seen."""
+    events = [(s["t_end"], 0) for s in shots if s["alliance"] == alliance and s["outcome"] == "made"]
+    events += [(t["t"], 1) for t in tips if t["alliance"] == alliance]
+    events.sort()
+    out, n_tips, in_cell = [], 0, 0
+    for t, is_tip in events:
+        if is_tip:
+            n_tips, in_cell = n_tips + 1, 0
+        else:
+            in_cell += 1
+        out.append((round(float(t), 2), TIP_POINTS * n_tips + MADE_POINTS * in_cell))
+    return out
+
+
+def video_tips(shots, counts: dict) -> list[dict]:
+    """The HIVE TIPs `count.count_match` found from the HIVE pose (no overlay), as the result's tip list: each credited
+    to the alliance robot with the most hive shots before it (`report.attribute_tips`, as for overlay tips)."""
+    from .report import attribute_tips
+    steps = {a: [(float(x["t"]), 1) for x in counts["alliances"][a].get("tips", [])] for a in ("red", "blue")}
+    return attribute_tips(shots, steps)
+
+
 def overlay_points(overlay, alliance: str) -> list[tuple[float, int]]:
     """The overlay's running score, misreads dropped with a running median of 5 readings."""
     t, v = overlay.series(f"{alliance}_score")
@@ -425,12 +451,20 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         from .count import shot_counts
         counts["shots"] = shot_counts(shots, clock)
     tips = rep["tips"]
+    video_score = not overlay.present and counts is not None
+    if video_score:
+        # No overlay (practice and phone video): TIPs from the HIVE turning over (counts, "hive pose"), credited to
+        # robots the same way overlay tips are, and the score from the tips and the made shots since each tip.
+        tips = video_tips(an.shots, counts)
     score, timeline = {}, {}
     for a in ("red", "blue"):
         if overlay.present:
             timeline[a] = overlay_points(overlay, a)
             final = overlay.final(f"{a}_score")
             score[a] = int(final) if final is not None else (timeline[a][-1][1] if timeline[a] else 0)
+        elif video_score:
+            timeline[a] = video_points(shots, tips, a)
+            score[a] = timeline[a][-1][1] if timeline[a] else 0
         else:
             timeline[a] = estimate_points(shots, tips, a)
             score[a] = timeline[a][-1][1] if timeline[a] else 0
@@ -443,6 +477,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         robots[name]["max_held"] = r["held"]["max_held"]
         robots[name]["made"] = r["hive_shots"]
         robots[name]["missed"] = sum(1 for s in shots if s["robot"] == name and s["outcome"] == "missed")
+        if video_score:
+            robots[name]["tips"] = sum(1 for x in tips if x["robot"] == name)
     return {
         "version": RESULT_VERSION,
         "video": str(video), "video_name": video.name,
