@@ -12,6 +12,7 @@ from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QPixmap
 from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QVBoxLayout, QWidget
 
+from control_vision.analytics import annotate
 from control_vision.app import robots as robot_info
 from control_vision.ui.components import Dot, TokenLabel, VisionCard, make_button
 from control_vision.ui.responsive import GridFlowLayout, holder
@@ -26,6 +27,20 @@ def pixmap_from_b64(data: str) -> QPixmap:
     except (ValueError, TypeError):
         pass
     return pixmap
+
+
+def stats_text(st: dict | None) -> str:
+    """One robot's shooting, as on its card: "12 shots: 9 made, 2 missed, 1 unknown · 82% accuracy · cycle 6.9 s".
+    Accuracy is made / (made + missed); the cycle is the median time between the starts of its volleys."""
+    if not st or not st["shots"]:
+        return "No shots"
+    parts = [f"{st['made']} made", f"{st['missed']} missed"] + ([f"{st['unknown']} unknown"] if st["unknown"] else [])
+    text = f"{st['shots']} shot{'' if st['shots'] == 1 else 's'}: " + ", ".join(parts)
+    if st["accuracy"] is not None:
+        text += f" · {100 * st['accuracy']:.0f}% accuracy"
+    if st["cycle_s"] is not None:
+        text += f" · cycle {st['cycle_s']:.1f} s"
+    return text
 
 
 class RobotCard(VisionCard):
@@ -152,6 +167,7 @@ class RobotCards(QWidget):
                 card.deleteLater()
         plain = robot_info.labels(result, self.info, with_team=False)
         snaps = result.get("robot_snapshots") or {}
+        per_robot = annotate.robot_stats(result.get("shots") or [])
         for name in names:
             card = self.cards.get(name)
             if card is None:
@@ -167,9 +183,7 @@ class RobotCards(QWidget):
             team = self.info.get(name, {}).get("team", "")
             if card.team.text() != team and not card.team.hasFocus():
                 card.team.setText(team)
-            r = (result.get("robots") or {}).get(name, {})
-            card.stats.setText(f"{r.get('shots', 0)} shot{'' if r.get('shots', 0) == 1 else 's'}, "
-                               f"{r.get('made', 0)} made")
+            card.stats.setText(stats_text(per_robot.get(name)))
         self.grid.invalidate()   # cards added or removed: the grid's height for this width changes
         self._fit_height()
         self.found.setText(robot_info.found_text(result, self.info))

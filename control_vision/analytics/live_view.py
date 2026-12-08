@@ -10,7 +10,7 @@ import time
 
 import numpy as np
 
-from .detect import BLUE_NECTAR, DISPLAY_NAMES, POLLEN, RED_NECTAR, ROBOT, FrameDetections
+from .detect import BLUE_NECTAR, POLLEN, RED_NECTAR, ROBOT, FrameDetections
 
 # BGR
 RED = (70, 70, 235)
@@ -37,27 +37,25 @@ def _clock(t: float) -> str:
 
 
 def draw_live(frame: np.ndarray, d: FrameDetections, taken: dict, ball_tracks=(), shots: int = 0,
-              width: int = 960) -> np.ndarray:
-    """A shrunk copy of `frame` with robots, balls and their trails, and the time and shot count."""
+              width: int = 960, flights=()) -> np.ndarray:
+    """A shrunk copy of `frame` with robots (corner brackets and a short tag), balls (thin rings sized to the ball,
+    no labels) with a short trail, each recent shot's arc from its release point (`flights`: shot dicts, as
+    `annotate.draw_shot_arcs` takes them) and the time and shot count."""
     import cv2
+
+    from . import annotate
 
     h, w = frame.shape[:2]
     s = min(1.0, width / max(1, w))
-    img = cv2.resize(frame, (max(1, round(w * s)), max(1, round(h * s))), interpolation=cv2.INTER_AREA) \
-        if s < 1.0 else frame.copy()
-    thick = 2
+    img = cv2.resize(frame, (max(1, round(w * s)), max(1, round(h * s))), interpolation=cv2.INTER_AREA)         if s < 1.0 else frame.copy()
     font = cv2.FONT_HERSHEY_SIMPLEX
 
     for k in d.of(ROBOT):
         if d.scores[k] < ROBOT_CONF:
             continue
-        x1, y1, x2, y2 = (d.boxes[k] * s).astype(int)
-        text, colour = robot_label(taken.get(int(k)))
-        cv2.rectangle(img, (x1, y1), (x2, y2), colour, thick, cv2.LINE_AA)
-        (tw, th), _ = cv2.getTextSize(text, font, 0.5, 1)
-        top = max(0, y1 - th - 8)
-        cv2.rectangle(img, (x1, top), (x1 + tw + 8, top + th + 8), colour, -1)
-        cv2.putText(img, text, (x1 + 4, top + th + 3), font, 0.5, (255, 255, 255), 1, cv2.LINE_AA)
+        slot = taken.get(int(k))
+        _, colour = robot_label(slot)
+        annotate.draw_robot_tag(img, d.boxes[k], slot or "robot", colour, s)
 
     for tr in ball_tracks:
         pts = [p for p in tr.pts if d.t - p[0] <= TRAIL_S]
@@ -66,18 +64,26 @@ def draw_live(frame: np.ndarray, d: FrameDetections, taken: dict, ball_tracks=()
         colour = BALL_COLOURS.get(tr.cls, BALL_COLOURS[POLLEN])
         xy = np.array([[p[1] * s, p[2] * s] for p in pts], dtype=np.int32)
         if len(xy) > 1:
-            cv2.polylines(img, [xy.reshape(-1, 1, 2)], False, colour, 2, cv2.LINE_AA)
-        if d.t - pts[-1][0] < 0.1:   # seen on this frame (or just before): the ball itself, with its short name
-            r = max(4, int(pts[-1][3] * s / 2))
-            cv2.circle(img, tuple(xy[-1]), r, colour, 2, cv2.LINE_AA)
-            name = DISPLAY_NAMES[tr.cls] if 0 <= tr.cls < len(DISPLAY_NAMES) else "ball"
-            cv2.putText(img, name, (int(xy[-1][0]) + r + 2, int(xy[-1][1]) + 4), font, 0.35, colour, 1, cv2.LINE_AA)
+            cv2.polylines(img, [xy.reshape(-1, 1, 2)], False, colour, 1, cv2.LINE_AA)
+        if d.t - pts[-1][0] < 0.1:   # seen on this frame (or just before): a thin ring sized to the ball
+            ring = annotate.WHITE if tr.cls == POLLEN else colour
+            annotate.draw_ball_ring(img, pts[-1][1], pts[-1][2], pts[-1][3], ring, s)
+
+    annotate.draw_shot_arcs(img, list(flights), d.t, s)
 
     hud = f"{_clock(d.t)}   {shots} shot{'s' if shots != 1 else ''} so far"
     (tw, th), _ = cv2.getTextSize(hud, font, 0.6, 1)
     cv2.rectangle(img, (8, 8), (8 + tw + 16, 8 + th + 14), (20, 20, 20), -1)
     cv2.putText(img, hud, (16, 8 + th + 6), font, 0.6, (255, 255, 255), 1, cv2.LINE_AA)
     return img
+
+
+def flight_dict(shot) -> dict:
+    """An engine Shot as the shot dict `annotate.draw_shot_arcs` draws (outcome made / missed / unknown)."""
+    return {"t": float(shot.t_start), "t_end": float(shot.t_end), "alliance": shot.alliance,
+            "outcome": {"hive": "made", "miss": "missed"}.get(shot.outcome, "unknown"),
+            "launch": [float(v) for v in shot.launch[:2]], "end": [float(v) for v in shot.end[:2]],
+            "path": [[float(p[0]), float(p[1]), float(p[2])] for p in shot.path]}
 
 
 class LivePreview:
@@ -96,5 +102,6 @@ class LivePreview:
             return
         self._last = now
         balls = analyzer.balls.tracks if analyzer is not None else ()
-        shots = len(analyzer.shots) if analyzer is not None else 0
-        self.emit(draw_live(frame, d, taken, balls, shots, self.width))
+        shots = analyzer.shots if analyzer is not None else []
+        recent = [flight_dict(x) for x in shots[-12:] if d.t - x.t_end <= 4.0]   # arcs of the last few seconds
+        self.emit(draw_live(frame, d, taken, balls, len(shots), self.width, recent))
