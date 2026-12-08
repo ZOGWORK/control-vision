@@ -1200,8 +1200,8 @@ path is now a video in, the analysis out, with nothing to set up first. Screensh
   download). [Download] [Choose my own…]". Tests never search a real checkout or models folder (a temporary one
   under the unittest runner).
 - **Download** (only after that click) fetches the models not found locally from `config/model_download.json`
-  (the v0.5.0 release: `control-vision-detector-v0.5.0.pt`, 19,189,594 bytes, and `control-vision-cells-v1.pt`,
-  5,527,642 bytes, each with its sha256) into the models folder, off the UI thread, with a progress bar on the row
+  (`control-vision-detector-v0.9.0.pt`, 19,191,066 bytes, from the detector-v0.9.0 release, and
+  `control-vision-cells-v1.pt`, 5,527,642 bytes, from the v0.5.0 release, each with its sha256) into the models folder, off the UI thread, with a progress bar on the row
   and **Cancel**. A file is written as `.part`, checked against its size and sha256, and deleted on a mismatch, an
   error or a cancel; the row then says why, in the danger tone, with **Try again**. **Choose my own…** copies a
   file into the models folder (a `best.pt` is named after its run; the same file is not copied twice). Either
