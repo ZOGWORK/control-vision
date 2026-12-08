@@ -28,6 +28,17 @@ from .detect import BALL_CLASSES, BLUE_NECTAR, POLLEN, RED_NECTAR, ROBOT, FrameD
 BALL_DIAMETER_IN = {POLLEN: 2.8, RED_NECTAR: 3.6, BLUE_NECTAR: 3.6}
 BALL_NAME = {POLLEN: "pollen", RED_NECTAR: "red_nectar", BLUE_NECTAR: "blue_nectar"}
 MAX_HELD = 4
+GRAVITY_IN_S2 = 386.1  # 9.81 m/s^2; in pixels at a ball's own scale: GRAVITY_IN_S2 * diameter_px / diameter_in
+
+# Ideas adapted from Parallax (github.com/Paradox2102/frc-vision-scorer, web/field/airborne_ball_tracker.py),
+# Copyright (C) 2026 Nick Foote, FRC Team 2102, AGPL-3.0.
+GRAVITY_PREDICT = 0.0   # > 0: an airborne ball's next position follows a parabola with this fraction of g
+AIRBORNE_VY_DIAM = 4.0  # ... airborne: away from robots and moving up or down at least this many diameters a second
+BACKTRACE = 0           # launcher from the flight traced back to a robot's top edge: 0 off, 1 only when no robot
+                        # held the ball just before, 2 always (the held-ball owner is kept when the trace finds none)
+BACKTRACE_TAUS = (0.0, 0.03, 0.06, 0.10, 0.14, 0.18, 0.24, 0.32, 0.42)  # seconds traced back
+BACKTRACE_MAX_D = 1.85  # closest pass to a robot's top edge, in robot sizes (Parallax origin_max_d_norm)
+BACKTRACE_AMBIG = 0.45  # a teammate this close to the best trace makes the shot ambiguous (origin_ambig_margin)
 
 
 def _greedy_match(cost: np.ndarray, max_cost: float) -> list[tuple[int, int]]:
@@ -242,6 +253,8 @@ class Shot:
     path: list
     outcome: str = "unknown"  # hive / miss / unknown
     track_id: int = -1
+    ambiguous: bool = False   # two teammates on the traced launch line: robot is None, alliance is known
+    candidates: tuple = ()    # ... and these are the robots it could be
 
 
 @dataclass
@@ -280,7 +293,14 @@ class BallTracker:
             if len(tr.pts) >= 3 or (len(tr.pts) == 2 and tr.missed == 0):
                 v = tr.velocity(2)
                 speed = math.hypot(*v)
-                hyps.append((x0 + v[0] * dt, y0 + v[1] * dt, max(2.5 * s0, 18.0) + 0.25 * speed * dt))
+                py = y0 + v[1] * dt
+                if GRAVITY_PREDICT and tr.near_robot[-1] is None and abs(v[1]) >= AIRBORNE_VY_DIAM * s0:
+                    # u' = u + vu*dt, v' = v + vv*dt + g*dt^2/2 (Parallax), g from the ball's apparent diameter.
+                    # The finite difference is the velocity at the middle of its span: bring it to the last point.
+                    g = GRAVITY_PREDICT * GRAVITY_IN_S2 * s0 / BALL_DIAMETER_IN[tr.cls]
+                    span = t0 - tr.pts[max(0, len(tr.pts) - 3)][0]
+                    py = y0 + (v[1] + 0.5 * g * span) * dt + 0.5 * g * dt * dt
+                hyps.append((x0 + v[0] * dt, py, max(2.5 * s0, 18.0) + 0.25 * speed * dt))
             else:
                 # young track: it is either resting / rolling, or a just-launched ball rising toward the HIVE
                 hyps.append((x0, y0, max(3.0 * s0, 22.0)))
@@ -416,7 +436,14 @@ def track_to_shots(tr: BallTrack, robots: RobotTracker, fps: float) -> list[Shot
                 owner = tr.near_robot[k]
                 break
         launch = pts[0]
-        if owner is None:
+        ambiguous, cands, alliance = False, (), None
+        if BACKTRACE == 2 or (BACKTRACE == 1 and owner is None):
+            traced, ambiguous, cands = _backtrace_shooter(robots, pts, tr.cls)
+            if ambiguous:
+                owner, alliance = None, _alliance(traced)
+            elif traced is not None:
+                owner = traced
+        if owner is None and not ambiguous:
             owner = _nearest_robot_at(robots, launch[0], launch[1], launch[2], launch[3])
         if owner is None and REQUIRE_OWNER:
             continue  # a ball knocked around without a launcher is not a shot
@@ -430,11 +457,66 @@ def track_to_shots(tr: BallTrack, robots: RobotTracker, fps: float) -> list[Shot
         if angle < MIN_LAUNCH_ANGLE_DEG:
             continue
         apex = min(pts, key=lambda p: p[2])
-        shots.append(Shot(owner, None if owner is None else ("red" if owner[0] == "R" else "blue"), pts[0][0], pts[-1][0], BALL_NAME[tr.cls],
+        shots.append(Shot(owner, _alliance(owner) or alliance, pts[0][0], pts[-1][0], BALL_NAME[tr.cls],
                           (pts[0][1], pts[0][2]), (pts[-1][1], pts[-1][2]), round(speed_fps, 1), round(angle, 1),
                           (apex[1], apex[2]), [(round(p[0], 3), round(p[1], 1), round(p[2], 1)) for p in pts],
-                          track_id=tr.id))
+                          track_id=tr.id, ambiguous=ambiguous, candidates=cands))
     return shots
+
+
+def _alliance(name: str | None) -> str | None:
+    return None if name is None else ("red" if name[0] == "R" else "blue")
+
+
+def _robot_pose(r: RobotSlot, t: float, within: float = 0.5):
+    """(t, cx, bottom, w, h) of robot slot `r` nearest time `t` (within `within` s), or None."""
+    k = bisect.bisect_left(r.path, t - within, key=lambda q: q[0])
+    pp = [p for p in r.path[k:k + 120] if abs(p[0] - t) < within and len(p) >= 5]
+    return min(pp, key=lambda q: abs(q[0] - t)) if pp else None
+
+
+def _backtrace_shooter(robots: RobotTracker, pts: list, cls: int) -> tuple[str | None, bool, tuple]:
+    """Trace a flight's start backwards along its parabola to the robot whose top edge it passes closest to.
+
+    Adapted from Parallax `_attribute_track_origin` (web/field/airborne_ball_tracker.py), Copyright (C) 2026
+    Nick Foote, FRC Team 2102, AGPL-3.0: the same tau grid, normalised distance and teammate ambiguity margin;
+    gravity in pixels comes from the ball's own apparent diameter, and each robot is taken where it was at the traced
+    time. Returns (robot, ambiguous, candidates): when a teammate of the best robot is within BACKTRACE_AMBIG of it,
+    the shot is ambiguous and both are candidates (best first)."""
+    if len(pts) < 2:
+        return None, False, ()
+    k = min(2, len(pts) - 1)
+    (t0, u0, v0), (t1, u1, v1) = pts[0][:3], pts[k][:3]
+    dt0 = max(1e-3, t1 - t0)
+    size = float(np.median([p[3] for p in pts[:k + 1]]))
+    g = GRAVITY_IN_S2 * size / BALL_DIAMETER_IN[cls]
+    vu0 = (u1 - u0) / dt0
+    vv0 = (v1 - v0) / dt0 - 0.5 * g * dt0   # the start velocity, not the mean over the first points
+    cands = []
+    for r in robots.slots.values():
+        if not r.path:
+            continue
+        best = math.inf
+        for tau in BACKTRACE_TAUS:
+            p = _robot_pose(r, t0 - tau)
+            if p is None:
+                continue
+            _, cx, bottom, w, h = p[:5]
+            w, h = max(16.0, w), max(16.0, h)
+            ub, vb = u0 - vu0 * tau, v0 - vv0 * tau + 0.5 * g * tau * tau
+            if vb > bottom + 0.25 * h:   # a ball is not launched from below the robot
+                continue
+            best = min(best, math.hypot(abs(ub - cx) / w, 0.65 * abs(vb - (bottom - h)) / h))
+        if best <= BACKTRACE_MAX_D:
+            cands.append((best, r.name))
+    if not cands:
+        return None, False, ()
+    cands.sort()
+    d0, who = cands[0]
+    mate = next((c for c in cands[1:] if _alliance(c[1]) == _alliance(who)), None)
+    if mate is not None and mate[0] - d0 < BACKTRACE_AMBIG:
+        return who, True, (who, mate[1])
+    return who, False, ()
 
 
 def _nearest_robot_at(robots: RobotTracker, t: float, x: float, y: float, s: float,
@@ -509,7 +591,7 @@ def merge_split_flights(shots: list[Shot], max_gap_s: float = 0.5, tol_px: float
         if prev is None:
             out.append(s)
             continue
-        if prev.robot is None:  # the hidden first part had no launcher; the reappearing part may
+        if prev.robot is None and not prev.ambiguous:  # the hidden first part had no launcher; the reappearing part may
             prev.robot, prev.alliance = s.robot, s.alliance
         prev.t_end, prev.end = s.t_end, s.end
         prev.path = prev.path + s.path
@@ -599,6 +681,13 @@ class MatchAnalyzer:
         repair left out (not a robot) go to the nearest robot at that moment, or to none."""
         ident = self.identity
         for s in self.shots:
+            if s.ambiguous:   # stays unnamed unless both candidates turn out to be one robot
+                names = list(dict.fromkeys(n for n in (ident.name_at(c, s.t_start) for c in s.candidates) if n))
+                if len(names) == 1:
+                    s.robot, s.alliance, s.ambiguous, s.candidates = names[0], _alliance(names[0]), False, ()
+                elif names:
+                    s.candidates = tuple(names)
+                continue
             name = ident.name_at(s.robot, s.t_start)
             if name is None and s.robot is not None:
                 p0 = s.path[0] if s.path else (s.t_start, *s.launch[:2])

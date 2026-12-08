@@ -291,7 +291,8 @@ def _shot_dict(s) -> dict:
             "launch": [round(float(v), 1) for v in s.launch[:2]], "end": [round(float(v), 1) for v in s.end[:2]],
             "apex": [round(float(v), 1) for v in s.apex[:2]] if s.apex else None,
             "path": [[round(float(p[0]), 2), round(float(p[1]), 1), round(float(p[2]), 1)] for p in s.path],
-            "speed_fps": round(float(s.speed_fps), 1), "angle_deg": round(float(s.angle_deg), 1)}
+            "speed_fps": round(float(s.speed_fps), 1), "angle_deg": round(float(s.angle_deg), 1),
+            **({"ambiguous": True, "candidates": list(s.candidates)} if getattr(s, "ambiguous", False) else {})}
 
 
 def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, detector=None, cell_model=None,
