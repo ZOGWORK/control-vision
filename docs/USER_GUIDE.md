@@ -1,5 +1,9 @@
 # Control Vision user guide
 
+## Install the app
+
+Run `ControlVision-Setup-<version>.exe` (from a release, or the `ControlVision-Setup` artifact of the Windows package build). It installs for your Windows account only, with no administrator prompt, into `%LOCALAPPDATA%\Programs\Control Vision`. It adds **Control Vision** to the Start menu, so pressing the Windows key and typing "control vision" finds it, and optionally a desktop shortcut. To remove it, go to Settings > Apps > Installed apps > Control Vision > Uninstall. Installing a newer version replaces the old one in place. Your projects, analyses and models are kept in `%LOCALAPPDATA%\Control Vision`, a separate folder that upgrading and uninstalling leave alone.
+
 ## Prepare a local install
 
 Use Python 3.11 or newer, install the pinned packages in `requirements.txt`, and run `python -m control_vision`. Accurate full-match robot detection requires a locally trained YOLO model with class 0 named `robot`; Control Vision does not download weights. A seeded optical-flow preview is available without a model, but it is not accurate enough for scoring or unattended identity attribution. Highlight clips use the FFmpeg binary bundled with the pinned `imageio-ffmpeg` package, and the packaged Windows build includes FFmpeg. To use a different FFmpeg build, set its path in Settings or put `ffmpeg.exe` on PATH; either overrides the bundled binary.
