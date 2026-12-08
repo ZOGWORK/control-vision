@@ -117,3 +117,25 @@ blue gave away. Without them it is 176, and the 3 balls the app counts in red's 
 are exact in 7 of 8; Q17 blue's overlay missed one (the HIVE pose found all 9). Q12's download crashed the app twice
 partway into the AV1 stream; the same download ran cleanly outside the app and on the third app run, so the crash
 is intermittent and not yet explained.
+
+### Four more unseen events
+
+Single matches cut from the livestreams of four events that are in no training or label set (`yt-dlp
+--download-sections`), each opened in the app as a video file. CAONNYQ M1 was planned too; its stream is no longer
+on YouTube.
+
+| Match | Official | Target | Official tips | App tips | App before | Balls added | App now |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| USARBEQ Q7 red | 47 | 37 | 1 | 0 | 3 | 6 | 15 |
+| USARBEQ Q7 blue | 121 | 111 | 4 | 4 | 96 | 6 | 108 |
+| USARBEQ Q19 red | 123 | 113 | 5 | 5 | 111 | 0 | 111 |
+| USARBEQ Q19 blue | 74 | 64 | 2 | 2 | 56 | 6 | 68 |
+| NLRON Q13 red | 63 | 53 | 2 | 2 | 48 | 5 | 58 |
+| NLRON Q13 blue | 114 | 104 | 4 | 4 | 96 | 5 | 106 |
+| USALORQ Q7 red | 88 | 78 | 3 | 3 | 63 | 0 | 63 |
+| USALORQ Q7 blue | 80 | 70 | 3 | 3 | 68 | 0 | 68 |
+
+Error 89 points before, 55 now; no alliance got worse. Over all eight unseen matches: 188 before, 98 now. The
+largest miss left is USARBEQ Q7 red: the overlay read 3 points and no tip, against 37 and one tip official, so the
+live score band was misread there, which the CELL count cannot fix. USALORQ Q7 is under on both sides with no
+balls found after the last tips.
