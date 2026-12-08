@@ -320,11 +320,11 @@ class ModelFinderTests(Isolated):
         self.assertTrue(page.model_status.isHidden())
         manifest = model_finder.download_manifest()
         self.assertTrue(model_finder.download_available())
-        self.assertEqual(manifest["detector"]["size"], 19189594)
+        self.assertEqual(manifest["detector"]["size"], 19191066)
         self.assertEqual(manifest["cell_model"]["sha256"],
                          "467be375cedef9a014e9509a1dfb7bf72a79f7e21608298be5cc77f6eb0a07b5")
         self.assertTrue(manifest["detector"]["url"].startswith(
-            "https://github.com/ZOGWORK/control-vision/releases/download/v0.5.0/"))
+            "https://github.com/ZOGWORK/control-vision/releases/download/detector-v0.9.0/"))
         # Without a published file, only "Choose my own…".
         with mock.patch.object(model_finder, "download_manifest", return_value={"enabled": False}):
             page.show_settings()
