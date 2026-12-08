@@ -400,11 +400,10 @@ class ShotView(QWidget):
                 painter.setPen(QPen(colour, 2.2 if chosen else 1.8))
                 painter.drawLine(QPointF(end.x() - r, end.y() - r), QPointF(end.x() + r, end.y() + r))
                 painter.drawLine(QPointF(end.x() - r, end.y() + r), QPointF(end.x() + r, end.y() - r))
-            if chosen:
-                start = pts[0]
-                painter.setPen(QPen(colour, 2))
-                painter.setBrush(qcolor(t.canvas))
-                painter.drawEllipse(start, 4, 4)
+            # where it was shot from: every release point, bigger for the chosen shot
+            painter.setPen(QPen(qcolor(t.canvas), 1))
+            painter.setBrush(colour)
+            painter.drawEllipse(pts[0], 4.5 if chosen else 3, 4.5 if chosen else 3)
 
 
 # ---------------------------------------------------------------------------------------------------- results view

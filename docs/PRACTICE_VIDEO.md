@@ -1,0 +1,78 @@
+# Practice video in, analysis out (Dec 8, 2026)
+
+The path a team takes with its own video: paste a link on Analyse video, the app downloads it and analyses it
+without a score overlay. This page records three real public solo runs through that path, against a hand count of
+each, and what changed.
+
+## How it was run
+
+- **Driver:** `scripts/e2e_video_pass.py run URL WORK_DIR` builds the real `MainWindow` offscreen, pastes the link
+  into Analyse video, presses **Download and analyse**, waits for the download and the analysis that starts by
+  itself, then closes the project and opens it again (as in `E2E_VIDEO_PASS.md`).
+- **Models:** detector v0.5 (the published one), CELL model cells-v1, field model field-v1. Speed "Balanced"
+  (30 frames a second), imgsz 960, CPU only (torch CPU build from `requirements.txt`).
+- **Videos** (public YouTube uploads, one robot each, no score overlay; media stays outside the repository):
+
+| Video | Length | Claimed score |
+|---|---|---|
+| Team Calamari #10084, "200 point solo practice match" (`_FnEyh9Na4g`) | 2:52, 1080p60 | 200 |
+| 16010 Astra Machina, "BioBuzz Solo World Record (213 Points)" (`0fcxhiDK4ik`) | 2:41, 1080p30 | 213 |
+| 10653 Dragatrons, "BioBuzz Solo World Record (222 Points)" (`kwYU2RU7V14`) | 2:50, 1080p30 | 222 |
+
+- **Hand count:** every shot, made or missed, and every HIVE TIP, read off 0.25 s contact sheets as in
+  `shot_labels/LABELING.md`. 16010 is filmed through a black net, so its made/missed split is mostly low confidence
+  (17 of 20 volleys); its tips are clear.
+
+## Results
+
+All three worked end to end: link pasted, downloaded (10-16 s), analysed, saved, reopened with the same analysis.
+Analysis took 15 minutes for the 30 fps videos and 44 minutes for the 60 fps one on this laptop's CPU.
+
+| Video | Hand: shots / made / missed / tips | App before: shots / made / tips, score | App now: tips, score |
+|---|---|---|---|
+| Calamari (blue) | 82 / 71 / 11 / 9 | 79 / 55 / **0**, 56 | **9**, 194 |
+| 16010 (red) | 89 / 86 / 0 / 9 | 64 / 33 / **0**, 64 | **9**, 182 |
+| Dragatrons (red) | 84 / 82 / 2 / 10 | 78 / 66 / **0**, 132 | **10**, 208 |
+
+"Before" is `main` at 610a87c through the window; "now" is this branch's scoring applied to the same analysis
+(v0.5 detections; scored on lexie with `score_video.py`, the same `analyze_video`).
+
+- **Tips were 0 on every practice video**: they came only from the score overlay. Now, with no overlay, tips come
+  from the HIVE turning over (`count.detect_tips_stable`, the CELL boxes' pose): 9, 9 and 10, exactly the hand count,
+  each on the right alliance.
+- **Score**: 20 per tip plus 2 per made shot since that alliance's last tip (a tip empties the CELL). Within 6, 31
+  and 14 points of the claimed totals; the rest is LEAVE, PARK and other points the video does not show. Reading the
+  balls left in the CELL from its pixels instead gave 184, 186 and 202 (63 points off in total, against 51).
+
+### Accuracy per robot
+
+| Video | Hand | App, v0.5 | App, v0.9.0 | Another team's overlay (same Calamari video, at 2:41) |
+|---|---|---|---|---|
+| Calamari | 82 shots, 71 made, 11 missed, 87% | 75, 53 made, 22 missed, 71% | 81, 56 made, 25 missed, 69% | 64 shots, 16 made, 5 bounce, 20 missed, 23 unknown, 39% |
+| Dragatrons | 84, 82 made, 2 missed, 98% | 76, 64 made, 12 missed, 84% | 73, 68 made, 5 missed, 93% | - |
+| 16010 (through a net) | 89, 86 made, 0 missed | 63, 33 made, 30 missed, 52% | 59, 29 made, 30 missed, 49% | - |
+
+Most shots are found; made shots called missed is the main error (the blue CELL behind the raised red one on
+Calamari's HIVE, the net on 16010's).
+
+## Still wrong
+
+- **Four robots in a one-robot video.** The robot table always has R1, R2, B1 and B2; on the solo videos the other
+  slots pick up people and field parts (blue slots "seen" 14-18 s on Dragatrons, where only a red robot plays), and
+  16010's red robot is filed as blue (its bumpers are not readable through the net).
+- **Calamari's points split between alliances**: 25 of its made shots go to the red CELL that sits in front of the
+  blue one it scores in.
+- **CPU time**: 44 minutes for 2:52 of 60 fps video.
+
+## Trajectories on the video
+
+- `analytics/annotate.py` draws an analysed match: thin rings sized to each ball (no class labels), robots with
+  corner brackets and a short tag, each shot's arc from its release point (green made, orange-red missed, grey
+  unknown, with a ring or cross where it ended) and a per-robot panel: shots, made, missed, unknown, accuracy
+  (made / (made + missed)) and cycle time (median time between the starts of its volleys; shots within 1.5 s are one
+  volley).
+- The live tracking picture on Analyse video uses it, with the arcs of the last few seconds.
+- Each robot card on Match results gives shots, made, missed, unknown, accuracy and cycle time, and the shot map marks
+  every release point.
+- `scripts/analytics/render_trajectory_video.py VIDEO RESULT.json DETECTOR OUT.mp4 --start S --end S` renders a clip
+  of an analysed match with all of it.

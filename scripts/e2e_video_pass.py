@@ -1,7 +1,8 @@
 """The end-to-end video pass (docs/E2E_VIDEO_PASS.md): odd inputs through the real app, offscreen, real models.
 
     python scripts/e2e_video_pass.py make SOURCE.mp4 MEDIA_DIR      # derive the input variants with FFmpeg
-    python scripts/e2e_video_pass.py run VIDEO WORK_DIR [--speed S]  # one input through the app; prints one JSON line
+    python scripts/e2e_video_pass.py run VIDEO WORK_DIR [--speed S] [--timeout SECONDS]  # one input through the app; prints one JSON line
+    python scripts/e2e_video_pass.py run URL WORK_DIR                # a pasted link: the app downloads it, then analyses
     python scripts/e2e_video_pass.py all MEDIA_DIR WORK_DIR          # every file in MEDIA_DIR, one process each
 
 `run` drives the window as a person would: Home -> Analyse a video -> choose the file -> Analyse (right away, while the
@@ -9,7 +10,7 @@ field finder runs) -> results saved -> the project closed and opened again in a 
 field corners still there. Modal dialogs are recorded instead of shown. The models are the ones the app finds itself
 (app/model_finder.py), or CONTROL_VISION_MODEL / CONTROL_VISION_CELL_MODEL / CONTROL_VISION_FIELD_MODEL.
 
-Media stays outside the repository; nothing here downloads anything.
+Media stays outside the repository. Only a URL input downloads anything, through the app's own Download and analyse.
 """
 from __future__ import annotations
 
@@ -93,8 +94,13 @@ def make(source: Path, media: Path) -> None:
         tmp.unlink()
 
 
+def is_link(video: str) -> bool:
+    return video.startswith(("http://", "https://"))
+
+
 def run(video: str, work: Path, speed: str = "balanced", timeout: float = 1500) -> dict:
-    """One input through the app window. Returns the record printed by `main`."""
+    """One input through the app window. Returns the record printed by `main`. A link (http/https) is pasted into
+    Analyse video's link box and downloaded, then analysed by itself; anything else is chosen as a file."""
     from unittest import mock
     sys.path.insert(0, str(REPO))
     work.mkdir(parents=True, exist_ok=True)
@@ -147,16 +153,33 @@ def run(video: str, work: Path, speed: str = "balanced", timeout: float = 1500) 
     page = window.analyze_page
     window._go_to_tab(mw.HOME_TAB)
     window.home_page.analyse_btn.click()      # click 1
-    page.choose_btn.click()                   # click 2
-    video_id = window.video_id
-    step("chosen", video_id=video_id, project=window.project_id,
-         error=page.error.text() if page.error.isVisible() else "", details=page.video_details.text())
-    if video_id is None:
-        out["result"] = "rejected"
-        return out
-    out["warnings"] = (window.metadata or {}).get("warnings", [])
-    page.analyze_btn.click()                  # click 3, while the field finder may still run
-    step("analyse_clicked", started=window._analysis_active)
+    if is_link(video):
+        page.link_edit.setText(video)         # paste
+        page.download_btn.click()             # click 2: download, then the analysis starts by itself
+        step("download_clicked", started=window._download_active,
+             error=page.error.text() if page.error.isVisible() else "")
+        if not pump(lambda: not window._download_active, timeout):
+            out["result"] = "hang"
+            return out
+        video_id = window.video_id
+        step("downloaded", video_id=video_id, project=window.project_id,
+             error=page.error.text() if page.error.isVisible() else "", details=page.video_details.text())
+        if video_id is None:
+            out["result"] = "rejected"
+            return out
+        out["warnings"] = (window.metadata or {}).get("warnings", [])
+        step("analysis_started", started=window._analysis_active)
+    else:
+        page.choose_btn.click()               # click 2
+        video_id = window.video_id
+        step("chosen", video_id=video_id, project=window.project_id,
+             error=page.error.text() if page.error.isVisible() else "", details=page.video_details.text())
+        if video_id is None:
+            out["result"] = "rejected"
+            return out
+        out["warnings"] = (window.metadata or {}).get("warnings", [])
+        page.analyze_btn.click()              # click 3, while the field finder may still run
+        step("analyse_clicked", started=window._analysis_active)
     if window._analysis_active and not pump(lambda: not window._analysis_active, timeout):
         window.cancel_analysis()
         pump(lambda: not window._analysis_active, 120)
@@ -200,9 +223,10 @@ def main(argv: list[str]) -> int:
         return 0
     if argv[:1] == ["run"]:
         speed = argv[argv.index("--speed") + 1] if "--speed" in argv else "balanced"
+        limit = float(argv[argv.index("--timeout") + 1]) if "--timeout" in argv else 1500
         t0 = time.monotonic()
         try:
-            out = run(argv[1], Path(argv[2]), speed)
+            out = run(argv[1], Path(argv[2]), speed, limit)
         except Exception:
             out = {"video": argv[1], "result": "crash", "traceback": traceback.format_exc()}
         out["total_s"] = round(time.monotonic() - t0, 1)

@@ -40,9 +40,20 @@ class DrawingTests(unittest.TestCase):
         img = draw_live(frame, detections(), {0: "R1"}, [ball], shots=2, width=960)
         self.assertEqual(img.shape, (540, 960, 3))
         self.assertFalse(frame.any(), "the analysed frame must not be drawn on")
-        edge = img[48:53, 100].astype(int)   # the robot box's top edge (y 100 at half size), anti-aliased
-        self.assertLess(np.abs(edge - np.array(RED)).sum(axis=1).min(), 30)
+        corner = img[48:53, 55].astype(int)   # the bracket on the robot box's top-left corner (50, 50 at half size)
+        self.assertLess(np.abs(corner - np.array(RED)).sum(axis=1).min(), 30)
+        self.assertFalse(img[75, 100].any(), "no full box: the middle of the top edge stays clear")
         self.assertTrue(img[200:215, 250:258].any(), "the ball's trail is drawn")
+
+    def test_a_recent_shot_is_drawn_as_an_arc_from_its_release_point(self):
+        from control_vision.analytics.annotate import MADE
+        from control_vision.analytics.live_view import draw_live
+        flight = {"t": 0.2, "t_end": 0.9, "alliance": "blue", "outcome": "made", "launch": [200, 800],
+                  "end": [1200, 300], "path": [[0.2, 200, 800], [0.5, 700, 200], [0.9, 1200, 300]]}
+        img = draw_live(np.zeros((1080, 1920, 3), np.uint8), detections(), {}, flights=[flight], width=960)
+        arc = img[95:115, 340:360].reshape(-1, 3).astype(int)   # along the line from (350, 100) at half size
+        self.assertLess(np.abs(arc - np.array(MADE)).sum(axis=1).min(), 60, "made arcs are green")
+        self.assertTrue(img[398:402, 98:102].any(), "the release point is marked")
 
     def test_small_frames_are_not_enlarged(self):
         from control_vision.analytics.live_view import draw_live
@@ -122,3 +133,33 @@ class PageTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RobotStatsTests(unittest.TestCase):
+    def shots(self):
+        def shot(t, robot, outcome, alliance="red"):
+            return {"t": t, "t_end": t + 0.8, "robot": robot, "alliance": alliance, "outcome": outcome}
+        # R1: a volley of 3 at 10 s (2 made, 1 missed), a volley of 2 at 17 s (made, unknown), 1 made at 25 s
+        return [shot(10.0, "R1", "made"), shot(10.3, "R1", "made"), shot(10.6, "R1", "missed"),
+                shot(17.0, "R1", "made"), shot(17.4, "R1", "unknown"), shot(25.0, "R1", "made"),
+                shot(12.0, None, "missed", "blue"), shot(13.0, None, "made", None)]
+
+    def test_per_robot_accuracy_and_cycle_time(self):
+        from control_vision.analytics.annotate import robot_stats
+        st = robot_stats(self.shots())
+        r1 = st["R1"]
+        self.assertEqual((r1["shots"], r1["made"], r1["missed"], r1["unknown"]), (6, 4, 1, 1))
+        self.assertEqual(r1["accuracy"], 0.8)          # made / (made + missed), unknown left out
+        self.assertEqual(r1["volleys"], 3)
+        self.assertEqual(r1["cycle_s"], 7.5)           # volley starts 10, 17, 25: gaps 7 and 8
+        self.assertEqual(st["blue ?"]["missed"], 1)    # no robot: kept under its alliance
+        self.assertEqual(st["?"]["made"], 1)           # no robot and no alliance
+        so_far = robot_stats(self.shots(), t=15.0)["R1"]
+        self.assertEqual((so_far["shots"], so_far["cycle_s"]), (3, None))
+
+    def test_card_text(self):
+        from control_vision.analytics.annotate import robot_stats
+        from control_vision.app.pages.robot_cards import stats_text
+        self.assertEqual(stats_text(robot_stats(self.shots())["R1"]),
+                         "6 shots: 4 made, 1 missed, 1 unknown · 80% accuracy · cycle 7.5 s")
+        self.assertEqual(stats_text(None), "No shots")
