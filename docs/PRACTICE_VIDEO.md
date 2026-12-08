@@ -104,15 +104,16 @@ balls are worth 2 points each, so the app now adds 2 points per made shot after 
 |---|---:|---:|---:|---:|---:|---:|---:|
 | Q5 red | 55 | 45 | 1 | 1 | 31 | 6 | 43 |
 | Q5 blue | 241 | 206 | 9 | 9 | 193 | 6 | 205 |
-| Q12 red | 212 | 182 | 8 | 8 | 202 | 3 | 208 |
-| Q12 blue | 95 | 85 | 3 | 3 | 88 | 6 | 100 |
+| Q12 red | 212 | 182 | 8 | 8 | 196 | 3 | 202 |
+| Q12 blue | 95 | 85 | 3 | 3 | 76 | 6 | 88 |
 | Q17 red | 49 | 39 | 1 | 1 | 33 | 6 | 45 |
 | Q17 blue | 209 | 199 | 9 | 8 | 176 | 6 | 188 |
 | Q19 red | 194 | 184 | 8 | 8 | 176 | 4 | 184 |
 | Q19 blue | 73 | 63 | 2 | 2 | 51 | 6 | 63 |
 
-Total error against the target: 99 points before, 61 now. It is better on Q5, Q17 and Q19 (76 to 20) and worse on
-Q12 (23 to 41), where the live score was already at or above the target before any CELL balls were added. Tips
-are exact in 7 of 8; Q17 blue's overlay missed one (the HIVE pose found all 9). Q12's download crashed the app
-twice partway into the AV1 stream; the same download ran cleanly outside the app and on the third app run, so the
-crash is intermittent and not yet explained.
+Total error against the target: 99 points before, 43 now (Q5, Q17 and Q19: 76 to 20; Q12: 23 to 23). Q12 red is
+the one alliance that ends above its target: its overlay read 196 with 12 s left, and that includes the 20 foul points
+blue gave away. Without them it is 176, and the 3 balls the app counts in red's CELL make 182, exactly the target. Tips
+are exact in 7 of 8; Q17 blue's overlay missed one (the HIVE pose found all 9). Q12's download crashed the app twice
+partway into the AV1 stream; the same download ran cleanly outside the app and on the third app run, so the crash
+is intermittent and not yet explained.
