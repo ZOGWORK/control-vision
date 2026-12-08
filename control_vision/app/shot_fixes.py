@@ -4,7 +4,8 @@ The analysis is automatic and the user only adjusts (docs/DESIGN.md "Simple flow
 ``analysis/video-<id>-shots.json``, keyed by the shot's start time to the hundredth of a second, so it survives a
 re-analysis that finds the same shot (one that finds it at another time drops the fix). ``apply_shot_fixes`` gives
 the result as shown: outcomes and robots replaced, each moved shot following its robot's alliance, the per-robot
-counts recounted from the shots and an estimated score recomputed (a score read from the overlay stays as read).
+counts recounted from the shots and the score recomputed as the analysis made it (a score read from the overlay
+stays as read, except the CELL balls added at the buzzer, which follow the fixed shots).
 The saved result is never changed."""
 from __future__ import annotations
 

@@ -6,7 +6,8 @@ labels instead: the alliance and its order, then the team number when someone ty
 read by OCR). A video showing one alliance only (a practice video) gives **Robot 1**, **Robot 2** in that colour.
 What the user sets lives beside the result, ``analysis/video-<id>-robots.json``, so it survives a re-analysis of
 the same video. ``apply_robot_info`` gives the result as shown: alliances fixed, shots following their robot, and the
-estimated score recomputed (a score read from the overlay stays as read)."""
+score recomputed as the analysis made it (a score read from the overlay stays as read, except the CELL balls added
+at the buzzer, which follow the shots)."""
 from __future__ import annotations
 
 import copy
