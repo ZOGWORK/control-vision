@@ -48,8 +48,9 @@ def main() -> None:
         ms = [m for m in json.loads(Path(a.official).read_text(encoding="utf-8"))
               if m.get("tournamentLevel") == "Quals" and m.get("id") == a.match]
         if ms and ms[0].get("scores"):
-            result["compare"] = compare(counts, ms[0]["scores"], result.get("score") if result.get("overlay_present")
-                                        else None)
+            result["compare"] = compare(counts, ms[0]["scores"],   # the overlay's own reading, without the CELL balls added
+                                        {al: result["alliances"][al].get("score_overlay") for al in ("red", "blue")}
+                                        if result.get("overlay_present") else None)
     Path(a.out).write_text(json.dumps(result, indent=1, default=float))
 
     print(f"\n{Path(a.video).name}: analysed {result['frames_analysed']} frames in {result['elapsed_s']} s; "

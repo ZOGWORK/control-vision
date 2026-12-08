@@ -4,7 +4,8 @@ The analysis is automatic and the user only adjusts (docs/DESIGN.md "Simple flow
 ``analysis/video-<id>-shots.json``, keyed by the shot's start time to the hundredth of a second, so it survives a
 re-analysis that finds the same shot (one that finds it at another time drops the fix). ``apply_shot_fixes`` gives
 the result as shown: outcomes and robots replaced, each moved shot following its robot's alliance, the per-robot
-counts recounted from the shots and an estimated score recomputed (a score read from the overlay stays as read).
+counts recounted from the shots and the score recomputed as the analysis made it (a score read from the overlay
+stays as read, except the CELL balls added at the buzzer, which follow the fixed shots).
 The saved result is never changed."""
 from __future__ import annotations
 
@@ -106,10 +107,7 @@ def apply_shot_fixes(result: dict | None, fixes: dict | None) -> dict | None:
         robot["missed"] = sum(s["outcome"] == "missed" for s in mine)
         known = robot["made"] + robot["missed"]
         robot["accuracy"] = round(robot["made"] / known, 3) if known else None   # as report.py
-    if out.get("score_source") != "overlay":
-        from control_vision.analytics.run import estimate_points
-        for a in ("red", "blue"):
-            out.setdefault("timeline", {})[a] = estimate_points(out["shots"], out.get("tips", []), a)
-            out.setdefault("score", {})[a] = out["timeline"][a][-1][1] if out["timeline"][a] else 0
+    from control_vision.analytics.run import rescore   # as analyze_video scored it
+    rescore(out)
     out["shots_fixed"] = sum(1 for s in out["shots"] if s.get("fixed"))
     return out

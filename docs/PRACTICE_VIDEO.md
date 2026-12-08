@@ -55,6 +55,19 @@ Analysis took 15 minutes for the 30 fps videos and 44 minutes for the 60 fps one
 Most shots are found; made shots called missed is the main error (the blue CELL behind the raised red one on
 Calamari's HIVE, the net on 16010's).
 
+**Tried, not kept: a flight lost while still rising is "unknown", not missed.** Many of Calamari's misses end at
+their highest point (tracking lost behind the HIVE frame). On the 366 hand-labelled shots (20 matches, detector
+v0.9.0, labelled CELL boxes), the engine's miss calls on matched shots were:
+
+| Engine miss, and the flight... | Really made | Really missed |
+|---|---:|---:|
+| ended still rising | 18 | 15 |
+| fell before it was lost | 4 | 7 |
+
+Calling the rising ones unknown would make miss calls 64% right instead of 50%, but accuracy over those matched
+shots would read 95% against a true 72% (82% now), because made calls have false positives too. It helps
+high-accuracy solo runs and hurts matches, so the engine is unchanged.
+
 ## Still wrong
 
 - **Four robots in a one-robot video.** The robot table always has R1, R2, B1 and B2; on the solo videos the other
@@ -76,3 +89,53 @@ Calamari's HIVE, the net on 16010's).
   every release point.
 - `scripts/analytics/render_trajectory_video.py VIDEO RESULT.json DETECTOR OUT.mp4 --start S --end S` renders a clip
   of an analysed match with all of it.
+
+## Unseen meet: USWASAM2
+
+Four qualification matches from a meet the detector never trained on went through the app from a pasted link
+(`scripts/e2e_video_pass.py run URL`, v0.5 detector, CPU). The app has no PARK reading, so the target below is the
+official score without penalties and without the 10 endgame points each alliance got.
+
+The overlay's live score shows a tip when it happens but not the balls still sitting in a CELL at the buzzer. Those
+balls are worth 2 points each, so the app now adds 2 points per made shot after the alliance's last tip, up to 6
+(a full CELL tips), counted up to 3 s past the end of the match clock.
+
+| Match | Official | Target (no pen, no endgame) | Official tips | App tips | App before | Balls added | App now |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Q5 red | 55 | 45 | 1 | 1 | 31 | 6 | 43 |
+| Q5 blue | 241 | 206 | 9 | 9 | 193 | 6 | 205 |
+| Q12 red | 212 | 182 | 8 | 8 | 196 | 3 | 202 |
+| Q12 blue | 95 | 85 | 3 | 3 | 76 | 6 | 88 |
+| Q17 red | 49 | 39 | 1 | 1 | 33 | 6 | 45 |
+| Q17 blue | 209 | 199 | 9 | 8 | 176 | 6 | 188 |
+| Q19 red | 194 | 184 | 8 | 8 | 176 | 4 | 184 |
+| Q19 blue | 73 | 63 | 2 | 2 | 51 | 6 | 63 |
+
+Total error against the target: 99 points before, 43 now (Q5, Q17 and Q19: 76 to 20; Q12: 23 to 23). Q12 red is
+the one alliance that ends above its target: its overlay read 196 with 12 s left, and that includes the 20 foul points
+blue gave away. Without them it is 176, and the 3 balls the app counts in red's CELL make 182, exactly the target. Tips
+are exact in 7 of 8; Q17 blue's overlay missed one (the HIVE pose found all 9). Q12's download crashed the app twice
+partway into the AV1 stream; the same download ran cleanly outside the app and on the third app run, so the crash
+is intermittent and not yet explained.
+
+### Four more unseen events
+
+Single matches cut from the livestreams of four events that are in no training or label set (`yt-dlp
+--download-sections`), each opened in the app as a video file. CAONNYQ M1 was planned too; its stream is no longer
+on YouTube.
+
+| Match | Official | Target | Official tips | App tips | App before | Balls added | App now |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| USARBEQ Q7 red | 47 | 37 | 1 | 0 | 3 | 6 | 15 |
+| USARBEQ Q7 blue | 121 | 111 | 4 | 4 | 96 | 6 | 108 |
+| USARBEQ Q19 red | 123 | 113 | 5 | 5 | 111 | 0 | 111 |
+| USARBEQ Q19 blue | 74 | 64 | 2 | 2 | 56 | 6 | 68 |
+| NLRON Q13 red | 63 | 53 | 2 | 2 | 48 | 5 | 58 |
+| NLRON Q13 blue | 114 | 104 | 4 | 4 | 96 | 5 | 106 |
+| USALORQ Q7 red | 88 | 78 | 3 | 3 | 63 | 0 | 63 |
+| USALORQ Q7 blue | 80 | 70 | 3 | 3 | 68 | 0 | 68 |
+
+Error 89 points before, 55 now; no alliance got worse. Over all eight unseen matches: 188 before, 98 now. The
+largest miss left is USARBEQ Q7 red: the overlay read 3 points and no tip, against 37 and one tip official, so the
+live score band was misread there, which the CELL count cannot fix. USALORQ Q7 is under on both sides with no
+balls found after the last tips.

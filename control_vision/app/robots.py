@@ -6,7 +6,8 @@ labels instead: the alliance and its order, then the team number when someone ty
 read by OCR). A video showing one alliance only (a practice video) gives **Robot 1**, **Robot 2** in that colour.
 What the user sets lives beside the result, ``analysis/video-<id>-robots.json``, so it survives a re-analysis of
 the same video. ``apply_robot_info`` gives the result as shown: alliances fixed, shots following their robot, and the
-estimated score recomputed (a score read from the overlay stays as read)."""
+score recomputed as the analysis made it (a score read from the overlay stays as read, except the CELL balls added
+at the buzzer, which follow the shots)."""
 from __future__ import annotations
 
 import copy
@@ -135,11 +136,8 @@ def apply_robot_info(result: dict | None, info: dict | None) -> dict | None:
         for item in out.get("shots", []):   # tips keep the alliance the score overlay gave them
             if item.get("robot") in out["robots"]:
                 item["alliance"] = out["robots"][item["robot"]]["alliance"]
-        if out.get("score_source") != "overlay":
-            from control_vision.analytics.run import estimate_points
-            for a in ALLIANCES:
-                out.setdefault("timeline", {})[a] = estimate_points(out["shots"], out.get("tips", []), a)
-                out.setdefault("score", {})[a] = out["timeline"][a][-1][1] if out["timeline"][a] else 0
+        from control_vision.analytics.run import rescore   # as analyze_video scored it
+        rescore(out)
     out["robot_labels"] = labels(out, info)
     out["robot_info"] = info
     return out

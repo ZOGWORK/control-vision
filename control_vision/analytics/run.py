@@ -192,11 +192,15 @@ def estimate_points(shots: list[dict], tips: list[dict], alliance: str) -> list[
     return out
 
 
+CELL_FULL = 6   # balls in a CELL when it tips (count.balls_to_tip's default): more made shots since a tip than this
+                # cannot all still be in the CELL, so the end count is capped here
+
+
 def video_points(shots: list[dict], tips: list[dict], alliance: str) -> list[tuple[float, int]]:
     """Running points for one alliance with no overlay, by the scoring rules for what the video shows: TIP_POINTS
     per HIVE TIP, and MADE_POINTS per ball in the alliance's CELL, where a made shot puts a ball in and a TIP empties
-    the CELL. So the total is 20 x tips + 2 x made shots since the alliance's last tip. LEAVE, PARK, FLOWER, GARDEN
-    and fouls are not seen."""
+    the CELL (at most CELL_FULL balls). So the total is 20 x tips + 2 x made shots since the alliance's last tip.
+    LEAVE, PARK, FLOWER, GARDEN and fouls are not seen."""
     events = [(s["t_end"], 0) for s in shots if s["alliance"] == alliance and s["outcome"] == "made"]
     events += [(t["t"], 1) for t in tips if t["alliance"] == alliance]
     events.sort()
@@ -205,9 +209,57 @@ def video_points(shots: list[dict], tips: list[dict], alliance: str) -> list[tup
         if is_tip:
             n_tips, in_cell = n_tips + 1, 0
         else:
-            in_cell += 1
+            in_cell = min(CELL_FULL, in_cell + 1)
         out.append((round(float(t), 2), TIP_POINTS * n_tips + MADE_POINTS * in_cell))
     return out
+
+
+def cell_balls_at_end(shots: list[dict], tips: list[dict], alliance: str, end: float | None = None) -> int:
+    """Balls left in the alliance's CELL when the match ends: its made shots since its last TIP (at most CELL_FULL).
+    The live score overlay counts TIPs as they happen but these balls only after the match (an end-state check), so
+    they are added to the overlay's last live score. `end`: the match's end, when known (shots after it are dumps)."""
+    last = max((t["t"] for t in tips if t["alliance"] == alliance), default=-1e9)
+    n = sum(1 for s in shots if s["alliance"] == alliance and s["outcome"] == "made" and s["t_end"] > last
+            and (end is None or s["t_end"] <= end + 3.0))
+    return min(CELL_FULL, n)
+
+
+def add_end_cell(overlay_timeline: list, base: int, shots: list[dict], tips: list[dict], alliance: str,
+                 end: float | None) -> tuple[int, list, int]:
+    """The overlay's score plus the balls left in the alliance's CELL at the buzzer. Returns (score, timeline, balls).
+    The balls go on top of the last live reading at or before the buzzer (+3 s, as overlay.live_steps), not the
+    clip's last reading: referee entry after the whistle may already hold them. With no balls the overlay's final
+    reading `base` and its timeline are kept as they are, and so they are when `end` is None (no buzzer in the
+    analysed video)."""
+    timeline = [tuple(p) for p in overlay_timeline]
+    # only with a buzzer seen in the analysed video and a live reading before it: without them the last reading
+    # may be referee entry that already holds the balls, or the clip stops before the end
+    live = [p for p in timeline if end is not None and p[0] <= end + 3.0]
+    n = cell_balls_at_end(shots, tips, alliance, end) if live else 0
+    if not n:
+        return base, timeline, 0
+    score = live[-1][1] + MADE_POINTS * n
+    return score, live + [(round(float(max(end, live[-1][0])), 2), score)], n
+
+
+def rescore(result: dict) -> None:
+    """After shots were fixed or moved between alliances: the score again from the shots, as analyze_video made it
+    (overlay: only the CELL balls added at the buzzer; HIVE-pose tips: video_points; otherwise estimate_points)."""
+    if result.get("score_source") == "overlay":
+        return rescore_overlay(result)
+    points = video_points if result.get("counts") else estimate_points
+    for a in ("red", "blue"):
+        result.setdefault("timeline", {})[a] = points(result.get("shots", []), result.get("tips", []), a)
+        result.setdefault("score", {})[a] = result["timeline"][a][-1][1] if result["timeline"][a] else 0
+
+
+def rescore_overlay(result: dict) -> None:
+    """After shots were fixed or moved between alliances: recompute the CELL balls added to an overlay score."""
+    for a, ce in (result.get("cell_end") or {}).items():
+        score, timeline, ce["balls"] = add_end_cell(ce["timeline"], ce["base"], result.get("shots", []),
+                                                    result.get("tips", []), a, ce.get("end"))
+        result.setdefault("score", {})[a] = score
+        result.setdefault("timeline", {})[a] = timeline
 
 
 def video_tips(shots, counts: dict) -> list[dict]:
@@ -456,12 +508,16 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         # No overlay (practice and phone video): TIPs from the HIVE turning over (counts, "hive pose"), credited to
         # robots the same way overlay tips are, and the score from the tips and the made shots since each tip.
         tips = video_tips(an.shots, counts)
-    score, timeline = {}, {}
+    score, timeline, cell_end = {}, {}, {}
     for a in ("red", "blue"):
         if overlay.present:
             timeline[a] = overlay_points(overlay, a)
             final = overlay.final(f"{a}_score")
             score[a] = int(final) if final is not None else (timeline[a][-1][1] if timeline[a] else 0)
+            # the balls left in the CELL count only after the match: add them to the last live score
+            end_t = clock.end if clock is not None and t >= clock.end else None   # the buzzer is in the analysed video
+            cell_end[a] = {"base": score[a], "end": end_t, "timeline": timeline[a]}
+            score[a], timeline[a], cell_end[a]["balls"] = add_end_cell(timeline[a], score[a], shots, tips, a, end_t)
         elif video_score:
             timeline[a] = video_points(shots, tips, a)
             score[a] = timeline[a][-1][1] if timeline[a] else 0
@@ -493,6 +549,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,
+        "cell_end": cell_end or None,   # overlay only: the balls added at the buzzer, to redo after shot fixes
         "shots": shots, "tips": tips, "robots": robots, "robot_snapshots": snaps.export(an.robot_name, an.identity.looks() if an.identity else None),
         # the overlay's tip count at the end: a tip whose time could not be read (too few readings) still counts
         "tips_final": {a: rep["alliances"][a].get("tips_overlay") for a in ("red", "blue")},
