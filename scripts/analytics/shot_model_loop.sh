@@ -10,7 +10,7 @@
 #
 # 1. Pseudo-label every unlabelled match outside the labelled events (one shard per match; done shards are kept).
 # 2. Train and score each config in CONFIGS below (a run with a report.json is done and skipped).
-# A step that dies is started again; every action goes to WORK/shot_loop.log. Detections, shards and models stay here.
+# A step that exits with an error is started again (pseudo-labelling up to 5 times, each config 3); every action goes to WORK/shot_loop.log. Detections, shards and models stay here.
 WORK="${WORK:-$HOME/cvshot}"
 DETS="${DETS:-$HOME/cv5/dets}"
 PY="${PY:-$HOME/cv/.venv/bin/python}"
@@ -27,7 +27,7 @@ if ! mkdir "$LOCK" 2>/dev/null; then
   if kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then log "another shot loop is running; exiting"; exit 1; fi
   log "stale lock; taking it"
 fi
-echo $$ > "$LOCK/pid"
+echo $$ > "$LOCK/pid.$$" && mv "$LOCK/pid.$$" "$LOCK/pid"
 trap 'rm -rf "$LOCK"' EXIT
 
 # the labelled events: never pseudo-labelled, so a held-out fold never sees its own event
@@ -38,7 +38,9 @@ log "shot loop started (dets $DETS, exclude $EXCLUDE)"
 tries=0
 until "$PY" -u "$S/shot_model_data.py" pseudo --pseudo "$DETS" --exclude "$EXCLUDE" --workers "$WORKERS" \
       >> "$WORK/pseudo.log" 2>&1 < /dev/null; do
-  tries=$((tries + 1)); log "pseudo-labelling stopped (try $tries); starting again in 60 s"; sleep 60
+  tries=$((tries + 1))
+  if [ "$tries" -ge 5 ]; then log "pseudo-labelling failed 5 times; going on with the shards there are"; break; fi
+  log "pseudo-labelling stopped (try $tries); starting again in 60 s"; sleep 60
 done
 SHARDS=$(ls pseudo/*.npz 2>/dev/null | grep -vc tmp)
 log "pseudo-labelling done: $SHARDS shards"
