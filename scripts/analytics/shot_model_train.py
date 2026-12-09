@@ -4,7 +4,10 @@ python shot_model_train.py DATA.npz OUT_DIR [--folds 5] [--seeds 3] [--epochs 80
                             [--pseudo SHARD_DIR --pseudo-weight 0.3]
 
 Model: a small 1D convolution over each candidate's feature sequence plus its flight summary, with two heads:
-shot / not a shot, and made / missed (trained on labelled shots only). Evaluation never sees a match it trained on:
+shot / not a shot, and made / missed (trained on labelled shots only). The shot head does not see the flight's end
+against the labelled CELL boxes (shot_model_data.GLOB_CELL): the rules find shots without any CELL, the app has no
+labelled CELLs, and pseudo-labelled rows have none; only the made head uses them, as the rules' --label-cells outcome
+does. Evaluation never sees a match it trained on:
 the labelled matches are split by event into --folds groups (each fold trains on the others), and the solo practice
 videos (match names starting "solo/") are a test set no fold trains on. A candidate is a shot at p >= 0.5 and made at
 p >= 0.5; shots are paired with labels one-to-one within 0.8 s (score_labels.match), the same scoring as the rules.
@@ -25,7 +28,7 @@ import numpy as np
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 
-def build_model(step_f: int, glob_f: int):
+def build_model(step_f: int, glob_f: int, cell_cols=()):
     import torch.nn as nn
     import torch
 
@@ -34,11 +37,16 @@ def build_model(step_f: int, glob_f: int):
             super().__init__()
             self.conv = nn.Sequential(nn.Conv1d(step_f, 32, 3, padding=1), nn.ReLU(), nn.Conv1d(32, 32, 3, padding=1),
                                       nn.ReLU(), nn.AdaptiveMaxPool1d(1))
-            self.mlp = nn.Sequential(nn.Linear(32 + glob_f, 64), nn.ReLU(), nn.Dropout(0.2), nn.Linear(64, 2))
+            head = lambda: nn.Sequential(nn.Linear(32 + glob_f, 64), nn.ReLU(), nn.Dropout(0.2), nn.Linear(64, 1))
+            self.shot, self.made = head(), head()
+            keep = torch.ones(glob_f)
+            keep[list(cell_cols)] = 0.0
+            self.register_buffer("shot_keep", keep)   # CELL columns set to 0 (the training mean) for the shot head
 
         def forward(self, seq, g):
             h = self.conv(seq.transpose(1, 2)).squeeze(-1)
-            return self.mlp(torch.cat([h, g], 1))   # logits: shot, made
+            return torch.cat([self.shot(torch.cat([h, g * self.shot_keep], 1)),
+                              self.made(torch.cat([h, g], 1))], 1)   # logits: shot, made
     return ShotNet()
 
 
@@ -46,7 +54,8 @@ def train_one(seq, g, ys, ym, epochs: int, seed: int, device: str, w=None):
     import torch
     torch.manual_seed(seed)
     np.random.seed(seed)
-    m = build_model(seq.shape[2], g.shape[1]).to(device)
+    from shot_model_data import GLOB_CELL
+    m = build_model(seq.shape[2], g.shape[1], GLOB_CELL).to(device)
     opt = torch.optim.Adam(m.parameters(), lr=2e-3, weight_decay=1e-4)
     S, G = torch.tensor(seq, device=device), torch.tensor(g, device=device)
     Ys, Ym = torch.tensor(ys, dtype=torch.float32, device=device), torch.tensor(ym, dtype=torch.float32, device=device)
@@ -117,15 +126,22 @@ def main() -> None:
     solo = event == "solo"
     ps_seq, ps_g, ps_y = [], [], []
     for f in sorted(Path(a.pseudo).glob("*.npz")) if a.pseudo else []:
-        if f.name.split("__")[0] in events or f.name.endswith(".tmp.npz"):
+        if f.name.split("__")[0] in events or ".tmp" in f.name:
             continue   # never an event a labelled match comes from
-        zz = np.load(f)
-        if len(zz["y_shot"]):
+        try:
+            zz = np.load(f)
+            ok = len(zz["y_shot"]) > 0
+        except Exception as exc:   # a damaged shard is left out, not fatal
+            print("bad shard", f.name, exc, flush=True)
+            continue
+        if ok:
             ps_seq.append(zz["seq"]); ps_g.append(zz["glob"]); ps_y.append(zz["y_shot"].astype(np.float32))
     if ps_seq:
         ps_seq, ps_g, ps_y = np.concatenate(ps_seq), np.concatenate(ps_g), np.concatenate(ps_y)
     else:
         ps_seq, ps_g, ps_y = seq[:0], g[:0], ys[:0]
+        if a.pseudo:
+            sys.exit(f"--pseudo {a.pseudo}: no pseudo-labelled rows loaded")
 
     def fit(tr, nz, seed):
         """Hand-labelled rows `tr` plus every pseudo row (made unknown, down-weighted)."""
@@ -144,25 +160,25 @@ def main() -> None:
               "epochs": a.epochs, "seeds": a.seeds,
               "started": time.strftime("%Y-%m-%dT%H:%M:%S")}
     cv_windows, cv_model = [], {}
-    for f in range(a.folds):
-        test_ev = [e for e in events if fold_of[e] == f]
+    for fold in range(a.folds):
+        test_ev = [e for e in events if fold_of[e] == fold]
         te = np.flatnonzero(np.isin(event, test_ev))
         tr = np.flatnonzero(~np.isin(event, test_ev) & ~solo)
         nz = norm(tr)
         models = [fit(tr, nz, s) for s in range(a.seeds)]
         ps, pm = predict(models, seq[te], nz(g[te]), a.device)
         wins = [w for w in rules if w["match"].split("/")[0] in test_ev]
-        by = {}
+        by: dict[str, list] = {}
         for k, pk, mk in zip(te, ps, pm):
             if pk >= 0.5:
                 by.setdefault(match[k], []).append({"t": meta[k]["t"], "made": bool(mk >= 0.5)})
         cv_model.update(by)
         cv_windows += wins
-        r = {"fold": f, "events": test_ev, "model": score(wins, lambda w: by.get(w["match"], [])),
+        r = {"fold": fold, "events": test_ev, "model": score(wins, lambda w: by.get(w["match"], [])),
              "rules": score(wins, rule_by)}
         report["folds"].append(r)
-        torch.save([m.state_dict() for m in models], out / f"model_fold{f}.pt")
-        print(json.dumps({"fold": f, "model": r["model"], "rules": r["rules"]}), flush=True)
+        torch.save([m.state_dict() for m in models], out / f"model_fold{fold}.pt")
+        print(json.dumps({"fold": fold, "model": r["model"], "rules": r["rules"]}), flush=True)
     report["cv"] = {"model": score(cv_windows, lambda w: cv_model.get(w["match"], [])),
                     "rules": score(cv_windows, rule_by)}
     # solo practice videos: trained on every labelled match, never on them
