@@ -21,8 +21,18 @@ cd "$WORK" || exit 1
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$WORK/shot_loop.log"; }
 export PYTHONPATH="$WORK/code:$S"
 
+# one copy at a time: a second loop would write the same shards and runs
+LOCK="$WORK/.shot_loop.lock"
+if ! mkdir "$LOCK" 2>/dev/null; then
+  if kill -0 "$(cat "$LOCK/pid" 2>/dev/null)" 2>/dev/null; then log "another shot loop is running; exiting"; exit 1; fi
+  log "stale lock; taking it"
+fi
+echo $$ > "$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+
 # the labelled events: never pseudo-labelled, so a held-out fold never sees its own event
 EXCLUDE=$("$PY" -c "import json,numpy as np; z=np.load('shots_hand.npz'); print(','.join(sorted({m['match'].split('/')[0] for m in json.loads(str(z['meta']))} - {'solo'})))")
+if [ -z "$EXCLUDE" ]; then log "no labelled events read from shots_hand.npz; exiting"; exit 1; fi
 log "shot loop started (dets $DETS, exclude $EXCLUDE)"
 
 tries=0
@@ -30,7 +40,8 @@ until "$PY" -u "$S/shot_model_data.py" pseudo --pseudo "$DETS" --exclude "$EXCLU
       >> "$WORK/pseudo.log" 2>&1 < /dev/null; do
   tries=$((tries + 1)); log "pseudo-labelling stopped (try $tries); starting again in 60 s"; sleep 60
 done
-log "pseudo-labelling done: $(ls pseudo/*.npz 2>/dev/null | grep -vc tmp) shards"
+SHARDS=$(ls pseudo/*.npz 2>/dev/null | grep -vc tmp)
+log "pseudo-labelling done: $SHARDS shards"
 
 # name|arguments: hand labels only, then pseudo-labels at several weights, then longer training
 CONFIGS=(
@@ -42,6 +53,7 @@ CONFIGS=(
 )
 for c in "${CONFIGS[@]}"; do
   name=${c%%|*}; args=${c#*|}
+  case "$args" in *--pseudo*) if [ "$SHARDS" -eq 0 ]; then log "$name: no pseudo shards; skipped"; continue; fi ;; esac
   tries=0
   while [ ! -f "runs/$name/report.json" ]; do
     if [ "$tries" -ge 3 ]; then log "$name failed 3 times; going on"; break; fi
