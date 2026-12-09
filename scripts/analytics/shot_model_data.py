@@ -9,23 +9,27 @@ ROOT is a score_labels workspace (labels/<EV>/<Q>.json, sync/, track_cache/ buil
 (the hand/<name>/labels.json format) and the detections recorded from the app's analysis (a pickle of
 ({frame index: FrameDetections}, cells)), replayed through the engine here.
 
-Candidates are the engine's flights with loose thresholds (a superset of the shots the rules keep). Inside each
-labelled window they are paired one-to-one with labelled shots by launch time (score_labels.match, 0.8 s); a paired
+Candidates are the engine's flights at its default thresholds (every flight a rule shot starts from) plus the extra
+flights found with loose thresholds, so each rule shot's start is a candidate. Inside each labelled window they are paired one-to-one with labelled shots by launch time (score_labels.match, 0.8 s); a paired
 candidate is a shot, made when the label says it went in a CELL. The rule engine's own shots for the same windows
 (default thresholds, outcome from the labelled CELL boxes as in score_labels --label-cells) are saved beside them, so a
 model can be compared with the rules on exactly the same matches. Nothing here reads pixels: features are the
-tracker's points, scaled by the ball's own apparent diameter, and the flight's end relative to the labelled CELLs.
+tracker's points, scaled by the ball's own apparent diameter, and the flight's end relative to the labelled CELLs
+(GLOB_CELL columns; shot_model_train.py hides them from the shot head, as the rules use no CELL to find a shot).
+Each build prints the candidate ceiling: the share of labelled shots paired with any candidate.
 
 --pseudo labels unlabelled matches (DETS_ROOT/**/<EV>/<Q>.npz detection files) from the rule engine, keeping only
 confident calls: a candidate the rules keep as a shot that flies at least PSEUDO_MIN_PTS points and rises at least
 PSEUDO_MIN_RISE diameters is a shot; one the rules do not keep that is slow (< 1.5 ft/s median) or rises under one
-diameter is not; the rest are left out. One shard per match (SHARD_DIR/<EV>__<Q>.npz, made unknown), skipped when
+diameter is not; a candidate that overlaps a rule shot on the same track without being its flight is left out, as
+are the rest. One shard per match (SHARD_DIR/<EV>__<Q>.npz, made unknown), skipped when
 it exists, so a stopped run picks up where it was. Events in --exclude (the labelled ones) are never used.
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import pickle
 import sys
 from pathlib import Path
@@ -37,9 +41,10 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 
 SEQ = 24          # points resampled over the flight
 CTX = 6           # tracker points kept before and after it
-LOOSE = {"MIN_SHOT_SPEED_FPS": 1.0, "MIN_RISE_DIAM": 0.5, "MIN_FLIGHT_PTS": 3, "MIN_LAUNCH_ANGLE_DEG": -90.0}
+LOOSE = {"MIN_SHOT_SPEED_FPS": 1.0, "MIN_RISE_DIAM": 0.5, "MIN_FLIGHT_PTS": 3}
 STEP_F = 7        # per step: dx, dy (diameters from the launch), size ratio, conf, near a robot, valid, part
 GLOB_F = 17
+GLOB_CELL = (9, 10, 11, 12, 13)   # inside a labelled CELL, distance, offset x / y, has labelled CELLs
 PSEUDO_MIN_PTS = 6
 PSEUDO_MIN_RISE = 3.0
 
@@ -52,13 +57,19 @@ def _with(module, values: dict):
 
 
 def candidates(tracks) -> list[tuple]:
-    """(track, a, b) for every loose flight of every track."""
+    """(track, a, b): every flight at the engine's default thresholds, then every loose flight not already there."""
     from control_vision.analytics import engine
-    old = _with(engine, LOOSE)
-    try:
-        return [(tr, a, b) for tr in tracks for a, b in engine.find_flights(tr)]
-    finally:
-        _with(engine, old)
+    out = []
+    for tr in tracks:
+        base = engine.find_flights(tr)
+        old = _with(engine, LOOSE)
+        try:
+            loose = engine.find_flights(tr)
+        finally:
+            _with(engine, old)
+        have = set(base)
+        out += [(tr, a, b) for a, b in base] + [(tr, a, b) for a, b in loose if (a, b) not in have]
+    return out
 
 
 def _cells_near(cells: list, t: float) -> list:
@@ -157,7 +168,12 @@ def labelled_matches(root: Path, tracks: str):
     for lf in sorted(root.glob("labels/*/*.json")):
         if lf.name == "tasks.json":
             continue
-        L = json.load(open(lf))
+        try:
+            L = json.load(open(lf))
+            L["event"], L["label"], L["shots"]
+        except (ValueError, KeyError) as exc:
+            print("bad label file", lf, exc, flush=True)
+            continue
         caches = sorted(root.glob(f"track_cache/cv5/*/dets/{L['event']}/{L['label']}.{tracks}.pkl"))
         loaded = load_track_cache(caches[0]) if caches else None
         if loaded is None:
@@ -197,21 +213,22 @@ def pseudo_shard(job: tuple) -> str:
         for d in dets:
             an.step(d, None)
         an.finish()
-        kept = [(s.track_id, s.t_start) for s in an.shots]   # the rule engine's shots, default thresholds
+        kept = [(s.track_id, s.t_start, s.t_end) for s in an.shots]   # the rule engine's shots, default thresholds
         seqs, gs, ys = [], [], []
         for tr, a, b in candidates(an.tracks):
             seq, g = features(tr, a, b, [])
-            t0 = tr.pts[a][0]
-            rule = any(tid == tr.id and abs(t - t0) < 0.15 for tid, t in kept)
+            t0, t1 = tr.pts[a][0], tr.pts[b - 1][0]
+            rule = any(tid == tr.id and abs(ts - t0) < 0.15 for tid, ts, _ in kept)
+            overlap = any(tid == tr.id and ts <= t1 and t0 <= te for tid, ts, te in kept)
             npts, rise, med_speed = g[1], g[4], g[2]
             if rule and npts >= PSEUDO_MIN_PTS and rise >= PSEUDO_MIN_RISE:
                 y = 1
-            elif not rule and (med_speed < 1.5 or rise < 1.0):
+            elif not overlap and (med_speed < 1.5 or rise < 1.0):
                 y = 0
             else:
                 continue
             seqs.append(seq); gs.append(g); ys.append(y)
-        tmp = Path(out).with_suffix(".tmp.npz")
+        tmp = Path(out).with_suffix(f".tmp{os.getpid()}.npz")
         np.savez_compressed(tmp, seq=np.stack(seqs) if seqs else np.zeros((0, CTX + SEQ + CTX, STEP_F), np.float32),
                             glob=np.stack(gs) if gs else np.zeros((0, GLOB_F), np.float32), y_shot=np.array(ys, np.int8))
         tmp.replace(out)
@@ -221,7 +238,7 @@ def pseudo_shard(job: tuple) -> str:
 
 
 def pseudo_main(out_dir: Path, root: Path, exclude: set, workers: int) -> None:
-    from multiprocessing import Pool
+    from concurrent.futures import ProcessPoolExecutor
     out_dir.mkdir(parents=True, exist_ok=True)
     jobs, seen = [], set()
     for det in sorted(root.glob("**/*.npz")):
@@ -231,9 +248,14 @@ def pseudo_main(out_dir: Path, root: Path, exclude: set, workers: int) -> None:
         seen.add((ev, q))
         jobs.append((str(det), str(out_dir / f"{ev}__{q}.npz")))
     print(f"{len(jobs)} matches", flush=True)
-    with Pool(workers) as pool:
-        for line in pool.imap_unordered(pseudo_shard, jobs):
+    # a killed worker raises BrokenProcessPool here, so the run exits non-zero and its watcher starts it again
+    with ProcessPoolExecutor(workers) as pool:
+        for line in pool.map(pseudo_shard, jobs):
             print(line, flush=True)
+    made = sum(1 for f in out_dir.glob("*.npz") if ".tmp" not in f.name)
+    print(f"{made} shards", flush=True)
+    if jobs and not made:
+        sys.exit("no shard was made: check DETS_ROOT and the detection files")
 
 
 def main() -> None:
@@ -249,7 +271,9 @@ def main() -> None:
     if a.pseudo:
         return pseudo_main(Path(a.out), Path(a.pseudo), set(filter(None, a.exclude.split(","))), a.workers)
     import score_labels
-    rows, meta, rules = [], [], []
+    rows: list[tuple] = []
+    meta: list[dict] = []
+    rules: list[dict] = []
     for name, an, size, L in labelled_matches(Path(a.labels), a.tracks or score_labels.TRACKS):
         one_match(name, an, size, L, rows, meta, rules)
         print(name, "candidates", sum(m["match"] == name for m in meta), flush=True)
@@ -257,6 +281,14 @@ def main() -> None:
         name, an, size, L = solo_match(spec)
         one_match(name, an, size, L, rows, meta, rules)
         print(name, "candidates", sum(m["match"] == name for m in meta), flush=True)
+    if not rows:
+        sys.exit("no labelled match loaded: check --labels and its track caches")
+    ceil = [len(score_labels.match(w["labels"], [{"t_start": m["t"]} for m in meta
+                                                   if m["match"] == w["match"] and w["window"][0] <= m["t"] < w["window"][1]]))
+            for w in rules]
+    nlab = sum(len(w["labels"]) for w in rules)
+    print(f"{len({w['match'] for w in rules})} matches; candidate ceiling: {sum(ceil)} of {nlab} labelled shots"
+          f" paired with a candidate", flush=True)
     seq, g, ys, ym = zip(*rows)
     np.savez_compressed(a.out, seq=np.stack(seq), glob=np.stack(g), y_shot=np.array(ys, np.int8),
                         y_made=np.array(ym, np.int8), meta=json.dumps(meta), rules=json.dumps(rules))
