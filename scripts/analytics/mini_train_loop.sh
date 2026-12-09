@@ -9,6 +9,8 @@
 #   human/           the human-checked split: images/{train,val}, labels/{train,val} (never the holdout)
 #   au-data/         frames/EV/Q/*.jpg and cells/ synced from the analysis folders
 #
+# Optional: IMGSZ, BATCH, EPOCHS, LR0, PSEUDO (reuse another run's pseudo-label folder; au-data is then not needed).
+#
 # Once: label au-data/frames with the teacher (pseudo-NAME/). Then train NAME from the starting weights on the
 # human split plus those labels, and resume it from last.pt whenever the process is gone and the run is not
 # finished. Every action goes to WORK/loop.log. Frames, labels and weights stay on this machine.
@@ -19,11 +21,19 @@ TEACHER="${TEACHER:-$WORK/models/v050.pt}"
 STUDENT="${STUDENT:-$WORK/models/v050.pt}"
 EXCLUDE="${EXCLUDE:-USAZFLQ,USWASAM1}"
 DEVICE="${DEVICE:-mps}"
+IMGSZ="${IMGSZ:-960}"     # train and validate at this input size
+BATCH="${BATCH:-4}"
+PSEUDO_GIVEN="${PSEUDO:-}"
+PSEUDO="${PSEUDO:-$WORK/pseudo-$NAME}"   # an existing pseudo-label set (from another run) is reused as is; labelling
+                                         # always runs at pseudo_dataset.py's own size (960), whatever IMGSZ is
 S="$WORK/code/scripts/analytics"
 cd "$WORK" || exit 1
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$WORK/loop.log"; }
 
-PSEUDO="$WORK/pseudo-$NAME"
+case "$PSEUDO" in /*) ;; *) PSEUDO="$WORK/$PSEUDO" ;; esac   # the data YAML needs an absolute path
+if [ -n "${PSEUDO_GIVEN:-}" ] && [ ! -f "$PSEUDO/pseudo_manifest.csv" ]; then
+  log "PSEUDO=$PSEUDO has no pseudo_manifest.csv (still labelling, or copied in part); not labelling into it"; exit 1
+fi
 if [ ! -f "$PSEUDO/pseudo_manifest.csv" ]; then
   log "labelling $(find au-data/frames -name '*.jpg' | wc -l | tr -d ' ') frames with $TEACHER"
   "$PY" "$S/pseudo_dataset.py" au-data/frames au-data "$TEACHER" "$PSEUDO" --exclude "$EXCLUDE" --tta \
@@ -33,8 +43,9 @@ YAML="$WORK/$NAME.data.yaml"
 printf 'path: %s\ntrain:\n  - images/train\n  - %s\nval: images/val\nnames:\n  0: robot\n  1: yellow_pollen\n  2: red_nectar\n  3: blue_nectar\n' \
   "$WORK/human" "$PSEUDO/images" > "$YAML"
 
-ARGS=("$YAML" runs --name "$NAME" --model "$STUDENT" --epochs 100 --lr0 0.002 --device "$DEVICE")
-log "watcher started for $NAME (teacher $TEACHER, start $STUDENT)"
+ARGS=("$YAML" runs --name "$NAME" --model "$STUDENT" --epochs "${EPOCHS:-100}" --lr0 "${LR0:-0.002}" --device "$DEVICE"
+      --imgsz "$IMGSZ" --batch "$BATCH")
+log "watcher started for $NAME (teacher $TEACHER, start $STUDENT, imgsz $IMGSZ, batch $BATCH, labels $PSEUDO)"
 restarts=0
 while true; do
   if pgrep -f "train_v7.py .*--name $NAME" > /dev/null; then restarts=0; sleep 120; continue; fi
