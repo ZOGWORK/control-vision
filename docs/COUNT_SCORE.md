@@ -31,7 +31,7 @@ python scripts/analytics/count_eval.py ROOT FTCSCOUT_DIR OUT --roots ROOT2,ROOT3
 | Balls in the upward CELL | ball boxes inside the upward CELL box (or ball-coloured pixels in it) | does not work yet: the detector misses most balls sitting in a CELL |
 | Balls to tip | the CELL's level before this match's tips, minus the level now | shown; limited by the CELL count |
 | LEAVE | robots that left their start position during AUTO | does not work yet: robots at the wall are often not detected at the start |
-| PARK | needs the loading zones (a calibrated field) | not counted |
+| PARK | each robot's footprint against its loading zone, found on the zone's tape (`PARK.md`) | experimental, not in the score: about half of alliance results right on 20 clips |
 | Shots, intakes, balls held, tips per robot | existing engine and report (`MATCH_ANALYTICS.md`) | passed through unchanged |
 | FLOWER, GARDEN, fouls | not seen | not counted; shown as the official remainder |
 
@@ -236,5 +236,7 @@ been rerun with v0.9.0. The published app model is still v0.5 until v0.9.0 is at
 
 1. Ball-in-CELL counter: label balls on CELL crops (the Mac worker now saves them for every match, about once a
    second) and train a small detector on the crops; check against `dcHivePollenNectar`.
-2. LEAVE and PARK from tracked robot positions on a calibrated field (field keypoint model) rather than raw boxes.
+2. LEAVE from tracked robot positions on a calibrated field (field keypoint model) rather than raw boxes. PARK is
+   judged that way now (`PARK.md`) but is right for only about half of alliance results; the overlay's per-robot P
+   row is the better AUTO PARK source where a stream shows it.
 3. Until then, the overlay's tip counter (97% exact) is the better tip source where a stream shows it.

@@ -531,6 +531,18 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     # COUNT and SCORE from what the video shows; the overlay is used only for the match clock
     from .score import running_score, vision_score
     clock = MatchClock.from_overlay(overlay if overlay.present else None)
+    # PARK (experimental, not in the score): where each robot stands after AUTO and at the buzzer, against its
+    # loading zone found on the zone's own tape (park.py). Saved corners hold for the whole video; else the field
+    # model finds the field at each moment, because streams cut between cameras and zoom.
+    from .park import park_from_video
+    try:
+        park = park_from_video(video, clock, {n: s.path for n, s in an.robots.slots.items()},   # repaired paths
+                               field_model=None if o.field_corners else field_model,
+                               matrix=field_matrix if o.field_corners else None)
+    except Exception as exc:  # noqa: BLE001 - PARK is an extra; the analysis stands without it
+        park = {"error": f"{type(exc).__name__}: {exc}"}
+    if stop():
+        raise InterruptedError("analysis cancelled")
     counts = count_match(cell_counts, clock, seen_dets, rep, last_t=t, cell_track=cells)         if cells is not None else None
     shots = [_shot_dict(s) for s in an.shots]
     if counts is not None:
@@ -569,6 +581,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         robots[name]["missed"] = sum(1 for s in shots if s["robot"] == name and s["outcome"] == "missed")
         if video_score:
             robots[name]["tips"] = sum(1 for x in tips if x["robot"] == name)
+        robots[name]["park"] = ((park or {}).get("robots") or {}).get(name)   # {'auto', 'teleop'}: True / False / None
     return {
         "version": RESULT_VERSION,
         "video": str(video), "video_name": video.name,
@@ -584,6 +597,9 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         "field": (dict(field_info, used=an.robots.field is not None, robot_boxes_off_field=an.robots.off_field)
                   if field_info is not None else ({"used": False, "error": field_error} if field_error else None)),
         "not_robots": list(an.not_robots),   # identities dropped as not robots (identity.not_robots)
+        # PARK, experimental and not in the score (park.park_counts): per robot and alliance, how each moment's
+        # zones were found; None without a field and a match clock
+        "park": park,
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,
