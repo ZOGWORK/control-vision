@@ -88,8 +88,8 @@ first (item 2). I keep a change only if it lowers the error and no robot's count
 **How it was measured.** The app's analysis (detector v0.9.0, cells-v1, 30 frames a second, imgsz 960, CPU) ran on
 Calamari and Dragatrons with the detector and CELL outputs recorded; each config then replayed the engine on those
 recorded outputs. Two independent detector passes were byte-identical, and each config replayed twice gave identical
-results, so run-to-run noise on the CPU was zero in two runs. The same flags also ran on the 20 hand-labeled matches
-(366 shots, four robots each, `score_labels.py --label-cells`).
+results, so run-to-run noise on the CPU was zero in two runs. Full g and both back-trace variants also ran on the 20
+hand-labeled matches (366 shots, four robots each, `score_labels.py --label-cells`).
 
 The "Engine now" row is the current engine replayed on these recordings. It gives Calamari 79 / 56 / 23, not the
 81 / 56 / 25 in the per-robot table above, which came from an earlier full app run (I did not find why the two
@@ -120,12 +120,12 @@ count in shots, made and missed, added up.
    16010). All seven are progressive YouTube downloads. I did not check the 20 labeled matches.
 3. **Back-tracing a shot to its launcher.** Each flight is traced back along its parabola to the robot whose top edge
    it passes closest to; a teammate almost as close leaves the shot uncredited and counted as ambiguous. I ran it two
-   ways: only for shots where no robot held the ball just before the launch, and for every shot. Both gave the same
-   solo counts: they moved one Calamari shot from no robot to B1 and swapped two Dragatrons shots between R1 and R2
-   (one each way), so the counts above do not change. On the labeled matches, with the alliance taken from the
-   credited robot, the 186 matched shots with a labeled shooter alliance read:
+   ways: only for shots where no robot held the ball just before the launch, and for every shot. Both variants gave
+   identical solo results. They moved one Calamari shot from no robot to B1 and swapped two Dragatrons shots between
+   R1 and R2 (the engine's robot slots; one each way), so the totals above do not change. On the labeled matches, with
+   the alliance taken from the credited robot, the 186 matched shots with a labeled shooter alliance read:
 
-   | Launcher | Right alliance | Wrong alliance | No robot | Ambiguous |
+   | Config | Right alliance | Wrong alliance | No robot | Ambiguous |
    |---|---:|---:|---:|---:|
    | Engine now | 54 | 26 | 106 | 0 |
    | Back-trace when no robot held the ball | 88 | 57 | 37 | 4 |
