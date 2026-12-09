@@ -47,6 +47,9 @@ W_MOTION = 2.0         # per robot size of impossible jump
 DROP_PER_DET = 1.2     # leaving a detection without a robot
 SPEED_SIZES_PER_S = 2.5  # how far a robot can go while unseen, in robot sizes per second (plus one size)
 MAX_APPEAR_WEIGHT = 30.0  # one piece adds at most this many signatures to its identity's running mean
+NEW_IDENTITY_COST = 25.0  # starting another identity. At 0 a solo robot was split over all four names (joining
+                          # an identity always costs a little, an empty one almost nothing). At 25, on 4 labelled
+                          # matches no detection changed name; solo videos went from 4 robots to 1-2 (docs/ROBOT_TRACKING.md)
 
 
 def appearance(crop: np.ndarray) -> np.ndarray:
@@ -223,13 +226,16 @@ def _search(pieces: list[Piece], order: list[int], models: list[_Track] | None) 
             nxt.append((cost + DROP_PER_DET * len(p.rows), tracks, choice + (None,)))
             empty_tried = False
             for j, tr in enumerate(tracks):
-                if tr.last is None and not tr.fixed:  # empty identities are all the same choice
+                opening = tr.last is None and not tr.fixed
+                if opening:  # empty identities are all the same choice
                     if empty_tried:
                         continue
                     empty_tried = True
                 c = _cost_to(tr, p)
                 if c is None:
                     continue
+                if opening:
+                    c += NEW_IDENTITY_COST
                 if tr.fixed:
                     new = _Track(p, tr.feat, tr.w, tr.red, tr.blue, True)
                 else:
@@ -337,6 +343,17 @@ class IdentityMap:
                 best, bd = p, d
         return best.identity if best is not None else slot
 
+    def drop(self, names) -> None:
+        """Identities that turned out not to be robots (not_robots) lose their pieces: like boxes the repair left out,
+        their events go to the nearest robot or to none."""
+        names = set(names)
+        if not names:
+            return
+        for p in self.pieces:
+            if p.identity in names:
+                p.identity = None
+        self._by_det = {(r[0], r[1]): p.identity for p in self.pieces for r in p.rows}
+
     def of_detection(self, frame: int, det: int) -> str | None:
         return self._by_det.get((frame, det))
 
@@ -367,6 +384,57 @@ class IdentityMap:
         """How many pieces changed name (a measure of how much was repaired)."""
         return sum(1 for p in self.pieces if p.identity != p.slot)
 
+
+MIN_SEEN_S = 2.0         # an identity seen less than this (a quarter of a shorter video) is a box that came and went
+STILL_MOVED = 0.3        # an identity whose ground point spread less than this many of its widths all video...
+STILL_AFTER_S = 20.0     # ...over at least this long, is something that never moves...
+MOVING = 1.0             # ...and, when it stands outside where the moving robots (spread >= this) drove, not a robot
+
+
+def moved_sizes(path) -> float | None:
+    """How far a robot went over the video, in its own widths: the spread (10th to 90th percentile) of its ground
+    point. Real robots on the labelled and practice videos: 1.5 or more; a poster on the wall, a tray of balls: under
+    0.1. ``path`` rows start (t, centre x, bottom, width). None: no path."""
+    if not path:
+        return None
+    a = np.asarray([q[:4] for q in path], dtype=float)
+    w = max(float(np.median(a[:, 3])), 1.0)
+    dx = np.percentile(a[:, 1], 90) - np.percentile(a[:, 1], 10)
+    dy = np.percentile(a[:, 2], 90) - np.percentile(a[:, 2], 10)
+    return round(float(np.hypot(dx, dy)) / w, 2)
+
+
+def not_robots(paths: dict[str, list], step_s: float) -> set[str]:
+    """Identities that are not robots, from their whole-video paths ({name: [(t, cx, bottom, w, h)]}, one row per
+    analysed frame, ``step_s`` apart):
+
+    - seen under MIN_SEEN_S (a quarter of the video when shorter): something taken for a robot for a moment;
+    - never moving (STILL_MOVED, once seen STILL_AFTER_S) and standing outside the area the moving robots drove over
+      (their ground points' convex hull, one robot width wider): a poster on the wall, a tray of balls, a robot parked
+      by the field. A robot that stops on the field stays inside that area, so it stays a robot; with no moving robot
+      to compare with (a solo robot that only turns and shoots) nothing is dropped this way."""
+    import cv2
+    used = {n: p for n, p in paths.items() if p}
+    if not used:
+        return set()
+    times = [q[0] for p in used.values() for q in p]
+    span = max(times) - min(times) + step_s
+    seen = {n: len(p) * step_s for n, p in used.items()}
+    out = {n for n, s in seen.items() if s < min(MIN_SEEN_S, 0.25 * span)}
+    moved = {n: moved_sizes(p) for n, p in used.items()}
+    movers = [n for n in used if n not in out and moved[n] is not None and moved[n] >= MOVING]
+    if not movers:
+        return out
+    pts = np.array([(q[1], q[2]) for n in movers for q in used[n]], dtype=np.float32)
+    hull = cv2.convexHull(pts)
+    width = float(np.median([q[3] for n in movers for q in used[n]]))
+    for n, p in used.items():
+        if n in out or n in movers or moved[n] is None or moved[n] >= STILL_MOVED or seen[n] < STILL_AFTER_S:
+            continue
+        foot = (float(np.median([q[1] for q in p])), float(np.median([q[2] for q in p])))
+        if cv2.pointPolygonTest(hull, foot, True) < -width:   # more than a robot width outside the driven area
+            out.add(n)
+    return out
 
 def repair(log: list[tuple], features: dict | None = None) -> IdentityMap:
     pieces = cut_pieces(log, features)

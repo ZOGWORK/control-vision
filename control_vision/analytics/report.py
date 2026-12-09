@@ -16,6 +16,7 @@ import math
 import numpy as np
 
 from .engine import MAX_HELD, MatchAnalyzer, Shot
+from .identity import moved_sizes
 
 
 ZONE_RADIUS_FRAC = 0.09
@@ -210,7 +211,9 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
         known = [x for x in sh if x.outcome in ("hive", "miss")]  # unknown outcomes are not misses
         robots[name] = {
             "alliance": slot.alliance,
-            "seen_s": round(len(slot.path) / max(an.fps, 1), 1),
+            # one path point per analysed frame: at every n-th frame each point stands for n frames of video
+            "seen_s": round(len(slot.path) * max(1, int(getattr(an, "stride", 1) or 1)) / max(an.fps, 1), 1),
+            "moved": moved_sizes(slot.path),   # in its own widths: a real robot drives (identity.moved_sizes)
             "intakes": len(it),
             "pollen_collected": sum(i.ball == "pollen" for i in it),
             "nectar_collected": sum(i.ball != "pollen" for i in it),

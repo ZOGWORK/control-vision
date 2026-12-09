@@ -51,6 +51,11 @@ class AnalysisOptions:
     read_overlay: bool = True
     every_s: float = 1.0                  # CELL and overlay sample interval
     extra: dict = field(default_factory=dict)
+    # Where the field is, so robot boxes standing off it are dropped (keep these last: callers pass the fields above
+    # by position). Saved corners (video pixels: far left, far right, near right, near left), as the user's Field map
+    # has them, win; else the field model finds the field in the analysed part; neither: every robot box counts.
+    field_corners: list | None = None
+    field_model: str | Path | None = None   # field-corner YOLO pose weights
 
 
 def pick_device(device: str | int | None = None) -> tuple[str | int, bool]:
@@ -296,7 +301,7 @@ def _shot_dict(s) -> dict:
 
 def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, detector=None, cell_model=None,
                   ocr=None, progress: Progress | None = None, cancelled: Callable[[], bool] | None = None,
-                  preview: Callable | None = None) -> dict:
+                  preview: Callable | None = None, field_model=None) -> dict:
     """Analyse one video file. `detector` / `cell_model` are loaded models (anything with an ultralytics-style
     `predict`); when None they are loaded from the paths in `options`. `ocr` is an overlay reader (tests pass a
     stub); `progress(stage, fraction, detail)` is called as work goes on, and `cancelled()` returning True stops the
@@ -337,7 +342,35 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     if stop():
         raise InterruptedError("analysis cancelled")
 
-    an = MatchAnalyzer(fps)
+    # Where the field is: robot boxes standing off it are not the match's robots. The video's saved corners when it
+    # has them (the user may have fixed them in Field map); else found once from a few frames of the analysed part. A
+    # camera that moves (a hand-held phone) gives a low confidence, and then no field is used rather than a wrong one.
+    # `field_model` (tests) is a loaded model with `estimate_video`; else the weights in `options.field_model`.
+    field_found, field_error, field_matrix, field_info = None, None, None, None
+    if o.field_corners:
+        try:
+            from control_vision.pipeline.homography import matrix_from_corners
+            field_matrix = matrix_from_corners(o.field_corners)
+            field_info = {"source": "saved", "corners": [[float(x), float(y)] for x, y in o.field_corners]}
+        except (ValueError, TypeError) as exc:
+            field_error = f"saved corners: {exc}"
+    elif field_model is not None or (o.field_model and Path(str(o.field_model)).is_file()):
+        report_progress(STAGE_MODELS, 0.5, "Finding the field")
+        try:
+            if field_model is None:
+                from .field_model import FieldModel
+                field_model = FieldModel(o.field_model, device=None if device == "cpu" else str(device))
+            field_found = field_model.estimate_video(video, start_s=start, end_s=last if last else None)
+        except Exception as exc:  # noqa: BLE001 - the field only filters robots; the analysis goes on without it
+            field_found, field_error = None, f"{type(exc).__name__}: {exc}"
+        if field_found is not None:
+            field_info = dict(field_found.to_json(), model=(Path(str(o.field_model)).name if o.field_model else
+                                                            getattr(field_model, "name", "custom")))
+            if field_found.accepted:
+                field_matrix = field_found.homography
+        if stop():
+            raise InterruptedError("analysis cancelled")
+    an = MatchAnalyzer(fps, field=field_matrix)
     from .detect import ROBOT
     from .snapshots import LOOSE, RobotSnapshots, Seen
     snaps = RobotSnapshots()   # each robot at its largest and sharpest, for the robot cards
@@ -359,6 +392,7 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     def flush():
         for (_, _, frame), d in zip(buf, detect_batch(detector, buf, imgsz=o.imgsz, conf=o.conf, device=device,
                                                        half=half, small=shrunk)):
+            d = an.robots.without_off_field(d)   # robots off the field are not the match's: dropped for everything
             seen_dets.append(d)         # kept for the LEAVE count (small: boxes only)
             taken = an.step(d, frame)   # the frame: appearance signatures for the identity repair
             if preview is not None:
@@ -546,6 +580,10 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
                                   (getattr(cell_model, "name", "custom") if cell_model is not None else None)),
                    "imgsz": o.imgsz, "device": device, "device_label": describe_device(device)},
         "damaged_after_s": damaged_after[0] if damaged_after else None,   # the pictures stop decoding there
+        # the field robots were kept on: None when no field model ran; used is False when it was not sure enough
+        "field": (dict(field_info, used=an.robots.field is not None, robot_boxes_off_field=an.robots.off_field)
+                  if field_info is not None else ({"used": False, "error": field_error} if field_error else None)),
+        "not_robots": list(an.not_robots),   # identities dropped as not robots (identity.not_robots)
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,
@@ -607,10 +645,12 @@ if __name__ == "__main__":  # python -m control_vision.analytics.run VIDEO DETEC
     ap.add_argument("--imgsz", type=int, default=960); ap.add_argument("--stride", type=int, default=1)
     ap.add_argument("--start", type=float, default=0.0); ap.add_argument("--end", type=float)
     ap.add_argument("--target-fps", type=float, help="analyse about this many frames a second (30: the app's default)")
+    ap.add_argument("--field-model", help="field-corner weights: robots off the field are dropped")
     ap.add_argument("--out")
     a = ap.parse_args()
-    res = analyze_video(a.video, AnalysisOptions(a.detector, a.cell_model, a.imgsz, stride=a.stride, start_s=a.start,
-                                                  end_s=a.end, target_fps=a.target_fps),
+    res = analyze_video(a.video, AnalysisOptions(detector=a.detector, cell_model=a.cell_model, imgsz=a.imgsz,
+                                                  stride=a.stride, start_s=a.start, end_s=a.end,
+                                                  target_fps=a.target_fps, field_model=a.field_model),
                         progress=lambda st, f, d: print(f"{st} {100 * f:.0f}% {d}", flush=True))
     if a.out:
         save_result(res, a.out)

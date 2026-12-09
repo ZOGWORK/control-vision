@@ -121,6 +121,50 @@ closer ones count more) and not be far bigger than the robot's usual box.
 |---|---|
 | ![before](design/robot-identity/q12-cards-before.png) | ![after](design/robot-identity/q12-cards-after.png) |
 
+## Robots that are not there: off the field, split, or never moving
+
+Users saw four robots listed for every video, a two-robot practice run included, and robots "outside the field".
+Three causes, three fixes (measured with detector v0.9.0, the app's 30 fps reading, on the laptop's RTX 4050):
+
+1. **Off the field.** Nothing used the field: any robot box anywhere in the picture (a robot queueing, a robot on a
+   cart) could take a slot. Now every frame first loses its robot boxes whose ground point (bottom middle) maps more
+   than 1.5 ft outside the 12 ft field (`RobotTracker.without_off_field`), so the tracker, the live picture, the
+   LEAVE count and robot photos all see the same robots. The field is the video's saved corners (Field map, which
+   the user may have fixed) or, without them, the field model on 5 frames of the analysed part, used only at
+   confidence >= 0.5. Below that (a hand-held camera, a home field the model does not know: it put the practice
+   field's far edge mid-carpet) every box counts, as before. Robot boxes dropped (any detector score): USALORQ Q7
+   2,303, WA Salk Q12 1,498, NLRON Q13 2, Dragatrons 25.
+2. **One robot split over four names.** The identity repair gave a piece to an empty identity for almost nothing
+   (only the unknown-appearance cost), while joining the robot's own identity cost its colour misreads and
+   appearance change. So a solo robot, lost and found again, filled all four names. Starting an identity now costs
+   `NEW_IDENTITY_COST` = 25. Swept 0 / 10 / 25 / 50 / 100 / 200 on v0.9.0 dumps of 4 labelled matches (USALATQ Q12,
+   AUBRQ1 Q9, USCALASOS1 Q13, NLRON Q17) and 4 practice videos: at 25 no detection of the 4 matches changes name
+   (from 100 up, NLRON Q17 does); robots on the solo videos go from 4 to 1-2.
+3. **Not robots at all** (`identity.not_robots`, after the repair). An identity seen under 2 s (a quarter of a
+   shorter video) is a box that came and went. One that never moves (ground point spread under 0.3 of its width,
+   over 20 s or more) and stands more than a robot width outside the area the moving robots drove over is not a
+   robot: a patterned wall hanging (practice video) and a tray of balls (solo 213), both boxed in most frames.
+   A robot dead on the field stays inside that area and stays a robot; a solo robot with no moving robot to compare
+   with is never dropped this way. Dropped identities lose their detections like boxes the repair leaves out: their
+   shots go to the nearest robot or to none (the 8 and 23 shots of those two went to none), their slot stays empty.
+   Each robot's spread is in the report as `moved`; the dropped names as `not_robots`.
+
+Robots listed, before -> after (all three, as the app runs):
+
+| Video | Robots | Before | After |
+|---|---|---|---|
+| BIOBUZZ practice (2 robots) | 2 | 4 | 2 |
+| Calamari solo | 1 | 4 | 1 |
+| Solo 213 | 1 | 3 | 1 |
+| Dragatrons solo | 1 | 4 | 2 |
+| 5 qualification matches (NLRON Q13, USALORQ Q7, USARBEQ Q7/Q19, WA Salk Q12) | 4 | 4 | 4 |
+
+Shots found are unchanged on all nine except WA Salk Q12 (104 before, 105 after).
+
+Not fixed: Dragatrons keeps a second robot (30 s, drives, detector sure of it: not checked by eye yet). The
+labelled identity fixtures could not be re-scored: they are tied to detector v0.6.0's boxes, and those weights are no
+longer on the laptop, the minis or GitHub.
+
 ## What is still wrong
 
 - **USCALASOS1 Q13 (0.62) and USMIBEQ Q23 (0.71).** In both, two robots look alike to a colour histogram (grey

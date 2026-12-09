@@ -60,7 +60,9 @@ def clean_team(text) -> str:
 
 
 def seen_robots(result: dict) -> list[str]:
-    """The robots the video showed (a slot never filled is not a robot), in slot order R1, R2, B1, B2."""
+    """The robots the video showed (a slot never filled is not a robot), in slot order R1, R2, B1, B2. What only
+    looked like a robot (a box that came and went, a poster that never moves) was already dropped by the analysis
+    (identity.not_robots): its slot is empty and its shots went to a real robot or to none."""
     robots = result.get("robots") or {}
     snaps = result.get("robot_snapshots") or {}
     shooters = {s.get("robot") for s in result.get("shots", [])}
