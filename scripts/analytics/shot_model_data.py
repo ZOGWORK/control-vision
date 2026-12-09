@@ -57,7 +57,9 @@ def _with(module, values: dict):
 
 
 def candidates(tracks) -> list[tuple]:
-    """(track, a, b): every flight at the engine's default thresholds, then every loose flight not already there."""
+    """(track, a, b, base): every flight at the engine's default thresholds (base True), then every loose flight not
+    already there (base False). A loose flight often contains a base flight on the same track (the ball still moving
+    slowly before or after it); such twins are handled by the callers and by shot_model_train's overlap suppression."""
     from control_vision.analytics import engine
     out = []
     for tr in tracks:
@@ -68,7 +70,7 @@ def candidates(tracks) -> list[tuple]:
         finally:
             _with(engine, old)
         have = set(base)
-        out += [(tr, a, b) for a, b in base] + [(tr, a, b) for a, b in loose if (a, b) not in have]
+        out += [(tr, a, b, True) for a, b in base] + [(tr, a, b, False) for a, b in loose if (a, b) not in have]
     return out
 
 
@@ -149,13 +151,18 @@ def one_match(name: str, an, size, L: dict, rows: list, meta: list, rules: list)
         cs = [c for c in cands if w[0] <= c[0].pts[c[1]][0] < w[1]]
         es = [{"t_start": c[0].pts[c[1]][0]} for c in cs]
         pair = dict((j, i) for i, j in score_labels.match(ls, es))
-        for j, (tr, a, b) in enumerate(cs):
+        span = [(c[0].id, c[0].pts[c[1]][0], c[0].pts[c[2] - 1][0]) for c in cs]
+        for j, (tr, a, b, _base) in enumerate(cs):
             seq, g = features(tr, a, b, cells)
             i = pair.get(j)
             made = -1 if i is None else int(ls[i]["outcome"] in ("red_cell", "blue_cell"))
+            # an unpaired candidate overlapping a paired one on the same track is the same flight cut differently:
+            # not trained on either way (twin), but kept for scoring
+            twin = i is None and any(k in pair and span[k][0] == span[j][0] and span[k][1] <= span[j][2]
+                                     and span[j][1] <= span[k][2] for k in range(len(cs)))
             rows.append((seq, g, int(i is not None), made))
             meta.append({"match": name, "t": round(float(tr.pts[a][0]), 3), "t_end": round(float(tr.pts[b - 1][0]), 3),
-                         "track": int(tr.id)})
+                         "track": int(tr.id), "twin": bool(twin)})
         rules.append({"match": name, "window": w,
                       "labels": [{"t": s["t"], "made": s["outcome"] in ("red_cell", "blue_cell")} for s in ls],
                       "rules": [s for s in rs if w[0] <= s["t"] < w[1]]})
@@ -215,10 +222,10 @@ def pseudo_shard(job: tuple) -> str:
         an.finish()
         kept = [(s.track_id, s.t_start, s.t_end) for s in an.shots]   # the rule engine's shots, default thresholds
         seqs, gs, ys = [], [], []
-        for tr, a, b in candidates(an.tracks):
+        for tr, a, b, base in candidates(an.tracks):
             seq, g = features(tr, a, b, [])
             t0, t1 = tr.pts[a][0], tr.pts[b - 1][0]
-            rule = any(tid == tr.id and abs(ts - t0) < 0.15 for tid, ts, _ in kept)
+            rule = base and any(tid == tr.id and abs(ts - t0) < 1e-6 for tid, ts, _ in kept)   # the rule shot's own flight
             overlap = any(tid == tr.id and ts <= t1 and t0 <= te for tid, ts, te in kept)
             npts, rise, med_speed = g[1], g[4], g[2]
             if rule and npts >= PSEUDO_MIN_PTS and rise >= PSEUDO_MIN_RISE:
@@ -240,6 +247,8 @@ def pseudo_shard(job: tuple) -> str:
 def pseudo_main(out_dir: Path, root: Path, exclude: set, workers: int) -> None:
     from concurrent.futures import ProcessPoolExecutor
     out_dir.mkdir(parents=True, exist_ok=True)
+    for f in out_dir.glob("*.tmp*.npz"):   # left by a killed worker; the loop's lock means no writer is running
+        f.unlink()
     jobs, seen = [], set()
     for det in sorted(root.glob("**/*.npz")):
         ev, q = det.parent.name, det.stem
