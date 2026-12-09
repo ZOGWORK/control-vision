@@ -10,7 +10,8 @@ labelled CELLs, and pseudo-labelled rows have none; only the made head uses them
 does. Evaluation never sees a match it trained on:
 the labelled matches are split by event into --folds groups (each fold trains on the others), and the solo practice
 videos (match names starting "solo/") are a test set no fold trains on. A candidate is a shot at p >= 0.5 and made at
-p >= 0.5; shots are paired with labels one-to-one within 0.8 s (score_labels.match), the same scoring as the rules.
+p >= 0.5; of candidates overlapping in time on the same track (the same flight cut two ways) only the most likely is
+kept, and such twins of a labelled shot are not trained on; shots are paired with labels one-to-one within 0.8 s (score_labels.match), the same scoring as the rules.
 --pseudo adds the rule engine's confident calls on unlabelled matches (shot_model_data.py --pseudo shards, from events
 no labelled match comes from) to every training set, each counting --pseudo-weight of a hand label.
 Writes OUT_DIR/report.json (per fold and overall, model and rules) and OUT_DIR/model_fold*.pt.
@@ -86,6 +87,23 @@ def predict(models, seq, g, device):
     return p[:, 0], p[:, 1]
 
 
+def pick(idx, ps, pm, meta) -> dict:
+    """Shots per match from candidates `idx` with shot probabilities `ps`: p >= 0.5, then, most likely first, a
+    candidate overlapping an already kept one on the same track is dropped."""
+    by: dict[str, list] = {}
+    kept: dict[tuple, list] = {}
+    for n in np.argsort(-ps):
+        if ps[n] < 0.5:
+            break
+        m = meta[idx[n]]
+        spans = kept.setdefault((m["match"], m.get("track")), [])
+        if any(t0 <= m["t_end"] and m["t"] <= t1 for t0, t1 in spans):
+            continue
+        spans.append((m["t"], m["t_end"]))
+        by.setdefault(m["match"], []).append({"t": m["t"], "made": bool(pm[n] >= 0.5)})
+    return by
+
+
 def score(windows, shots_by_match):
     """recall/precision of shots and made, score_labels style, over the given windows."""
     from score_labels import match
@@ -120,6 +138,7 @@ def main() -> None:
     seq, g, ys, ym = z["seq"], z["glob"], z["y_shot"].astype(np.float32), z["y_made"].astype(np.float32)
     meta, rules = json.loads(str(z["meta"])), json.loads(str(z["rules"]))
     match = np.array([m["match"] for m in meta])
+    hand_w = np.array([0.0 if m.get("twin") else 1.0 for m in meta])
     event = np.array([m.split("/")[0] for m in match])
     events = sorted(e for e in set(event) if e != "solo")
     fold_of = {e: i % a.folds for i, e in enumerate(events)}
@@ -147,7 +166,7 @@ def main() -> None:
         """Hand-labelled rows `tr` plus every pseudo row (made unknown, down-weighted)."""
         S = np.concatenate([seq[tr], ps_seq]); G = nz(np.concatenate([g[tr], ps_g]))
         Y = np.concatenate([ys[tr], ps_y]); M = np.concatenate([ym[tr], -np.ones(len(ps_y), np.float32)])
-        W = np.concatenate([np.ones(len(tr)), np.full(len(ps_y), a.pseudo_weight)])
+        W = np.concatenate([hand_w[tr], np.full(len(ps_y), a.pseudo_weight)])
         return train_one(S, G, Y, M, a.epochs, seed, a.device, W)
 
     def norm(train_idx):
@@ -168,10 +187,7 @@ def main() -> None:
         models = [fit(tr, nz, s) for s in range(a.seeds)]
         ps, pm = predict(models, seq[te], nz(g[te]), a.device)
         wins = [w for w in rules if w["match"].split("/")[0] in test_ev]
-        by: dict[str, list] = {}
-        for k, pk, mk in zip(te, ps, pm):
-            if pk >= 0.5:
-                by.setdefault(match[k], []).append({"t": meta[k]["t"], "made": bool(mk >= 0.5)})
+        by = pick(te, ps, pm, meta)
         cv_model.update(by)
         cv_windows += wins
         r = {"fold": fold, "events": test_ev, "model": score(wins, lambda w: by.get(w["match"], [])),
@@ -187,10 +203,7 @@ def main() -> None:
     models = [fit(tr, nz, s) for s in range(a.seeds)]
     te = np.flatnonzero(solo)
     ps, pm = predict(models, seq[te], nz(g[te]), a.device)
-    by = {}
-    for k, pk, mk in zip(te, ps, pm):
-        if pk >= 0.5:
-            by.setdefault(match[k], []).append({"t": meta[k]["t"], "made": bool(mk >= 0.5)})
+    by = pick(te, ps, pm, meta)
     report["solo"] = {}
     for name in sorted({w["match"] for w in rules if w["match"].startswith("solo/")}):
         wins = [w for w in rules if w["match"] == name]
