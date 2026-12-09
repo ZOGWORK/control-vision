@@ -1,6 +1,6 @@
 # The NVIDIA GPU edition: install requirements.txt first, then this file, which replaces PyTorch with its CUDA 13.2
 # build (about 3 GB; needs an NVIDIA driver for CUDA 13.2 or newer). torchvision 0.29.2 has no CUDA 13.2 build, so the
-# CUDA build of 0.29.1 (same PyTorch 2.15) is used. Build the app with: scriptsuild_windows.ps1 -Gpu
+# CUDA build of 0.29.1 (same PyTorch 2.15) is used. Build the app with: scripts\build_windows.ps1 -Gpu
 --index-url https://download.pytorch.org/whl/cu132
 torch==2.15.0+cu132
 torchvision==0.29.1+cu132

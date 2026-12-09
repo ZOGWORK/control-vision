@@ -37,7 +37,7 @@ The analysis is saved in the project folder as `analysis/video-<id>.json`; choos
 
 ### Use the GPU
 
-The app uses an NVIDIA GPU when the PyTorch it runs with was built for CUDA; `requirements.txt` installs the CPU-only build. The installer comes in two editions: `ControlVision-Setup-<version>-<commit>.exe` (CPU) and `ControlVision-Setup-<version>-gpu-<commit>.exe` (NVIDIA GPU, CUDA 13.2, much larger; it needs an NVIDIA driver for CUDA 13.2 or newer). They install over each other. To build the GPU edition, install `requirements.txt` and then `requirements-gpu.txt` into the build environment and run `scriptsuild_windows.ps1 -Gpu`. To analyse on the GPU from source:
+The app uses an NVIDIA GPU when the PyTorch it runs with was built for CUDA; `requirements.txt` installs the CPU-only build. The installer comes in two editions: `ControlVision-Setup-<version>-<commit>.exe` (CPU) and `ControlVision-Setup-<version>-gpu-<commit>.exe` (NVIDIA GPU, CUDA 13.2, much larger; it needs an NVIDIA driver for CUDA 13.2 or newer). They install over each other. To build the GPU edition, install `requirements.txt` and then `requirements-gpu.txt` into the build environment and run `scripts\build_windows.ps1 -Gpu`. To analyse on the GPU from source:
 
 1. Make a separate virtual environment (CUDA PyTorch is about 3 GB) and install the app's packages: `python -m venv gpu-venv`, then `gpu-venv\Scripts\python -m pip install -r requirements.txt`.
 2. Replace PyTorch with the CUDA build for your driver, for example `gpu-venv\Scripts\python -m pip install -r requirements-gpu.txt` (torch 2.15.0 and torchvision 0.29.1 for CUDA 13.2; torchvision 0.29.2 has no CUDA 13.2 build).
