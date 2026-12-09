@@ -106,8 +106,8 @@ both. Every config below is compared with this row.
 Error = the shots, made and missed differences from the hand count, added up.
 
 1. **Gravity in the ball tracker.** The next position of an airborne ball follows a parabola (vertical image position
-   y' = y + vy·dt + g·dt²/2) instead of a straight line, with g in pixels from the ball's own apparent diameter. With full
-   g, single flights do last longer (median points per flight on Calamari: 9 to 11), but in the 67.7 s volley on
+   y' = y + vy·dt + g·dt²/2) instead of a straight line, with g in pixels from the ball's own apparent diameter.
+   With full g, single flights do last longer (median points per flight on Calamari: 9 to 11), but in the 67.7 s volley on
    Calamari the three made shots were lost and short "missed" flights appeared. I think (not measured) the curved
    prediction links the wrong balls in volleys. None of full g, g / 2 or g / 4 improves both videos (g / 4 helps
    Dragatrons by 2 and hurts Calamari by 4). On the labeled matches (full g only), shot recall goes from 0.667 to 0.672
