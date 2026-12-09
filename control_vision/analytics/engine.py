@@ -100,9 +100,14 @@ class RobotTracker:
         self.field = None if field is None else np.asarray(field, dtype=np.float64)
         self._field_sign = 0.0
         if self.field is not None:
-            centre = np.linalg.inv(self.field) @ np.array([FIELD_FT / 2, FIELD_FT / 2, 1.0])
-            centre = centre / centre[2]   # the field centre's image point; w's sign there is the field side's
-            self._field_sign = float(np.sign(self.field[2] @ centre))
+            try:
+                centre = np.linalg.inv(self.field) @ np.array([FIELD_FT / 2, FIELD_FT / 2, 1.0])
+                centre = centre / centre[2]   # the field centre's image point; w's sign there is the field side's
+                self._field_sign = float(np.sign(self.field[2] @ centre))
+            except (np.linalg.LinAlgError, FloatingPointError, ZeroDivisionError):
+                self.field = None             # a degenerate field: no gate rather than a wrong one
+            if self._field_sign == 0.0:
+                self.field = None
         self.off_field = 0   # robot boxes dropped for being off the field
         self.slots = {n: RobotSlot(n, "red" if n[0] == "R" else "blue") for n in ("R1", "R2", "B1", "B2")}
         self._colour_cache: dict = {}
@@ -121,6 +126,20 @@ class RobotTracker:
             return False
         x, y = p[0] / p[2], p[1] / p[2]
         return -FIELD_MARGIN_FT <= x <= FIELD_FT + FIELD_MARGIN_FT and -FIELD_MARGIN_FT <= y <= FIELD_FT + FIELD_MARGIN_FT
+
+    def without_off_field(self, d: FrameDetections) -> FrameDetections:
+        """`d` without its robot boxes that stand off the field (counted in `off_field`); `d` itself when there is no
+        field or nothing to drop. The analysis passes every frame through this first, so the live picture, the
+        LEAVE count, robot photos and the tracker all see the same robots."""
+        if self.field is None:
+            return d
+        off = [k for k in d.of(ROBOT) if not self.on_field(d.boxes[k])]
+        if not off:
+            return d
+        self.off_field += len(off)
+        keep = np.setdiff1d(np.arange(len(d.scores)), off)
+        return FrameDetections(d.index, d.t, d.boxes[keep], d.scores[keep], d.classes[keep],
+                               None if d.colour is None else d.colour[keep])
 
     def update(self, d: FrameDetections, frame: np.ndarray | None) -> dict[int, str]:
         """Assign this frame's robot detections to slots; returns {detection index: slot name}."""
@@ -216,14 +235,14 @@ class RobotTracker:
 
 
 # bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
-TRACKER_VERSION = "v7"   # the field gate is off without a field (as in cached runs): tracks unchanged
+TRACKER_VERSION = "v8"   # cached analyzers keep the identity repair, which changed (NEW_IDENTITY_COST, not_robots)
 # bump on any change to what a report says for the same detections (tracking, shot rules, outcome, tips): workers
 # then re-score matches whose reports were made by older code
 ANALYSIS_VERSION = "a2"
 FEATURE_EVERY = 3  # appearance signatures for the identity repair on every 3rd frame (cheap: a 64x64 histogram)
 ACTIVE_SLOT_REACH = 300.0  # an active slot's match cost limit (100 = one robot size from where it should be) ...
 ACTIVE_SLOT_REACH_PER_S = 600.0  # ... plus this per second unseen
-FIELD_FT = 12.0          # the FTC field is 12 x 12 ft (pipeline.homography.FIELD_FEET)
+from control_vision.pipeline.homography import FIELD_FEET as FIELD_FT  # noqa: E402 - the 12 x 12 ft FTC field
 FIELD_MARGIN_FT = 1.5    # a robot's ground point may be this far outside the field's edge: box and field-fit error
 FREE_SLOT_COST = 5000.0  # cost of seeding an empty/stale robot slot; matched within FREE_SLOT_COST + 1000
 
@@ -557,6 +576,7 @@ class MatchAnalyzer:
         self.keep_tracks = False
         self.tracks: list[BallTrack] = []
         self.repair_identities = True   # identity.py after the video: each robot keeps one name all match
+        self.not_robots: list[str] = []  # identities the repair found were not robots (identity.not_robots)
         self.identity = None            # identity.IdentityMap once repaired
         self._online_paths: dict | None = None
 
@@ -602,6 +622,12 @@ class MatchAnalyzer:
         if getattr(self, "repair_identities", False) and self.robots.log:
             from .identity import repair
             self.identity = repair(self.robots.log, self.robots.features)
+            # identities that are not robots (a box that came and went, a poster that never moves): their detections
+            # lose the name, their shots go to the nearest robot or to none (_rename_events)
+            from .identity import not_robots
+            step = max(1, int(getattr(self, "stride", 1) or 1)) / max(self.fps, 1e-6)
+            self.not_robots = sorted(not_robots(self.identity.paths(), step))
+            self.identity.drop(self.not_robots)
             self._online_paths = self._swap_paths(self.identity.paths())
         self._post()
 

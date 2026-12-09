@@ -2410,7 +2410,9 @@ class MainWindow(FluentWindow):
             page.show_error(str(exc))
             return
         self._analysis_video_id = self.video_id
-        self._analysis_worker = AnalysisWorker(self.video_path, page.effective_settings().options(start, end), models)
+        saved = self.db.calibration_for(self.video_id) if self.db is not None else None   # the field, as Field map has it
+        options = page.effective_settings().options(start, end, field_corners=saved[0] if saved else None)
+        self._analysis_worker = AnalysisWorker(self.video_path, options, models)
         self._analysis_thread = QThread(self)
         self._analysis_worker.moveToThread(self._analysis_thread)
         self._analysis_thread.started.connect(self._analysis_worker.run)

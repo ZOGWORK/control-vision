@@ -16,6 +16,7 @@ import math
 import numpy as np
 
 from .engine import MAX_HELD, MatchAnalyzer, Shot
+from .identity import moved_sizes
 
 
 ZONE_RADIUS_FRAC = 0.09
@@ -184,18 +185,6 @@ def classify_by_cells(an: MatchAnalyzer, cell_track) -> None:
             s.robot = _nearest_robot_at(an.robots, p0[0], p0[1], p0[2], 10.0, alliance=colour, loose=True)
 
 
-def moved_sizes(path) -> float | None:
-    """How far a robot went over the video, in its own widths: the spread (10th to 90th percentile) of its ground
-    point. A real robot drives (every robot on the labelled and practice videos: 2 or more); something taken for a
-    robot that never moves (a poster on the wall, a robot parked off the field) stays near 0. None: no path."""
-    if not path:
-        return None
-    a = np.asarray([p[:4] for p in path], dtype=float)   # t, centre x, bottom, width
-    w = float(np.median(a[:, 3])) or 1.0
-    dx = np.percentile(a[:, 1], 90) - np.percentile(a[:, 1], 10)
-    dy = np.percentile(a[:, 2], 90) - np.percentile(a[:, 2], 10)
-    return round(float(np.hypot(dx, dy)) / max(w, 1.0), 2)
-
 def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: float = 0.0, frame=None,
                  cell_track=None) -> dict:
     zones = learn_target_zones(an.shots, width)
@@ -224,7 +213,7 @@ def build_report(an: MatchAnalyzer, width: int, overlay=None, match_start_s: flo
             "alliance": slot.alliance,
             # one path point per analysed frame: at every n-th frame each point stands for n frames of video
             "seen_s": round(len(slot.path) * max(1, int(getattr(an, "stride", 1) or 1)) / max(an.fps, 1), 1),
-            "moved": moved_sizes(slot.path),
+            "moved": moved_sizes(slot.path),   # in its own widths: a real robot drives (identity.moved_sizes)
             "intakes": len(it),
             "pollen_collected": sum(i.ball == "pollen" for i in it),
             "nectar_collected": sum(i.ball != "pollen" for i in it),

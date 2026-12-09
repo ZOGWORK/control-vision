@@ -160,13 +160,22 @@ def estimate_field(keypoints: Iterable[Keypoints | None]) -> FieldEstimate | Non
                          notes)
 
 
-def sample_frames(video_path: str | os.PathLike, count: int = 5) -> list[np.ndarray]:
-    """``count`` frames spread over the video (skipping the first and last 5%), BGR."""
+def sample_frames(video_path: str | os.PathLike, count: int = 5, start_s: float = 0.0,
+                  end_s: float | None = None) -> list[np.ndarray]:
+    """``count`` frames spread over the video, or over ``start_s``..``end_s`` of it (skipping the first and last 5%
+    of that stretch), BGR."""
     capture = cv2.VideoCapture(str(video_path))
     frames = []
     try:
         total = int(capture.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
-        positions = ([int(total * (0.05 + 0.9 * (i + 0.5) / count)) for i in range(count)] if total > 0 else [0])
+        fps = float(capture.get(cv2.CAP_PROP_FPS) or 0.0)
+        first, last = 0, total
+        if total > 0 and fps > 0:
+            first = min(total - 1, max(0, int(start_s * fps)))
+            last = total if end_s is None else min(total, max(first + 1, int(end_s * fps)))
+        span = last - first
+        positions = ([first + int(span * (0.05 + 0.9 * (i + 0.5) / count)) for i in range(count)] if total > 0
+                     else [0])
         for position in positions:
             if total > 0:
                 capture.set(cv2.CAP_PROP_POS_FRAMES, position)
@@ -217,8 +226,10 @@ class FieldModel:
             frames = [frames]
         return estimate_field(self.predict(frame) for frame in frames if frame is not None)
 
-    def estimate_video(self, video_path: str | os.PathLike, count: int = 5) -> FieldEstimate | None:
-        return self.estimate(sample_frames(video_path, count))
+    def estimate_video(self, video_path: str | os.PathLike, count: int = 5, start_s: float = 0.0,
+                       end_s: float | None = None) -> FieldEstimate | None:
+        """The field from ``count`` frames of the video, or of the part from ``start_s`` to ``end_s``."""
+        return self.estimate(sample_frames(video_path, count, start_s, end_s))
 
 
 __all__ = ["ACCEPT", "FIELD_FEET", "FIELD_MODEL_ENV", "FIELD_MODEL_FILE", "FieldEstimate", "FieldModel", "GRID_FT",

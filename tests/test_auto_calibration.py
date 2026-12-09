@@ -126,6 +126,23 @@ class AutoCalibrationWindowTests(WindowTest):
         self.assertFalse(window.auto_calibrate())
         self.assertEqual(window._field_model.calls, 0)
 
+    def test_the_analysis_uses_the_saved_field_to_drop_robots_off_it(self):
+        video = write_video(self.folder / "match.mp4")
+        window = self.make_window()
+        window._auto_calibration_inline = True
+        window.analyse_file(video)
+        # the field, marked by hand, is the right half of the picture: the stub robot (x 40-80) stands off it
+        window.db.save_calibration(window.video_id, [[170, 20], [310, 20], [310, 170], [170, 170]], {})
+        with mock.patch("control_vision.analytics.field_model.FieldModel.estimate_video") as model:
+            window.start_analysis({"detector": StubDetector(), "cell_model": StubCells()})
+            self.wait_for_analysis(window)
+        model.assert_not_called()
+        result = window.analysis_result
+        self.assertEqual(result["field"]["source"], "saved")
+        self.assertTrue(result["field"]["used"])
+        self.assertGreater(result["field"]["robot_boxes_off_field"], 0)
+        self.assertFalse(any(r["seen_s"] for r in result["robots"].values()))
+
     def test_a_failing_model_is_no_field_not_a_crash(self):
         video = write_video(self.folder / "match.mp4")
         window = self.make_window()
