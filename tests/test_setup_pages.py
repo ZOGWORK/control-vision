@@ -380,6 +380,26 @@ class SplitterTests(SetupTest):
         self.assertIn("database is locked", page.message.text())
         self.assertEqual(len(page.segments), 1)  # Not added, so still there to cut again.
 
+    def test_cutting_progress_reaches_the_page_on_the_ui_thread(self):
+        # The clips are cut on a worker thread; its progress must be handed to the UI thread (a widget updated from
+        # another thread can crash the app in Qt6Gui.dll).
+        import threading
+        import time
+        from PySide6.QtWidgets import QApplication
+        splitter, page = self.splitter_with_a_confirmed_match()
+        on_ui = []
+        real = page.progress.setValue
+        page.progress.setValue = lambda value: (on_ui.append(threading.current_thread() is threading.main_thread()),
+                                                real(value))
+        page.create_clips()  # A real background thread.
+        end = time.monotonic() + 30
+        while page.worker is not None and time.monotonic() < end:
+            QApplication.processEvents()
+            time.sleep(0.02)
+        self.assertIsNone(page.worker)
+        self.assertGreaterEqual(len(on_ui), 2)  # The reset to 0, then the worker's progress.
+        self.assertTrue(all(on_ui), "the page was updated from the cutting thread")
+
     def test_stopping_waits_for_cutting_and_adds_what_was_cut(self):
         splitter, page = self.splitter_with_a_confirmed_match()
         page.create_clips()  # A real background thread.

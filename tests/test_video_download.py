@@ -223,6 +223,21 @@ class WindowDownloadTests(Base):
         self.assertIn("Hive Robotics", window.results_page.analysis.source_note.text())
         self.assertEqual(window.results_page.analysis.shots_table.rowCount(), 1)
 
+    def test_download_progress_reaches_the_page_on_the_ui_thread(self):
+        # The download runs on a worker thread; its progress must be handed to the UI thread. Updating widgets from
+        # the worker thread crashed the app in Qt6Gui.dll (access violation) while a pasted link downloaded.
+        import threading
+        window = self.window
+        window._analysis_models = {"detector": StubDetector(), "cell_model": StubCells()}
+        page = window.analyze_page
+        on_ui = []
+        real = page.set_progress
+        page.set_progress = lambda *a: (on_ui.append(threading.current_thread() is threading.main_thread()), real(*a))
+        window.start_download("https://www.youtube.com/watch?v=abc123", fake_ydl(self.video, steps=5))
+        self.wait()
+        self.assertGreaterEqual(len(on_ui), 5)
+        self.assertTrue(all(on_ui), "the page was updated from the download thread")
+
     def test_a_live_link_is_refused_in_plain_words(self):
         from control_vision.app.download import MSG_LIVE
         window = self.window
