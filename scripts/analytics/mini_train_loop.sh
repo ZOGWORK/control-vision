@@ -30,6 +30,7 @@ S="$WORK/code/scripts/analytics"
 cd "$WORK" || exit 1
 log() { echo "$(date '+%Y-%m-%d %H:%M:%S') $*" | tee -a "$WORK/loop.log"; }
 
+case "$PSEUDO" in /*) ;; *) PSEUDO="$WORK/$PSEUDO" ;; esac   # the data YAML needs an absolute path
 if [ -n "${PSEUDO_GIVEN:-}" ] && [ ! -f "$PSEUDO/pseudo_manifest.csv" ]; then
   log "PSEUDO=$PSEUDO has no pseudo_manifest.csv (still labelling, or copied in part); not labelling into it"; exit 1
 fi
