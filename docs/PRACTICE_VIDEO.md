@@ -109,8 +109,8 @@ Error = shots, made and missed off the hand count, added up.
    (vertical image position y' = y + vy·dt + g·dt²/2) instead of a straight line, with g in pixels from the ball's
    own apparent diameter. Single flights do last longer (median points per flight on Calamari: 9 to 11), but in
    volleys the curved prediction links the wrong balls. With full g, on Calamari the three made shots of the 67.7 s
-   volley were lost and short "missed" flights appeared. None of full g, g / 2 or g / 4 improves both videos (g / 4 helps Dragatrons by 2 and hurts
-   Calamari by 4). On the labeled matches, full g moves shot recall from 0.667 to 0.672 and made recall from 0.558
+   volley were lost and short "missed" flights appeared. None of full g, g / 2 or g / 4 improves both videos
+   (g / 4 helps Dragatrons by 2 and hurts Calamari by 4). On the labeled matches, full g moves shot recall from 0.667 to 0.672 and made recall from 0.558
    to 0.555.
 2. **Interlaced half-frames.** Not built: none of the seven videos I checked is interlaced. FFmpeg's `idet`
    found no top- or bottom-field-first frames in Calamari, Dragatrons, 16010 or the four matches under "Four more
