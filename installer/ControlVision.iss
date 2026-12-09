@@ -8,6 +8,9 @@
 #ifndef AppVersion
   #error Pass /DAppVersion=<version>
 #endif
+#ifndef Variant
+  #define Variant ""
+#endif
 #ifndef SourceCommit
   #define SourceCommit "local"
 #endif
@@ -44,7 +47,7 @@ RestartApplications=no
 Compression=lzma2/fast
 SolidCompression=no
 OutputDir=..\dist
-OutputBaseFilename=ControlVision-Setup-{#AppVersion}-{#SourceCommit}
+OutputBaseFilename=ControlVision-Setup-{#AppVersion}{#Variant}-{#SourceCommit}
 
 [Tasks]
 Name: "desktopicon"; Description: "Add a desktop shortcut"; GroupDescription: "Shortcuts:"
