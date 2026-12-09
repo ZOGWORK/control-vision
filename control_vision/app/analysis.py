@@ -132,7 +132,14 @@ class AnalysisSettings:
         return None
 
     def options(self, start_s: float = 0.0, end_s: float | None = None) -> AnalysisOptions:
+        # The field model (found like the others, model_finder) keeps robots off the field out of the analysis.
+        try:
+            from control_vision.app.model_finder import find_field_model
+            field_model = find_field_model() or None
+        except Exception:  # noqa: BLE001 - optional: without it every robot box counts, as before
+            field_model = None
         return AnalysisOptions(detector=self.detector or None, cell_model=self.cell_model or None,
+                               field_model=field_model,
                                imgsz=self.imgsz, target_fps=SPEED_FPS.get(self.speed, SPEED_FPS[BALANCED]),
                                start_s=start_s, end_s=end_s)
 

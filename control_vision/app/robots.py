@@ -59,13 +59,30 @@ def clean_team(text) -> str:
     return re.sub(r"[^0-9A-Za-z]", "", str(text or ""))[:8]
 
 
+MIN_ROBOT_SEEN_S = 2.0   # a slot on the field for less than this is a stray detection that came and went, not a robot
+                         # (on a short clip: a quarter of it)
+MIN_ROBOT_MOVED = 0.3    # nor one that moved less than this many of its own widths all video (report.moved_sizes)...
+STILL_AFTER_S = 20.0     # ...once seen this long: in a short clip a robot may hold still and shoot
+
+
 def seen_robots(result: dict) -> list[str]:
-    """The robots the video showed (a slot never filled is not a robot), in slot order R1, R2, B1, B2."""
+    """The robots the video showed, in slot order R1, R2, B1, B2. A slot never filled is not a robot, and neither is
+    one filled for under MIN_ROBOT_SEEN_S: something taken for a robot for a moment (a bumper-coloured shirt, a robot
+    passing outside the field) that then vanished, or something that never moved (a poster on the wall). A real
+    robot is on the field for most of the video and drives."""
     robots = result.get("robots") or {}
-    snaps = result.get("robot_snapshots") or {}
-    shooters = {s.get("robot") for s in result.get("shots", [])}
-    names = [n for n, r in robots.items()
-             if (r.get("seen_s") or 0) > 0 or n in snaps or n in shooters or (r.get("shots") or 0) > 0]
+    window = result.get("window") or [0, 0]
+    try:
+        length = float(window[1]) - float(window[0])
+    except (TypeError, ValueError, IndexError):
+        length = 0.0
+    min_seen = min(MIN_ROBOT_SEEN_S, 0.25 * length) if length > 0 else MIN_ROBOT_SEEN_S
+
+    def still(r) -> bool:
+        return r.get("moved") is not None and r["moved"] < MIN_ROBOT_MOVED and (r.get("seen_s") or 0) >= STILL_AFTER_S
+
+    names = [n for n, r in robots.items() if (r.get("seen_s") or 0) >= min_seen and (r.get("seen_s") or 0) > 0
+             and not still(r)]
     return sorted(names, key=lambda n: (n[:1] != "R", n))
 
 

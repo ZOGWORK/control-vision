@@ -39,6 +39,7 @@ STAGE_SCORE = "Scoring shots"
 class AnalysisOptions:
     detector: str | Path | None = None    # ball/robot YOLO weights (.pt)
     cell_model: str | Path | None = None  # CELL YOLO weights; None: outcome from learned target zones
+    field_model: str | Path | None = None # field-corner YOLO pose weights: robots off the field are dropped; None: none
     imgsz: int = 960
     conf: float = 0.10
     stride: int = 1                       # analyse every n-th frame
@@ -296,7 +297,7 @@ def _shot_dict(s) -> dict:
 
 def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, detector=None, cell_model=None,
                   ocr=None, progress: Progress | None = None, cancelled: Callable[[], bool] | None = None,
-                  preview: Callable | None = None) -> dict:
+                  preview: Callable | None = None, field_model=None) -> dict:
     """Analyse one video file. `detector` / `cell_model` are loaded models (anything with an ultralytics-style
     `predict`); when None they are loaded from the paths in `options`. `ocr` is an overlay reader (tests pass a
     stub); `progress(stage, fraction, detail)` is called as work goes on, and `cancelled()` returning True stops the
@@ -337,7 +338,20 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     if stop():
         raise InterruptedError("analysis cancelled")
 
-    an = MatchAnalyzer(fps)
+    # Where the field is: robot boxes standing off it are not the match's robots. Found once from a few frames; a
+    # camera that moves (a hand-held phone) gives a low confidence, and then no field is used rather than a wrong one.
+    # `field_model` (tests) is a loaded model with `estimate_video`; else the weights in `options.field_model`.
+    field_found, field_error = None, None
+    if field_model is not None or (o.field_model and Path(str(o.field_model)).is_file()):
+        try:
+            if field_model is None:
+                from .field_model import FieldModel
+                field_model = FieldModel(o.field_model, device=None if device == "cpu" else str(device))
+            field_found = field_model.estimate_video(video)
+        except Exception as exc:  # noqa: BLE001 - the field only filters robots; the analysis goes on without it
+            field_found, field_error = None, f"{type(exc).__name__}: {exc}"
+    field_ok = field_found is not None and field_found.accepted
+    an = MatchAnalyzer(fps, field=field_found.homography if field_ok else None)
     from .detect import ROBOT
     from .snapshots import LOOSE, RobotSnapshots, Seen
     snaps = RobotSnapshots()   # each robot at its largest and sharpest, for the robot cards
@@ -366,7 +380,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             # every robot box is a photo candidate, filed under the slot that took it; which robot it really was is
             # decided after the video (identity repair), when the photos are exported
             snaps.offer(d.t, frame, [Seen(taken.get(int(k), LOOSE), d.boxes[k], d.t, (d.index, int(k)))
-                                     for k in d.of(ROBOT) if d.scores[k] >= an.robots.conf])
+                                     for k in d.of(ROBOT) if d.scores[k] >= an.robots.conf
+                                     and an.robots.on_field(d.boxes[k])])
         buf.clear()
         shrunk.clear()
 
@@ -546,6 +561,9 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
                                   (getattr(cell_model, "name", "custom") if cell_model is not None else None)),
                    "imgsz": o.imgsz, "device": device, "device_label": describe_device(device)},
         "damaged_after_s": damaged_after[0] if damaged_after else None,   # the pictures stop decoding there
+        # the field robots were kept on: None when no field model ran; used is False when it was not sure enough
+        "field": (dict(field_found.to_json(), used=field_ok, robot_boxes_off_field=an.robots.off_field)
+                  if field_found is not None else ({"used": False, "error": field_error} if field_error else None)),
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,

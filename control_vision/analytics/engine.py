@@ -91,9 +91,19 @@ def alliance_of(frame: np.ndarray | None, box: np.ndarray) -> str | None:
 
 
 class RobotTracker:
-    def __init__(self, conf: float = 0.35, max_gap_s: float = 3.0):
+    def __init__(self, conf: float = 0.35, max_gap_s: float = 3.0, field: np.ndarray | None = None):
         self.conf = conf
         self.max_gap = max_gap_s
+        # The field (a homography from image pixels to field feet, field_model.FieldEstimate.homography) when it was
+        # found: a robot box whose ground point is off the field is not one of the match's robots (a robot queueing,
+        # in the pits or on a cart, people, stands); it never reaches a slot. None: no field, every box counts.
+        self.field = None if field is None else np.asarray(field, dtype=np.float64)
+        self._field_sign = 0.0
+        if self.field is not None:
+            centre = np.linalg.inv(self.field) @ np.array([FIELD_FT / 2, FIELD_FT / 2, 1.0])
+            centre = centre / centre[2]   # the field centre's image point; w's sign there is the field side's
+            self._field_sign = float(np.sign(self.field[2] @ centre))
+        self.off_field = 0   # robot boxes dropped for being off the field
         self.slots = {n: RobotSlot(n, "red" if n[0] == "R" else "blue") for n in ("R1", "R2", "B1", "B2")}
         self._colour_cache: dict = {}
         # every assignment, for the identity repair after the video (identity.py): (frame index, detection index,
@@ -102,9 +112,23 @@ class RobotTracker:
         self.features: dict[tuple[int, int], np.ndarray] = {}  # appearance signatures, every FEATURE_EVERY frames
         self._n = 0
 
+    def on_field(self, box) -> bool:
+        """Whether a robot box stands on the field: its ground point (bottom middle) within FIELD_MARGIN_FT of it."""
+        if self.field is None:
+            return True
+        p = self.field @ np.array([(box[0] + box[2]) / 2.0, float(box[3]), 1.0])
+        if p[2] * self._field_sign <= 0:   # beyond the horizon: maps onto the field mirrored, never on it
+            return False
+        x, y = p[0] / p[2], p[1] / p[2]
+        return -FIELD_MARGIN_FT <= x <= FIELD_FT + FIELD_MARGIN_FT and -FIELD_MARGIN_FT <= y <= FIELD_FT + FIELD_MARGIN_FT
+
     def update(self, d: FrameDetections, frame: np.ndarray | None) -> dict[int, str]:
         """Assign this frame's robot detections to slots; returns {detection index: slot name}."""
         idx = [i for i in d.of(ROBOT) if d.scores[i] >= self.conf]
+        if self.field is not None:
+            kept = [i for i in idx if self.on_field(d.boxes[i])]
+            self.off_field += len(idx) - len(kept)
+            idx = kept
         out: dict[int, str] = {}
         # each detection's bumper colour once (an HSV scan per robot when the detections carry no colour)
         if d.colour is not None:
@@ -192,13 +216,15 @@ class RobotTracker:
 
 
 # bump when RobotTracker / BallTracker (not just shot thresholds) change: pickled track caches are keyed by it
-TRACKER_VERSION = "v7"
+TRACKER_VERSION = "v7"   # the field gate is off without a field (as in cached runs): tracks unchanged
 # bump on any change to what a report says for the same detections (tracking, shot rules, outcome, tips): workers
 # then re-score matches whose reports were made by older code
-ANALYSIS_VERSION = "a1"
+ANALYSIS_VERSION = "a2"
 FEATURE_EVERY = 3  # appearance signatures for the identity repair on every 3rd frame (cheap: a 64x64 histogram)
 ACTIVE_SLOT_REACH = 300.0  # an active slot's match cost limit (100 = one robot size from where it should be) ...
 ACTIVE_SLOT_REACH_PER_S = 600.0  # ... plus this per second unseen
+FIELD_FT = 12.0          # the FTC field is 12 x 12 ft (pipeline.homography.FIELD_FEET)
+FIELD_MARGIN_FT = 1.5    # a robot's ground point may be this far outside the field's edge: box and field-fit error
 FREE_SLOT_COST = 5000.0  # cost of seeding an empty/stale robot slot; matched within FREE_SLOT_COST + 1000
 
 
@@ -521,9 +547,9 @@ def merge_split_flights(shots: list[Shot], max_gap_s: float = 0.5, tol_px: float
 class MatchAnalyzer:
     """Feed frames with `step`; call `finish` to get the full report."""
 
-    def __init__(self, fps: float):
+    def __init__(self, fps: float, field: np.ndarray | None = None):
         self.fps = fps
-        self.robots = RobotTracker()
+        self.robots = RobotTracker(field=field)   # field: image -> field feet homography, robots off it are dropped
         self.balls = BallTracker()
         self.shots: list[Shot] = []
         self.intakes: list[Intake] = []

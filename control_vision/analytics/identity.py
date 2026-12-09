@@ -47,6 +47,9 @@ W_MOTION = 2.0         # per robot size of impossible jump
 DROP_PER_DET = 1.2     # leaving a detection without a robot
 SPEED_SIZES_PER_S = 2.5  # how far a robot can go while unseen, in robot sizes per second (plus one size)
 MAX_APPEAR_WEIGHT = 30.0  # one piece adds at most this many signatures to its identity's running mean
+NEW_IDENTITY_COST = 25.0  # starting another identity. At 0 a solo robot was split over all four names (joining
+                          # an identity always costs a little, an empty one almost nothing). At 25, on 4 labelled
+                          # matches no detection changed name; solo videos went from 4 robots to 1-2 (docs/ROBOT_TRACKING.md)
 
 
 def appearance(crop: np.ndarray) -> np.ndarray:
@@ -223,13 +226,16 @@ def _search(pieces: list[Piece], order: list[int], models: list[_Track] | None) 
             nxt.append((cost + DROP_PER_DET * len(p.rows), tracks, choice + (None,)))
             empty_tried = False
             for j, tr in enumerate(tracks):
-                if tr.last is None and not tr.fixed:  # empty identities are all the same choice
+                opening = tr.last is None and not tr.fixed
+                if opening:  # empty identities are all the same choice
                     if empty_tried:
                         continue
                     empty_tried = True
                 c = _cost_to(tr, p)
                 if c is None:
                     continue
+                if opening:
+                    c += NEW_IDENTITY_COST
                 if tr.fixed:
                     new = _Track(p, tr.feat, tr.w, tr.red, tr.blue, True)
                 else:
