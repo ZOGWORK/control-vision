@@ -80,9 +80,10 @@ high-accuracy solo runs and hurts matches, so the engine is unchanged.
 ## Tried, not kept: three ideas from Parallax
 
 [Parallax](https://github.com/Paradox2102/frc-vision-scorer) (FRC Team 2102, AGPL-3.0 like this project) tracks shots
-with three ideas our engine lacks. I tried each in `analytics/engine.py` behind a flag (branch
-`claude/parallax-experiment`, commit 3fcb449, adapted with the line "Copyright (C) 2026 Nick Foote, FRC Team 2102")
-and measured it. I keep a change only if it lowers the error and no robot's count gets worse. I kept none.
+with three ideas the engine here lacks. I built two of them, gravity and back-trace, in `analytics/engine.py` behind
+flags (branch `claude/parallax-experiment`, commit 3fcb449, adapted with the line "Copyright (C) 2026 Nick Foote, FRC
+Team 2102") and measured them. The third, interlaced half-frames, only helps interlaced video, so I checked for that
+first (item 2). I keep a change only if it lowers the error and no robot's count gets worse. I kept none.
 
 **How it was measured.** The app's analysis (detector v0.9.0, cells-v1, 30 frames a second, imgsz 960, CPU) ran on
 Calamari and Dragatrons with the detector and CELL outputs recorded; each config then replayed the engine on those
@@ -91,8 +92,8 @@ results, so run-to-run noise on the CPU was zero in two runs. The same flags als
 (366 shots, four robots each, `score_labels.py --label-cells`).
 
 The "Engine now" row is the current engine replayed on these recordings. It gives Calamari 79 / 56 / 23, not the
-81 / 56 / 25 in the per-robot table above, which came from an earlier full app run; Dragatrons is 73 / 68 / 5 in
-both. Every config below is compared with this row.
+81 / 56 / 25 in the per-robot table above, which came from an earlier full app run (I did not find why the two
+differ); Dragatrons is 73 / 68 / 5 in both. Every config below is compared with this row.
 
 | Config | Calamari shots / made / missed (error) | Dragatrons shots / made / missed (error) |
 |---|---|---|
@@ -107,21 +108,22 @@ Counts are every shot in the video, whatever robot it is credited to. Error = th
 count in shots, made and missed, added up.
 
 1. **Gravity in the ball tracker.** The next position of an airborne ball follows a parabola (vertical image position
-   y' = y + vy·dt + g·dt²/2) instead of a straight line, with g in pixels from the ball's own apparent diameter. With
-   full g, single flights do last longer (median points per flight on Calamari: 9 to 11), but, for example, in the
-   67.7 s volley on Calamari the three made shots were lost and short "missed" flights appeared. I think (not
-   measured) the curved prediction links the wrong balls in volleys. None of full g, g / 2 or g / 4 improves both
-   videos (g / 4 helps Dragatrons by 2 and hurts Calamari by 4). On the labeled matches (full g only), shot recall
-   goes from 0.667 to 0.672 and made recall from 0.558 to 0.555.
+   y' = y + vy·dt + g·dt²/2) instead of a straight line, with g converted to pixels per second² using the ball's
+   apparent diameter as the scale. With full g, single flights do last longer (median points per flight on Calamari: 9
+   to 11), but, for example, in the 67.7 s volley on Calamari the three made shots were lost and short "missed"
+   flights appeared. I think (not measured) the curved prediction links the wrong balls in volleys. None of full g,
+   g / 2 or g / 4 improves both videos (g / 4 helps Dragatrons by 2 and hurts Calamari by 4). On the labeled matches
+   (full g only), shot recall goes from 0.667 to 0.672 and made recall from 0.558 to 0.555.
 2. **Interlaced half-frames.** Not built: none of the seven videos I checked is interlaced. FFmpeg's `idet` found no
    top- or bottom-field-first frames in Calamari, Dragatrons, 16010 or the four matches under "Four more unseen events"
    below. Parallax's own comb vote found 0 interlaced frames in about 1,200 frame pairs sampled across six of them (not
    16010). All seven are progressive YouTube downloads. I did not check the 20 labeled matches.
 3. **Back-tracing a shot to its launcher.** Each flight is traced back along its parabola to the robot whose top edge
-   it passes closest to; a teammate almost as close leaves the shot uncredited and counted as ambiguous. On Calamari
-   and Dragatrons it moved one Calamari shot from no robot to B1, so the counts above do not change. On the labeled
-   matches, with the alliance taken from the credited robot, the 186 matched shots with a labeled shooter alliance
-   read:
+   it passes closest to; a teammate almost as close leaves the shot uncredited and counted as ambiguous. I ran it two
+   ways: only for shots where no robot held the ball just before the launch, and for every shot. Both gave the same
+   solo counts: they moved one Calamari shot from no robot to B1 and swapped two Dragatrons shots between R1 and R2
+   (one each way), so the counts above do not change. On the labeled matches, with the alliance taken from the
+   credited robot, the 186 matched shots with a labeled shooter alliance read:
 
    | Launcher | Right alliance | Wrong alliance | No robot | Ambiguous |
    |---|---:|---:|---:|---:|
