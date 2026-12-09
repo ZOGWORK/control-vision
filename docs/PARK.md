@@ -1,4 +1,4 @@
-# PARK from robot positions (Dec 9, 2026): experimental
+# PARK from robot positions (experimental) and from the overlay's marks (Dec 9, 2026)
 
 PARK is 5 points per robot that is at least partly inside its alliance's LOADING ZONE at the end of AUTO, and again
 at the end of the match (Competition Manual TU12, 9.3, 10.5.4). Official results record it per robot
@@ -67,13 +67,39 @@ What was learned:
   (USMIKEQ: 3 red robot-moments not seen) or stands just outside the zone in the picture. At the buzzer people walk
   onto the field and stand in front of robots.
 
-## What would make it work
+## AUTO PARK and LEAVE from the overlay's marks
 
-1. **The overlay's P row.** The FTC Live overlay shows a tick or cross for each robot's AUTO PARK (the P row next to
-   the LEAVE row), entered by the scorekeeper. It matched the official AUTO PARK on USALATQ Q12, USALORQ Q7 and
-   USIAMILKM5 Q15, and not on USCALASOS2 Q1 (a scrimmage).
-   Reading it as the overlay's tip counter is read (97-100% exact) is the better AUTO PARK source where a stream
-   shows it; TELEOP PARK is not on the live overlay.
+After AUTO the scorekeeper marks each robot's LEAVE (the robot icon row) and AUTO PARK (the "P" row) with a tick or a
+cross, in a white box at each end of the FTC Live overlay; the first column is the alliance's first team (station 1),
+the upper number in its team list. The analysis reads these marks on its own overlay samples (once a second, no
+extra decoding), takes the majority per mark over the last 30 s of the match, and reads the four team numbers on the
+first readings that show the marks (`overlay.robot_marks`, `summarize_marks`; result key `auto_marks`).
+
+A tick leaves the top-left and bottom-right corners of its cell empty; a cross reaches all four; a cell with almost
+nothing dark in it is unknown.
+
+Measured on the same 20 clips (17 with an overlay), against the official per-robot `autoLeave1/2` and
+`autoParkPoints1/2`:
+
+| | Marks right | Without the scrimmage | Alliance counts exact |
+|---|---:|---:|---:|
+| LEAVE | 63 of 68 (93%) | 63 of 64 (98%) | 31 of 34 |
+| AUTO PARK | 62 of 68 (91%) | 61 of 64 (95%) | 30 of 34 |
+| Team numbers | 67 of 68 | | |
+
+USCALASOS2 Q1 is a scrimmage whose overlay was never filled in (every mark a cross; officially 7 of its 8 marks are
+ticks). The other misses: USARBEQ Q1 blue AUTO PARK shows two crosses but is officially two parks, USMIBEQ Q5 blue
+robot 1 AUTO PARK, AUBRQ1 Q9 blue robot 2 LEAVE; the official result may have been corrected after the match. The
+team-number miss read 49 as 491. TELEOP PARK is not on the live overlay; it is only on the results screen after the
+match.
+
+So where a stream shows the overlay, its marks are the AUTO PARK and LEAVE to use (95-98% of marks right against 43%
+for AUTO PARK from vision); vision PARK remains for TELEOP and for video without the overlay.
+
+## What would make vision PARK work
+
+1. **TELEOP PARK from the results screen.** The results screen after the match breaks the score down by alliance;
+   reading its PARK line would give the TELEOP PARK count where the stream shows it.
 2. **Robots at the buzzer.** Keep each robot's last position when it is hidden for a few seconds at the end (people
    walking on), and check that robots against the wall are not dropped by the off-field filter when the fit is off.
 3. **More clips.** These are 20 clips; any number here moves by several points with one clip.

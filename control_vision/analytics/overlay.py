@@ -312,3 +312,123 @@ def read_overlay(video, every_s: float = 1.0, start_s: float = 0.0, end_s: float
         tl.samples.append(reader.sample(frame, t, *loc))
     tl.present = hits >= max(5, 0.3 * seen)
     return tl
+
+
+# ------------------------------------------------------------------------- each robot's LEAVE and AUTO PARK
+# After AUTO the scorekeeper marks, for each robot, LEAVE (the robot icon row) and AUTO PARK (the "P" row) with a
+# tick or a cross in a white box at each end of the band; the first column is the alliance's first team (station 1),
+# whose number is the upper of the two in the team list. 1920-wide band coordinates, y from the band top.
+MARK_BOX = {"L": (65, 50, 165, 150), "R": (1805, 50, 1905, 150)}
+MARK_COLS = {"L": (95, 137), "R": (1833, 1877)}
+MARK_ROWS = {"leave": 73, "park": 126}
+MARK_HALF = 18
+TEAM_ROI = {"L_team1": (505, 28, 650, 92), "L_team2": (505, 106, 650, 170),
+            "R_team1": (1275, 28, 1420, 92), "R_team2": (1275, 106, 1420, 170)}
+
+
+def _mark(cell: np.ndarray) -> bool | None:
+    """A tick (True), a cross (False) or nothing (None) in a grey cell of the white box: dark strokes on white. A
+    tick leaves the top-left and bottom-right corners empty; a cross reaches all four."""
+    dark = cell < 110
+    if dark.size == 0 or dark.mean() < 0.04:
+        return None
+    h, w = dark.shape
+    tl, br = dark[: h // 3, : w // 3].mean(), dark[2 * h // 3:, 2 * w // 3:].mean()
+    if tl < 0.05 and br < 0.05:
+        return True
+    if tl >= 0.05 and br >= 0.05:
+        return False
+    return None
+
+
+def robot_marks(frame: np.ndarray, top: int, left: str) -> dict:
+    """{'red' | 'blue': {'leave': [robot 1, robot 2], 'park': [...]} with True / False / None per mark, or None when
+    that alliance's box is not shown (before the scorekeeper enters AUTO)}. `top` and `left` from locate_overlay."""
+    import cv2
+    s = frame.shape[1] / 1920.0
+    g = cv2.cvtColor(frame, cv2.COLOR_BGR2GRAY)
+    out = {}
+    for side, colour in (("L", left), ("R", "blue" if left == "red" else "red")):
+        x0, y0, x1, y1 = MARK_BOX[side]
+        box = g[int((top + y0) * s):int((top + y1) * s), int(x0 * s):int(x1 * s)]
+        if box.size == 0 or (box > 170).mean() < 0.55:
+            out[colour] = None
+            continue
+        out[colour] = {row: [_mark(g[int((top + ry - MARK_HALF) * s):int((top + ry + MARK_HALF) * s),
+                                     int((cx - MARK_HALF) * s):int((cx + MARK_HALF) * s)]) for cx in MARK_COLS[side]]
+                       for row, ry in MARK_ROWS.items()}
+    return out
+
+
+def _majority(values: list) -> bool | None:
+    seen = [v for v in values if v is not None]
+    if not seen:
+        return None
+    yes = sum(seen)
+    return None if yes * 2 == len(seen) else yes * 2 > len(seen)
+
+
+def team_numbers(reader, frame: np.ndarray, top: int, left: str) -> dict:
+    """The overlay's team numbers {'red' | 'blue': [station 1, station 2]} (None where unreadable), read with an
+    OverlayReader."""
+    roi = {**ROI, **TEAM_ROI}
+    out = {}
+    for side, colour in (("L", left), ("R", "blue" if left == "red" else "red")):
+        nums = []
+        for i in (1, 2):
+            v = reader._read(frame, f"{side}_team{i}", top, roi=roi)
+            nums.append(int(v) if v and v.isdigit() and len(v) <= 6 else None)
+        out[colour] = nums
+    return out
+
+
+def summarize_marks(reads: list, auto_end: float, end: float) -> dict | None:
+    """Each robot's LEAVE and AUTO PARK from overlay readings [(t, robot_marks(...), team_numbers(...) or None)]:
+    the majority per mark over the readings from the last 30 s of the match (by then AUTO has been entered; a
+    reading after the buzzer counts up to 5 s), team numbers by majority over every reading that has them. None when no reading there shows marks.
+
+    -> {'source': 'overlay', 'frames': n, 'red': {'teams': [n | None, n | None], 'leave': [bool | None, ...],
+        'park': [...], 'leave_count': n, 'park_count': n} | None, 'blue': {...}}"""
+    t0 = max(auto_end + 15.0, end - 30.0)
+    use = [(m, tm) for t, m, tm in reads if t0 <= t <= end + 5.0 and m and any(m.values())]
+    if not use:
+        return None
+    out = {"source": "overlay", "frames": len(use)}
+    for a in ("red", "blue"):
+        shown = [m[a] for m, _ in use if m.get(a)]
+        if not shown:
+            out[a] = None
+            continue
+        res = {row: [_majority([m[row][i] for m in shown]) for i in (0, 1)] for row in MARK_ROWS}
+        # team numbers do not change in a match: from every reading that has them, not only the last 30 s
+        nums = [[tm[a][i] for _, _, tm in reads if tm and tm.get(a) and tm[a][i] is not None] for i in (0, 1)]
+        res["teams"] = [max(set(v), key=v.count) if v else None for v in nums]
+        res["leave_count"] = sum(1 for v in res["leave"] if v)
+        res["park_count"] = sum(1 for v in res["park"] if v)
+        out[a] = res
+    return out
+
+
+def read_auto_marks(video, auto_end: float, end: float, reader=None, count: int = 7) -> dict | None:
+    """`summarize_marks` from `count` frames read over the last 30 s of the match (the analysis reads the marks
+    on its own overlay samples instead; this is for a video on its own). Team numbers when `reader` is given."""
+    import cv2
+    t0 = max(auto_end + 15.0, end - 30.0)
+    times = np.linspace(t0, end - 1.0, count) if end - 1.0 > t0 else [end - 1.0]
+    cap = cv2.VideoCapture(str(video))
+    reads = []
+    try:
+        for t in times:
+            cap.set(cv2.CAP_PROP_POS_MSEC, max(0.0, float(t)) * 1000.0)
+            ok, frame = cap.read()
+            if not ok:
+                continue
+            loc = locate_overlay(frame)
+            if loc is None:
+                continue
+            marks = robot_marks(frame, *loc)
+            teams = team_numbers(reader, frame, *loc) if reader is not None and len(reads) < 3 else None
+            reads.append((float(t), marks, teams))
+    finally:
+        cap.release()
+    return summarize_marks(reads, auto_end, end)
