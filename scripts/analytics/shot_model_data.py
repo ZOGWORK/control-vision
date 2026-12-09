@@ -263,8 +263,8 @@ def pseudo_main(out_dir: Path, root: Path, exclude: set, workers: int) -> None:
             print(line, flush=True)
     made = sum(1 for f in out_dir.glob("*.npz") if ".tmp" not in f.name)
     print(f"{made} shards", flush=True)
-    if jobs and not made:
-        sys.exit("no shard was made: check DETS_ROOT and the detection files")
+    if not made:   # also a mistyped or empty DETS_ROOT, which finds no match at all
+        sys.exit(f"no shard in {out_dir} ({len(jobs)} matches found under {root}): check DETS_ROOT and the detection files")
 
 
 def main() -> None:
