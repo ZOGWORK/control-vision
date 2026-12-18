@@ -339,8 +339,10 @@ class WindowProjectTests(PageTest):
         from control_vision.app import main_window as mw
         window = self.window
         path = self.make_project("Salk Meet", "home-open")
+        from control_vision.analytics.run import RESULT_VERSION
         (path.parent / "analysis").mkdir()
-        (path.parent / "analysis" / "video-1.json").write_text("{}", encoding="utf-8")
+        (path.parent / "analysis" / "video-1.json").write_text(
+            json.dumps({"version": RESULT_VERSION, "shots": []}), encoding="utf-8")
 
         def load(video_id):
             window.video_id = video_id
@@ -354,6 +356,8 @@ class WindowProjectTests(PageTest):
         from control_vision.app import main_window as mw
         window = self.window
         path = self.make_project("Salk Meet", "home-new")
+        (path.parent / "analysis").mkdir()   # a damaged result file is not an analysis
+        (path.parent / "analysis" / "video-1.json").write_text("{not json", encoding="utf-8")
         with patch.object(window, "load_saved_video_id"):
             self.assertTrue(window.open_library_project(path))
         self.assertEqual(window.tabs.currentIndex(), mw.ANALYZE_TAB)

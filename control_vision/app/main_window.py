@@ -2921,7 +2921,7 @@ class MainWindow(FluentWindow):
         self.home_project_path.setText(str(self.db.path))
         for row in self.db.connection.execute("SELECT id,path,event_code,match_number,duration_s,analysis_status,is_holdout FROM videos WHERE project_id=? ORDER BY id DESC LIMIT 20", (self.project_id,)):
             state = {"ready": "Analysed", "unprocessed": "Not processed"}.get(row["analysis_status"], "Analysis did not finish")
-            if result_path(self.project_dir(), int(row["id"])).is_file():
+            if load_result(result_path(self.project_dir(), int(row["id"]))) is not None:
                 state = "Analysed"
             label = f"{Path(row['path']).name}  ·  {row['event_code'] or 'Practice'} {row['match_number'] or ''}  ·  {row['duration_s'] or 0:.0f}s  ·  {state}"
             if row["is_holdout"]:
@@ -3103,8 +3103,9 @@ class MainWindow(FluentWindow):
         folder = self.project_dir()
         rows = self.db.connection.execute("SELECT id, analysis_status FROM videos WHERE project_id=? ORDER BY id DESC",
                                           (self.project_id,)).fetchall()
+        # a result file that cannot be read (damaged, another version) is not an analysis
         analysed = [int(r["id"]) for r in rows
-                    if folder is not None and result_path(folder, int(r["id"])).is_file()]
+                    if folder is not None and load_result(result_path(folder, int(r["id"]))) is not None]
         video_id = analysed[0] if analysed else (int(rows[0]["id"]) if rows else None)
         if video_id is not None:
             self.load_saved_video_id(video_id)
