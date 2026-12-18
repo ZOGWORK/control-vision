@@ -383,7 +383,8 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
     cell_counts = CellSeries()
     seen_dets: list = []
     overlay = OverlayTimeline(False)
-    ov = {"look": bool(o.read_overlay), "seen": 0, "hits": 0, "reader": ocr}
+    ov = {"look": bool(o.read_overlay), "seen": 0, "hits": 0, "reader": ocr, "team_reads": 0}
+    mark_reads: list = []   # (t, each robot's LEAVE / AUTO PARK marks, team numbers or None) per overlay reading
     buf: list = []
     shrunk: list = []   # each frame in `buf` at the detector's input size (made on the decoding thread)
     n_frames = 0
@@ -442,9 +443,17 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             if ov["reader"] is None:
                 from .overlay import OverlayReader
                 ov["reader"] = OverlayReader()
-            return "read", ov["reader"].sample(view, t, *loc)
+            reading = ov["reader"].sample(view, t, *loc)
         except ImportError:  # no OCR engine installed: video-only, like a phone video
             return "no ocr", None
+        # the scorekeeper's LEAVE and AUTO PARK marks for each robot (no OCR), and the team numbers on the first
+        # few readings that show the marks (one worker thread reads, so the count needs no lock)
+        from .overlay import robot_marks, team_numbers
+        marks, teams = robot_marks(view, *loc), None
+        if any(marks.values()) and ov["team_reads"] < 3 and hasattr(ov["reader"], "_read"):
+            ov["team_reads"] += 1
+            teams = team_numbers(ov["reader"], view, *loc)
+        return "read", (reading, marks, teams)
 
     from collections import deque
     from concurrent.futures import ThreadPoolExecutor
@@ -467,7 +476,9 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
             if kind == "no ocr":
                 ov["look"] = False
             else:
-                overlay.samples.append(reading)
+                sample_, marks, teams = reading
+                overlay.samples.append(sample_)
+                mark_reads.append((sample_.t, marks, teams))
 
     fmt = lambda s: f"{int(s // 60)}:{int(s % 60):02d}"
     # Frames decoded ahead, bounded to about 256 MB (32 frames of 1080p, 10 of 4K).
@@ -543,6 +554,10 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         park = {"error": f"{type(exc).__name__}: {exc}"}
     if stop():
         raise InterruptedError("analysis cancelled")
+    # each robot's LEAVE and AUTO PARK as the scorekeeper marked them on the overlay (97% of marks right on the
+    # labelled clips, docs/PARK.md): the better AUTO PARK where a stream shows it
+    from .overlay import summarize_marks
+    auto_marks = summarize_marks(mark_reads, clock.auto_end, clock.end) if clock is not None else None
     counts = count_match(cell_counts, clock, seen_dets, rep, last_t=t, cell_track=cells)         if cells is not None else None
     shots = [_shot_dict(s) for s in an.shots]
     if counts is not None:
@@ -600,6 +615,9 @@ def analyze_video(video: str | Path, options: AnalysisOptions | None = None, *, 
         # PARK, experimental and not in the score (park.park_counts): per robot and alliance, how each moment's
         # zones were found; None without a field and a match clock
         "park": park,
+        # each robot's LEAVE and AUTO PARK from the overlay's marks (overlay.summarize_marks), by station with the
+        # team numbers; None without the overlay's marks
+        "auto_marks": auto_marks,
         "overlay_present": overlay.present,
         "score_source": "overlay" if overlay.present else "estimate",
         "score": score, "timeline": timeline,
