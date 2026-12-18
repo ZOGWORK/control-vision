@@ -153,7 +153,8 @@ def summarize_project(path: Path) -> ProjectSummary:
                 summary.holdout += 1
             if status == "running":
                 summary.running += 1
-            if status == "ready":
+            # "Analyse video" saves its result as analysis/video-<id>.json without the older tracking status
+            if status == "ready" or (path.parent / "analysis" / f"video-{int(video['id'])}.json").is_file():
                 summary.processed += 1
                 summary.processed_seconds += float(video["duration_s"] or 0)
                 if summary.thumbnail_video is None:

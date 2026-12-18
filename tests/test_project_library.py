@@ -72,6 +72,15 @@ class SummaryTests(TempFolderTest):
         reviewed = library.summarize_project(self.make_project(folder="c", ready=1))
         self.assertEqual(reviewed.status, "Reviewed")
 
+    def test_a_saved_analysis_counts_as_processed(self):
+        # "Analyse video" saves analysis/video-<id>.json and leaves the older tracking status unprocessed
+        path = self.make_project(folder="saved")
+        (path.parent / "analysis").mkdir()
+        (path.parent / "analysis" / "video-1.json").write_text("{}", encoding="utf-8")
+        summary = library.summarize_project(path)
+        self.assertEqual(summary.processed, 1)
+        self.assertNotEqual(summary.status, "Not processed")
+
     def test_missing_and_unreadable_files_are_reported_not_raised(self):
         missing = library.summarize_project(self.root / "gone.sqlite")
         self.assertTrue(missing.missing)

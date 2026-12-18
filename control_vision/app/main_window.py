@@ -931,10 +931,10 @@ class MainWindow(FluentWindow):
         self.project_btn.clicked.connect(self.show_new_project_wizard)
         self.home_page.new_project.connect(self.show_new_project_wizard)
         self.home_page.analyse.connect(lambda: self._go_to_tab(ANALYZE_TAB))
-        self.home_page.resume.connect(lambda: self.open_project_path(self.library.last()))
-        self.home_page.open_project.connect(self.open_project_path)
+        self.home_page.resume.connect(lambda: self.open_library_project(self.library.last()))
+        self.home_page.open_project.connect(self.open_library_project)
         self.home_page.open_processing.connect(lambda: self._go_to_tab(1))
-        self.projects_page.open_project.connect(self.open_project_path)
+        self.projects_page.open_project.connect(self.open_library_project)
         self.projects_page.new_project.connect(self.show_new_project_wizard)
         self.projects_page.duplicate.connect(self.duplicate_project_file)
         self.projects_page.archive.connect(self.set_project_archived)
@@ -2921,6 +2921,8 @@ class MainWindow(FluentWindow):
         self.home_project_path.setText(str(self.db.path))
         for row in self.db.connection.execute("SELECT id,path,event_code,match_number,duration_s,analysis_status,is_holdout FROM videos WHERE project_id=? ORDER BY id DESC LIMIT 20", (self.project_id,)):
             state = {"ready": "Analysed", "unprocessed": "Not processed"}.get(row["analysis_status"], "Analysis did not finish")
+            if result_path(self.project_dir(), int(row["id"])).is_file():
+                state = "Analysed"
             label = f"{Path(row['path']).name}  ·  {row['event_code'] or 'Practice'} {row['match_number'] or ''}  ·  {row['duration_s'] or 0:.0f}s  ·  {state}"
             if row["is_holdout"]:
                 label += "  ·  ⚑ Holdout"
@@ -3092,6 +3094,24 @@ class MainWindow(FluentWindow):
             self.refresh_dashboard()
             return False
         return self._open_project_file(Path(path))
+
+    def open_library_project(self, path) -> bool:
+        """Open a project picked on Home or Projects and show its newest match: its results when it was analysed,
+        else Analyse video. Returns whether the project opened."""
+        if not self.open_project_path(path):
+            return False
+        folder = self.project_dir()
+        rows = self.db.connection.execute("SELECT id, analysis_status FROM videos WHERE project_id=? ORDER BY id DESC",
+                                          (self.project_id,)).fetchall()
+        analysed = [int(r["id"]) for r in rows
+                    if folder is not None and result_path(folder, int(r["id"])).is_file()]
+        video_id = analysed[0] if analysed else (int(rows[0]["id"]) if rows else None)
+        if video_id is not None:
+            self.load_saved_video_id(video_id)
+        if video_id is not None and self.video_id == video_id:
+            self._load_analysis()
+        self._go_to_tab(RESULTS_TAB if self.analysis_result else ANALYZE_TAB)
+        return True
 
     def _open_project_file(self, path: Path) -> bool:
         try:
@@ -4079,7 +4099,30 @@ class MainWindow(FluentWindow):
         event.accept()
 
 
+def _log_crashes():
+    """Write a native crash (faulthandler: every thread's Python stack) and any uncaught Python error to
+    crash.log in the app's settings folder, so a crash that closes the window can be traced."""
+    import faulthandler
+    import traceback
+    from control_vision.app.analysis import config_dir
+    try:
+        folder = config_dir()
+        folder.mkdir(parents=True, exist_ok=True)
+        log = open(folder / "crash.log", "a", encoding="utf-8", buffering=1)
+    except OSError:
+        return
+    log.write(f"\n=== Control Vision started {datetime.now():%Y-%m-%d %H:%M:%S} ===\n")
+    faulthandler.enable(log, all_threads=True)
+
+    def hook(kind, value, tb):
+        log.write(f"--- uncaught error {datetime.now():%H:%M:%S}\n" + "".join(traceback.format_exception(kind, value, tb)))
+        sys.__excepthook__(kind, value, tb)
+    sys.excepthook = hook
+    run._crash_log = log   # keep the file open for faulthandler
+
+
 def run():
+    _log_crashes()
     app = QApplication(sys.argv)
     app.setWindowIcon(brand.app_icon())
     window = MainWindow(); window.show()
