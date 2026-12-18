@@ -368,6 +368,14 @@ def _majority(values: list) -> bool | None:
     return None if yes * 2 == len(seen) else yes * 2 > len(seen)
 
 
+def _plurality(values: list):
+    """The value read most often, or None when nothing was read or the top count is tied (a guess otherwise)."""
+    if not values:
+        return None
+    counts = sorted(((values.count(v), v) for v in set(values)), reverse=True)
+    return None if len(counts) > 1 and counts[0][0] == counts[1][0] else counts[0][1]
+
+
 def team_numbers(reader, frame: np.ndarray, top: int, left: str) -> dict:
     """The overlay's team numbers {'red' | 'blue': [station 1, station 2]} (None where unreadable), read with an
     OverlayReader."""
@@ -402,7 +410,7 @@ def summarize_marks(reads: list, auto_end: float, end: float) -> dict | None:
         res = {row: [_majority([m[row][i] for m in shown]) for i in (0, 1)] for row in MARK_ROWS}
         # team numbers do not change in a match: from every reading that has them, not only the last 30 s
         nums = [[tm[a][i] for _, _, tm in reads if tm and tm.get(a) and tm[a][i] is not None] for i in (0, 1)]
-        res["teams"] = [max(set(v), key=v.count) if v else None for v in nums]
+        res["teams"] = [_plurality(v) for v in nums]
         res["leave_count"] = sum(1 for v in res["leave"] if v)
         res["park_count"] = sum(1 for v in res["park"] if v)
         out[a] = res
@@ -427,7 +435,9 @@ def read_auto_marks(video, auto_end: float, end: float, reader=None, count: int 
             if loc is None:
                 continue
             marks = robot_marks(frame, *loc)
-            teams = team_numbers(reader, frame, *loc) if reader is not None and len(reads) < 3 else None
+            shown = any(marks.values())   # like the analysis: team numbers only once the marks are shown
+            teams = (team_numbers(reader, frame, *loc)
+                     if reader is not None and shown and sum(1 for r in reads if r[2] is not None) < 3 else None)
             reads.append((float(t), marks, teams))
     finally:
         cap.release()

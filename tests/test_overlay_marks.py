@@ -109,6 +109,12 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(res["frames"], 1)
         self.assertEqual(res["red"]["teams"], [11, 12])
 
+    def test_tied_team_numbers_are_unknown(self):
+        reads = [(150.0, MARKS, {"red": [24378, 27305], "blue": [30403, 35722]}),
+                 (151.0, MARKS, {"red": [2437, 27305], "blue": [30403, 35722]})]
+        res = O.summarize_marks(reads, 40.0, 168.0)
+        self.assertEqual(res["red"]["teams"], [None, 27305])
+
     def test_nothing_shown(self):
         self.assertIsNone(O.summarize_marks([(150.0, {"red": None, "blue": None}, None)], 40.0, 168.0))
         self.assertIsNone(O.summarize_marks([], 40.0, 168.0))
@@ -140,6 +146,19 @@ class ReadVideoTests(unittest.TestCase):
         self.assertEqual(res["red"]["leave"], [True, False])
         self.assertEqual(res["blue"]["leave_count"], 2)
         self.assertEqual(res["red"]["teams"], [None, None])
+
+    def test_team_numbers_are_read_once_the_marks_show(self):
+        class Reader:
+            def _read(self, frame, key, top, roi=None, digits_only=True):
+                return {"L_team1": "11", "L_team2": "12", "R_team1": "21", "R_team2": "22"}[key]
+        with tempfile.TemporaryDirectory() as folder:
+            video = str(Path(folder) / "m.mp4")
+            w = cv2.VideoWriter(video, cv2.VideoWriter_fourcc(*"mp4v"), 2.0, (1920, 1080))
+            for i in range(2 * 40):   # no marks until 30 s, after the first three sampled frames
+                w.write(overlay_frame(marks=MARKS if i >= 60 else None))
+            w.release()
+            res = O.read_auto_marks(video, auto_end=5.0, end=38.0, reader=Reader(), count=7)
+        self.assertEqual(res["red"]["teams"], [11, 12])
 
 
 class AnalysisTests(unittest.TestCase):
