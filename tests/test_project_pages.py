@@ -335,6 +335,33 @@ class WindowProjectTests(PageTest):
         self.assertEqual(window.breadcrumb.item("project").toolTip(), window._breadcrumb_tooltip)
         self.assertIsNotNone(window.db.project_details(window.project_id)["last_opened"])
 
+    def test_opening_from_home_shows_the_newest_analysed_match(self):
+        from control_vision.app import main_window as mw
+        window = self.window
+        path = self.make_project("Salk Meet", "home-open")
+        from control_vision.analytics.run import RESULT_VERSION
+        (path.parent / "analysis").mkdir()
+        (path.parent / "analysis" / "video-1.json").write_text(
+            json.dumps({"version": RESULT_VERSION, "shots": []}), encoding="utf-8")
+
+        def load(video_id):
+            window.video_id = video_id
+        with patch.object(window, "load_saved_video_id", side_effect=load) as loaded, \
+                patch.object(window, "_load_analysis", side_effect=lambda: setattr(window, "analysis_result", {"x": 1})):
+            self.assertTrue(window.open_library_project(path))
+        loaded.assert_called_once_with(1)
+        self.assertEqual(window.tabs.currentIndex(), mw.RESULTS_TAB)
+
+    def test_opening_a_project_without_an_analysis_goes_to_analyse(self):
+        from control_vision.app import main_window as mw
+        window = self.window
+        path = self.make_project("Salk Meet", "home-new")
+        (path.parent / "analysis").mkdir()   # a damaged result file is not an analysis
+        (path.parent / "analysis" / "video-1.json").write_text("{not json", encoding="utf-8")
+        with patch.object(window, "load_saved_video_id"):
+            self.assertTrue(window.open_library_project(path))
+        self.assertEqual(window.tabs.currentIndex(), mw.ANALYZE_TAB)
+
     def test_a_missing_project_file_is_not_created(self):
         window = self.window
         missing = self.root / "gone" / "control_vision.sqlite"
